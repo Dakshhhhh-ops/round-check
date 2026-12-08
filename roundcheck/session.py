@@ -1,0 +1,149 @@
+"""Decision log and small state helpers for the Streamlit app. Pure functions, no Streamlit import."""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+from dataclasses import asdict, is_dataclass
+from datetime import datetime, timezone
+
+from .types import Holder
+
+CHOICES = {
+    "conflict": {"deck_right": "Deck is right", "model_right": "Model is right", "fix_both": "Both need fixing"},
+    "clause": {"accept": "Accept", "negotiate": "Negotiate", "ask_lawyer": "Ask a lawyer"},
+}
+MIN_REASON = 10
+HOLDER_CLASSES = ("common", "pool", "preferred", "safe")
+_CELL = re.compile(r"^.+!\$?[A-Za-z]{1,3}\$?\d+$")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def new_log() -> dict:
+    return {"created_at": now_iso(), "guesses": None, "terms": [], "maths": None, "decisions": []}
+
+
+def validate_reason(reason: str | None) -> str | None:
+    """Return an error message, or None when the reason is long enough."""
+    n = len((reason or "").strip())
+    if n < MIN_REASON:
+        return f"Write a reason of at least {MIN_REASON} characters ({n} so far)."
+    return None
+
+
+def validate_cell_ref(ref: str | None) -> str | None:
+    if not _CELL.match((ref or "").strip()):
+        return "Name the model cell to fix, like Summary!C7."
+    return None
+
+
+def lock_guesses(holder: str, dilution_pts: float, payout_20m: float, runway: float, at: str | None = None) -> dict:
+    if not 0 <= dilution_pts <= 100:
+        raise ValueError("Dilution guess must be between 0 and 100 percentage points.")
+    if payout_20m < 0 or runway < 0:
+        raise ValueError("Payout and runway guesses cannot be negative.")
+    return {"holder": holder, "dilution_pts": float(dilution_pts), "payout_20m": float(payout_20m),
+            "runway_months": float(runway), "locked_at": at or now_iso()}
+
+
+def add_decision(log: dict, kind: str, subject: str, choice: str, reason: str,
+                 extra: dict | None = None, at: str | None = None) -> dict:
+    """Return a new log with one decision appended. Raises ValueError with a readable message."""
+    if choice not in CHOICES.get(kind, {}):
+        raise ValueError(f"Pick one of: {', '.join(CHOICES.get(kind, {}).values()) or 'nothing (unknown kind)'}.")
+    err = validate_reason(reason)
+    if err:
+        raise ValueError(err)
+    extra = dict(extra or {})
+    if kind == "conflict" and choice == "deck_right":
+        err = validate_cell_ref(extra.get("model_cell_to_fix"))
+        if err:
+            raise ValueError(err)
+    entry = {"kind": kind, "subject": subject, "choice": choice, "choice_label": CHOICES[kind][choice],
+             "reason": reason.strip(), "at": at or now_iso(), **extra}
+    return {**log, "decisions": [*log.get("decisions", []), entry]}
+
+
+def decided(log: dict, kind: str) -> set[str]:
+    return {d["subject"] for d in log.get("decisions", []) if d["kind"] == kind}
+
+
+def _default(o):
+    if is_dataclass(o):
+        return asdict(o)
+    return str(o)
+
+
+def to_json(log: dict) -> str:
+    return json.dumps(log, indent=2, ensure_ascii=False, default=_default)
+
+
+def guess_gaps(guesses: dict, maths: dict) -> list[dict]:
+    """Rows of guess vs maths. maths keys match guesses: dilution_pts, payout_20m, runway_months (None = not computed)."""
+    rows = []
+    for key, label, unit in (("dilution_pts", "Dilution", "pts"), ("payout_20m", "Payout at 20M exit", "EUR"),
+                             ("runway_months", "Runway after the round", "months")):
+        g, m = guesses.get(key), maths.get(key)
+        gap = None if g is None or m is None else g - m
+        rel = None if gap is None or not m else gap / abs(m)
+        rows.append({"metric": label, "unit": unit, "guess": g, "maths": m, "gap": gap, "gap_rel": rel})
+    return rows
+
+
+def negotiate_markdown(log: dict) -> str:
+    """Markdown list of what the founder marked to negotiate, ask about, or fix. States facts and their own reasons."""
+    ds = log.get("decisions", [])
+    sections = [
+        ("To negotiate", [d for d in ds if d["kind"] == "clause" and d["choice"] == "negotiate"]),
+        ("To ask a lawyer", [d for d in ds if d["kind"] == "clause" and d["choice"] == "ask_lawyer"]),
+        ("Deck / model numbers to fix", [d for d in ds if d["kind"] == "conflict"]),
+        ("Accepted as written", [d for d in ds if d["kind"] == "clause" and d["choice"] == "accept"]),
+    ]
+    out = ["# Round Check: negotiate list", "",
+           f"Generated {now_iso()}. Your own decisions and reasons, recorded in Round Check.", ""]
+    for title, items in sections:
+        out += [f"## {title}", ""]
+        if not items:
+            out += ["- None", ""]
+            continue
+        for d in items:
+            line = f"- **{d['subject']}** ({d['choice_label']}): {d['reason']}"
+            if d.get("what_changes"):
+                line += f"  \n  Fact: {d['what_changes']}"
+            if d.get("quote"):
+                line += f"  \n  Quote: \"{d['quote']}\""
+            if d.get("model_cell_to_fix"):
+                line += f"  \n  Model cell to fix: {d['model_cell_to_fix']}"
+            out.append(line)
+        out.append("")
+    out += ["---", "Not legal or financial advice. Round Check shows facts and quotes; you decide.", ""]
+    return "\n".join(out)
+
+
+def parse_cap_table(text: str) -> tuple[list[Holder], dict[str, dict]]:
+    """CSV with columns name,cls,shares,invested (aliases holder, class) and optional valuation_cap, discount
+    for SAFE rows. Returns (holders, {safe holder name: {"valuation_cap", "discount"}}). Raises ValueError naming the bad row."""
+    alias = {"holder": "name", "class": "cls"}
+    rows = [{alias.get(k.strip().lower(), k.strip().lower()): (v or "").strip() for k, v in r.items() if k}
+            for r in csv.DictReader(io.StringIO(text.lstrip("\ufeff")))]
+    if not rows or not {"name", "cls", "shares", "invested"} <= rows[0].keys():
+        raise ValueError("Cap table CSV needs a header row with columns: name, cls, shares, invested.")
+    holders, safes = [], {}
+    for i, r in enumerate(rows, start=2):
+        if r["cls"] not in HOLDER_CLASSES:
+            raise ValueError(f"Row {i}: cls must be one of {', '.join(HOLDER_CLASSES)} (got '{r['cls']}').")
+        try:
+            nums = {k: float(r[k].replace(",", "")) if r.get(k) else None
+                    for k in ("shares", "invested", "valuation_cap", "discount")}
+        except ValueError:
+            raise ValueError(f"Row {i}: shares, invested, valuation_cap and discount must be numbers.") from None
+        if not r["name"] or nums["shares"] is None or nums["shares"] < 0 or (nums["invested"] or 0) < 0:
+            raise ValueError(f"Row {i}: needs a name label and non-negative numbers.")
+        holders.append(Holder(r["name"], r["cls"], nums["shares"], nums["invested"] or 0.0))
+        if r["cls"] == "safe" and nums["valuation_cap"]:
+            safes[r["name"]] = {"valuation_cap": nums["valuation_cap"], "discount": nums["discount"] or 0.0}
+    return holders, safes
