@@ -95,3 +95,35 @@ def test_llm_claims_quote_rule(monkeypatch):
     c = {x.metric: x for x in extract_claims(DECK)}
     assert c["runway_months"].value == 24  # fake LLM quote dropped, regex found the real one
     assert c["arr"].value == 1_200_000
+
+
+def test_llm_value_checked_against_quote(monkeypatch):
+    pages = ["Pre-money valuation of €8,000,000. The Discount Rate is 80%. Investor gets pro rata rights.\n"
+             "Liquidation preference: 1x non-participating. The valuation cap is described in Annex B."]
+    reply = {"terms": [
+        {"key": "pre_money_valuation", "value": 9000000, "quote": "Pre-money valuation of €8,000,000", "page": 1},
+        {"key": "discount", "value": 0.8, "quote": "The Discount Rate is 80%", "page": 1},  # 80% rate = 20% discount
+        {"key": "participating", "value": True, "quote": "1x non-participating", "page": 1},
+        {"key": "pro_rata", "value": True, "quote": "Investor gets pro rata rights", "page": 1},
+        {"key": "valuation_cap", "value": 5000000, "quote": "The valuation cap is described in Annex B", "page": 1},
+    ]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    t = by_key(extract_terms(pages))
+    assert t["pre_money_valuation"].value == 8_000_000           # wrong value, right quote -> corrected
+    assert abs(t["discount"].value - 0.2) < 1e-9
+    assert t["participating"].value is False
+    assert t["pro_rata"].value is True and t["pro_rata"].source == "llm"
+    assert t["valuation_cap"].status == "not_found" and t["valuation_cap"].value is None  # no number in quote
+
+
+def test_llm_claim_value_checked(monkeypatch):
+    reply = {"claims": [
+        {"metric": "cash", "value": 1500000, "unit": "EUR", "quote": "Cash in bank: €1.1M", "page": 2},
+        {"metric": "tam", "value": 4e10, "unit": "EUR", "quote": "Nordlys Robotics.", "page": 1},
+        {"metric": "arr", "value": 1190000, "unit": "EUR", "quote": "€1.2M ARR", "page": 1},  # within 1 %
+    ]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    c = {x.metric: x for x in extract_claims(DECK)}
+    assert c["cash"].value == 1_100_000
+    assert "tam" not in c
+    assert c["arr"].value == 1_190_000

@@ -143,7 +143,40 @@ def _coerce(key: str, v):
         return None
     if key in ("discount", "option_pool_post_pct") and n > 1:
         n /= 100
+    if key == "discount" and n > 0.5:  # same rule as the regex: an 80% "Discount Rate" is a 20% discount
+        n = round(1 - n, 6)
     return int(n) if key in ("board_seats_investor", "founder_vesting_months") else n
+
+
+def _quote_has(value: float, quote: str, pct: bool = False) -> bool:
+    """True if a number in the quote equals value within 1 % (pct: a bare "20" also matches 0.20)."""
+    nums = [n for m in re.finditer(NUM, quote, re.I) if (n := to_number(m.group(0))) is not None]
+    nums += [n / 100 for n in nums] if pct else []
+    return any(abs(n - value) <= 0.01 * abs(value) for n in nums)
+
+
+def _from_quote(pats, quote: str, conv):
+    """Re-derive a value from the quote alone with the regex patterns; None if none match."""
+    for rx, x in pats:
+        m = rx.search(quote)
+        if m and (v := conv(x, m)) is not None:
+            return v
+    return None
+
+
+def _check_term(key: str, value, quote: str):
+    """LLM value if its quote supports it, else the value the regex reads from the quote, else None."""
+    if isinstance(value, bool):  # booleans: the quote must carry the keyword with the same meaning
+        return _from_quote(TERM_PATTERNS[key], quote, lambda fn, m: fn(m))
+    if isinstance(value, (int, float)) and not _quote_has(value, quote, key in ("discount", "option_pool_post_pct")):
+        return _from_quote(TERM_PATTERNS[key], quote, lambda fn, m: fn(m))
+    return value
+
+
+def _check_claim(metric: str, value: float, quote: str):
+    if _quote_has(value, quote):
+        return value
+    return _from_quote(CLAIM_PATTERNS[metric], quote, lambda g, m: to_number(m.group(g)))
 
 
 def regex_terms(pages: list[str]) -> dict[str, Term]:
@@ -159,7 +192,7 @@ def regex_terms(pages: list[str]) -> dict[str, Term]:
 
 
 def extract_terms(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list[Term]:
-    """One Term per TERM_KEYS entry. LLM quotes not found verbatim are rejected; regex fills the gaps."""
+    """One Term per TERM_KEYS entry. LLM quotes not found verbatim are dropped (regex fills those); values the quote does not support are re-read from the quote or become not_found."""
     terms: dict[str, Term] = {}
     if use_llm:
         try:
@@ -179,8 +212,11 @@ def extract_terms(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list[
                     continue
                 page = _locate(item.get("quote", ""), item.get("page"), pages)
                 value = _coerce(key, item.get("value"))
-                if page and value is not None:  # quote verified verbatim
-                    terms[key] = Term(key, value, quote=norm(item["quote"]), page=page, source="llm")
+                if page and value is not None:  # quote verified verbatim; now check the value against it
+                    quote = norm(item["quote"])
+                    value = _check_term(key, value, quote)
+                    terms[key] = (Term(key, value, quote=quote, page=page, source="llm") if value is not None
+                                  else Term(key, None, status="not_found", source="llm"))
         except LLMUnavailable:
             pass
     regex = regex_terms(pages)
@@ -204,6 +240,7 @@ def regex_claims(pages: list[str]) -> list[Claim]:
 def extract_claims(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list[Claim]:
     """Deck metrics with verbatim quotes. Unverified LLM quotes are dropped; regex adds metrics the LLM missed."""
     claims: list[Claim] = []
+    checked: set[str] = set()
     if use_llm:
         try:
             data, _ = chat_json(
@@ -220,10 +257,13 @@ def extract_claims(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list
                 page = _locate(item.get("quote", ""), item.get("page"), pages)
                 value = to_number(item.get("value"))
                 if page and value is not None:
-                    unit = item.get("unit") or CLAIM_UNITS.get(item["metric"], "EUR")
-                    claims.append(Claim(item["metric"], value, str(unit), quote=norm(item["quote"]), page=page))
+                    quote = norm(item["quote"])
+                    checked.add(item["metric"])  # if the value check fails below, regex does not refill it
+                    if (value := _check_claim(item["metric"], value, quote)) is not None:
+                        unit = item.get("unit") or CLAIM_UNITS.get(item["metric"], "EUR")
+                        claims.append(Claim(item["metric"], value, str(unit), quote=quote, page=page))
         except LLMUnavailable:
             pass
-    have = {c.metric for c in claims}
+    have = {c.metric for c in claims} | checked
     return claims + [c for c in regex_claims(pages) if c.metric not in have]
 
