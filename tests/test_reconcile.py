@@ -52,3 +52,10 @@ def test_missing_data_is_unchecked_not_a_conflict():
     assert "runway_months" not in conflicts and "raise_amount" not in conflicts
     assert {"runway_months", "raise_amount", "monthly_burn"} <= set(unchecked(CLAIMS, facts, []))
     assert unchecked(CLAIMS, FACTS, TERMS) == []
+
+
+def test_deck_mrr_claim_checked_against_model_arr():
+    from roundcheck.reconcile import reconcile
+    from roundcheck.types import Claim, Fact
+    out = reconcile([Claim("mrr", 50_000, "EUR", "MRR of €50k", 3)], [Fact("arr", 456_000, "EUR", "Summary!B5")], [])
+    assert len(out) == 1 and abs(out[0].model_value - 38_000) < 1e-6

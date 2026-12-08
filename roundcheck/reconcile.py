@@ -7,7 +7,7 @@ from roundcheck.types import Claim, Conflict, Fact, Term
 
 TOLERANCE = 0.05   # up to 5 % off is not a conflict
 HIGH = 0.20        # more than 20 % off is high severity
-METRICS = ("runway_months", "arr", "raise_amount", "headcount", "cash", "monthly_burn")
+METRICS = ("runway_months", "arr", "mrr", "raise_amount", "headcount", "cash", "monthly_burn")
 
 
 def _n(v: float) -> str:
@@ -29,6 +29,12 @@ def _model_value(metric: str, facts: list[Fact], terms: list[Term]) -> Optional[
             return f.value, f.cell, f"ARR {f.cell} = {_n(f.value)}"
         if f := _fact(facts, "mrr"):
             return f.value * 12, f.cell, f"MRR {_n(f.value)} ({f.cell}) x 12 = {_n(f.value * 12)}"
+        return None
+    if metric == "mrr":
+        if f := _fact(facts, "mrr"):
+            return f.value, f.cell, f"MRR {f.cell} = {_n(f.value)}"
+        if f := _fact(facts, "arr"):
+            return f.value / 12, f.cell, f"ARR {_n(f.value)} ({f.cell}) / 12 = {_n(f.value / 12)}"
         return None
     if metric == "raise_amount":
         if t := _term(terms, "investment_amount"):

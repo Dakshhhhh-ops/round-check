@@ -1,4 +1,5 @@
 import pytest
+from roundcheck import maths
 
 from roundcheck.maths import (convert_post_money_safe, dilution, priced_round, runway_months,
                               waterfall, waterfall_table)
@@ -191,3 +192,20 @@ def test_runway():
 
 def test_dilution_missing_holder():
     assert dilution({"A": 0.5}, {"A": 0.4, "B": 0.1}, "B") == approx(-0.1)
+
+
+def test_two_post_money_safes_convert_together():
+    # 2 SAFEs of 1M at a 10M post-money cap: each must own exactly 10 % (not 9 % for the first)
+    cap = [Holder("Founder A", "common", 8_000_000)]
+    r = maths.convert_post_money_safes(cap, [("S1", 1e6, 10e6, 0.0), ("S2", 1e6, 10e6, 0.0)])
+    assert abs(r.ownership_after["S1"] - 0.10) < 1e-9
+    assert abs(r.ownership_after["S2"] - 0.10) < 1e-9
+    assert abs(r.ownership_after["Founder A"] - 0.80) < 1e-9
+
+
+def test_safe_rejects_bad_round_price_and_full_ownership():
+    cap = [Holder("Founder A", "common", 1_000_000)]
+    with pytest.raises(ValueError):
+        maths.convert_post_money_safe(cap, 1e5, 1e6, 0.2, round_price=0)
+    with pytest.raises(ValueError):
+        maths.convert_post_money_safes(cap, [("S1", 6e5, 1e6, 0.0), ("S2", 6e5, 1e6, 0.0)])

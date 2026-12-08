@@ -5,7 +5,8 @@ Modelling choices (shown to the founder via RoundResult.notes where relevant):
 - Post-money SAFE: ownership = amount / valuation cap, measured on the capitalization that
   includes the SAFE itself and every existing holder (existing pool included). The converted
   SAFE carries a 1x non-participating preference on the amount paid (YC "Safe Preferred").
-  Several SAFEs in one table are converted one after another (each later one dilutes earlier ones).
+  Several post-money SAFEs convert together (convert_post_money_safes): each gets amount / cap
+  of the capitalization that includes all of them, so later SAFEs do not dilute earlier ones.
 - Holders with cls "safe" in a cap table passed to priced_round must already hold their
   as-converted shares (from convert_post_money_safe). They count in the pre-money fully diluted
   shares and become preferred (1x non-participating on the amount paid unless set otherwise).
@@ -38,37 +39,53 @@ def _ownership(cap: list[Holder]) -> dict[str, float]:
     return out
 
 
-def convert_post_money_safe(cap: list[Holder], amount, valuation_cap, discount=0.0, round_price=None,
-                            investor_name="SAFE investor") -> RoundResult:
-    if amount <= 0 or valuation_cap <= amount:
-        raise ValueError("SAFE needs 0 < amount < valuation cap")
-    if not 0 <= discount < 1:
-        raise ValueError("discount must be between 0 and 1")
+def convert_post_money_safes(cap: list[Holder], safes: list[tuple], round_price=None) -> RoundResult:
+    """Convert several post-money SAFEs together: (name, amount, valuation_cap, discount) each.
+
+    Post-money SAFEs are converted simultaneously, so each one gets amount / cap of the post-money
+    capitalization that includes every SAFE (later SAFEs do not dilute earlier ones).
+    """
+    if not safes:
+        raise ValueError("no SAFEs to convert")
+    if round_price is not None and round_price <= 0:
+        raise ValueError("round price must be positive")
+    for name, amount, valuation_cap, discount in safes:
+        if amount <= 0 or valuation_cap <= amount:
+            raise ValueError(f"{name}: SAFE needs 0 < amount < valuation cap")
+        if not 0 <= discount < 1:
+            raise ValueError(f"{name}: discount must be between 0 and 1")
     base = sum(h.shares for h in cap)
     if base <= 0:
         raise ValueError("cap table has no shares")
-    p = amount / valuation_cap
-    post_total = base / (1 - p)
-    cap_price = valuation_cap / post_total
-    notes = [
-        f"SAFE converts at {_fmt(amount)} / {_fmt(valuation_cap)} = {_pct(p)} of post-money.",
-        f"Existing shares {_fmt(base)} become {_pct(1 - p)}, so the post-money total is "
-        f"{_fmt(base)} / {1 - p:.4f} = {_fmt(post_total)} shares.",
-        f"Cap price = {_fmt(valuation_cap)} / {_fmt(post_total)} = {cap_price:.4f} per share.",
-    ]
-    price = cap_price
-    if round_price is not None:
-        disc_price = round_price * (1 - discount)
-        price = min(cap_price, disc_price)
-        notes.append(f"Discount price = {round_price:.4f} x (1 - {discount:.2f}) = {disc_price:.4f}; "
-                     f"the SAFE takes the lower: {price:.4f} per share.")
-    safe_shares = amount / price
-    notes.append(f"SAFE shares = {_fmt(amount)} / {price:.4f} = {_fmt(safe_shares)}.")
-    post = [replace(h) for h in cap] + [Holder(investor_name, "safe", safe_shares, invested=amount,
-                                               liq_pref_multiple=1.0)]
+    p_total = sum(a / c for _, a, c, _ in safes)
+    if p_total >= 1:
+        raise ValueError("SAFEs together would own 100 % or more of the company")
+    post_total = base / (1 - p_total)
+    notes = [f"SAFEs together take {_pct(p_total)} of post-money, so the post-money total is "
+             f"{_fmt(base)} / {1 - p_total:.4f} = {_fmt(post_total)} shares."]
+    post, price = [replace(h) for h in cap], None
+    for name, amount, valuation_cap, discount in safes:
+        cap_price = valuation_cap / post_total
+        price = cap_price
+        note = f"{name}: {_fmt(amount)} / {_fmt(valuation_cap)} = {_pct(amount / valuation_cap)} at the cap price {cap_price:.4f}"
+        if round_price is not None:  # with no discount, a round price below the cap price still applies
+            disc_price = round_price * (1 - discount)
+            if disc_price < cap_price:
+                price = disc_price
+                note = (f"{name}: discount price {round_price:.4f} x (1 - {discount:.2f}) = {disc_price:.4f} "
+                        f"is below the cap price {cap_price:.4f}, so the discount applies")
+        shares = amount / price
+        notes.append(f"{note}; {_fmt(shares)} shares.")
+        post.append(Holder(name, "safe", shares, invested=amount, liq_pref_multiple=1.0))
     after = _ownership(post)
-    notes.append(f"{investor_name} owns {_pct(after[investor_name])} after conversion.")
+    for name, *_ in safes:
+        notes.append(f"{name} owns {_pct(after[name])} after conversion.")
     return RoundResult(post, price, 0.0, _ownership(cap), after, notes)
+
+
+def convert_post_money_safe(cap: list[Holder], amount, valuation_cap, discount=0.0, round_price=None,
+                            investor_name="SAFE investor") -> RoundResult:
+    return convert_post_money_safes(cap, [(investor_name, amount, valuation_cap, discount)], round_price)
 
 
 def priced_round(cap, pre_money, amount, pool_post_pct, liq_pref_multiple=1.0, participating=False,

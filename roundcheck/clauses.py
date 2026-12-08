@@ -85,7 +85,7 @@ def compare(terms: list[Term]) -> list[ClauseDiff]:
         cap = v.get("participation_cap_multiple")
         if not v["participating"]:
             what = "Investor takes either its preference or its as-converted share of the exit, not both."
-        elif cap:
+        elif cap is not None:
             total = _m(float(cap) * amount) if amount else f"{float(cap):g}x its investment"
             what = (f"Investor receives {money} back and also shares in the remainder until it has received "
                     f"{total} ({float(cap):g}x); above that point it can convert to common instead.")
