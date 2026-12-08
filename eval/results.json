@@ -1,0 +1,482 @@
+{
+  "regex": {
+    "mode": "regex only (use_llm=False)",
+    "terms": {
+      "per_key": {
+        "anti_dilution": {
+          "gold": 4,
+          "extracted": 3,
+          "both": 3,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 0.75,
+          "value_accuracy": 1.0
+        },
+        "board_seats_investor": {
+          "gold": 4,
+          "extracted": 2,
+          "both": 2,
+          "correct": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "value_accuracy": 1.0
+        },
+        "discount": {
+          "gold": 3,
+          "extracted": 3,
+          "both": 3,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "value_accuracy": 1.0
+        },
+        "founder_vesting_months": {
+          "gold": 4,
+          "extracted": 2,
+          "both": 2,
+          "correct": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "value_accuracy": 1.0
+        },
+        "instrument": {
+          "gold": 8,
+          "extracted": 7,
+          "both": 7,
+          "correct": 5,
+          "precision": 0.714,
+          "recall": 0.625,
+          "value_accuracy": 0.714
+        },
+        "investment_amount": {
+          "gold": 8,
+          "extracted": 5,
+          "both": 5,
+          "correct": 5,
+          "precision": 1.0,
+          "recall": 0.625,
+          "value_accuracy": 1.0
+        },
+        "liq_pref_multiple": {
+          "gold": 4,
+          "extracted": 3,
+          "both": 3,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 0.75,
+          "value_accuracy": 1.0
+        },
+        "mfn": {
+          "gold": 3,
+          "extracted": 3,
+          "both": 3,
+          "correct": 2,
+          "precision": 0.667,
+          "recall": 0.667,
+          "value_accuracy": 0.667
+        },
+        "option_pool_post_pct": {
+          "gold": 4,
+          "extracted": 3,
+          "both": 3,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 0.75,
+          "value_accuracy": 1.0
+        },
+        "participating": {
+          "gold": 4,
+          "extracted": 2,
+          "both": 2,
+          "correct": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "value_accuracy": 1.0
+        },
+        "pre_money_valuation": {
+          "gold": 4,
+          "extracted": 2,
+          "both": 2,
+          "correct": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "value_accuracy": 1.0
+        },
+        "pro_rata": {
+          "gold": 4,
+          "extracted": 4,
+          "both": 4,
+          "correct": 4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "value_accuracy": 1.0
+        },
+        "valuation_cap": {
+          "gold": 3,
+          "extracted": 3,
+          "both": 3,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "value_accuracy": 1.0
+        }
+      },
+      "total": {
+        "gold": 57,
+        "extracted": 42,
+        "both": 42,
+        "correct": 39,
+        "precision": 0.929,
+        "recall": 0.684,
+        "value_accuracy": 0.929
+      }
+    },
+    "claims": {
+      "per_key": {
+        "arr": {
+          "gold": 3,
+          "extracted": 3,
+          "both": 3,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "value_accuracy": 1.0
+        },
+        "headcount": {
+          "gold": 3,
+          "extracted": 2,
+          "both": 2,
+          "correct": 2,
+          "precision": 1.0,
+          "recall": 0.667,
+          "value_accuracy": 1.0
+        },
+        "monthly_burn": {
+          "gold": 1,
+          "extracted": 1,
+          "both": 1,
+          "correct": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "value_accuracy": 1.0
+        },
+        "raise_amount": {
+          "gold": 1,
+          "extracted": 1,
+          "both": 1,
+          "correct": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "value_accuracy": 1.0
+        },
+        "runway_months": {
+          "gold": 3,
+          "extracted": 3,
+          "both": 3,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "value_accuracy": 1.0
+        }
+      },
+      "total": {
+        "gold": 11,
+        "extracted": 10,
+        "both": 10,
+        "correct": 10,
+        "precision": 1.0,
+        "recall": 0.909,
+        "value_accuracy": 1.0
+      }
+    },
+    "docs": [
+      {
+        "doc": "ts1_priced_1x_nonpart",
+        "kind": "terms",
+        "seconds": 0.0,
+        "correct": 7,
+        "gold": 10,
+        "errors": [
+          {
+            "key": "investment_amount",
+            "gold": 3000000,
+            "evidence": "Aggregate Proceeds: EUR 3,000,000",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "ts1_priced_1x_nonpart"
+          },
+          {
+            "key": "pre_money_valuation",
+            "gold": 12000000,
+            "evidence": "EUR 12,000,000 pre-money",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "ts1_priced_1x_nonpart"
+          },
+          {
+            "key": "board_seats_investor",
+            "gold": 1,
+            "evidence": "one by the Series A investors",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "ts1_priced_1x_nonpart"
+          }
+        ]
+      },
+      {
+        "doc": "ts2_priced_2x_participating_uncapped",
+        "kind": "terms",
+        "seconds": 0.01,
+        "correct": 6,
+        "gold": 10,
+        "errors": [
+          {
+            "key": "investment_amount",
+            "gold": 1750000,
+            "evidence": "Offering Size: up to $1,750,000",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "ts2_priced_2x_participating_uncapped"
+          },
+          {
+            "key": "participating",
+            "gold": true,
+            "evidence": "shares in the remaining proceeds with the Common Stock on an as-converted basis",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "ts2_priced_2x_participating_uncapped"
+          },
+          {
+            "key": "board_seats_investor",
+            "gold": 1,
+            "evidence": "the holders of Series Seed elect one (1) director",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "ts2_priced_2x_participating_uncapped"
+          },
+          {
+            "key": "founder_vesting_months",
+            "gold": 48,
+            "evidence": "four-year vesting with a one-year cliff",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "ts2_priced_2x_participating_uncapped"
+          }
+        ]
+      },
+      {
+        "doc": "ts3_priced_full_ratchet_2_seats",
+        "kind": "terms",
+        "seconds": 0.0,
+        "correct": 10,
+        "gold": 10,
+        "errors": []
+      },
+      {
+        "doc": "safe1_post_money_cap_only",
+        "kind": "terms",
+        "seconds": 0.0,
+        "correct": 3,
+        "gold": 4,
+        "errors": [
+          {
+            "key": "instrument",
+            "gold": "safe_post",
+            "evidence": "measured on a post-money basis",
+            "got": "safe_pre",
+            "quote": "SAFE",
+            "source": "regex",
+            "correct": false,
+            "doc": "safe1_post_money_cap_only"
+          }
+        ]
+      },
+      {
+        "doc": "safe2_discount_only",
+        "kind": "terms",
+        "seconds": 0.0,
+        "correct": 2,
+        "gold": 4,
+        "errors": [
+          {
+            "key": "instrument",
+            "gold": "safe_post",
+            "evidence": "post-money, discount only",
+            "got": "safe_pre",
+            "quote": "Simple Agreement for Future Equity",
+            "source": "regex",
+            "correct": false,
+            "doc": "safe2_discount_only"
+          },
+          {
+            "key": "mfn",
+            "gold": false,
+            "evidence": "Most Favored Nation: not applicable",
+            "got": true,
+            "quote": "Most Favored Nation",
+            "source": "regex",
+            "correct": false,
+            "doc": "safe2_discount_only"
+          }
+        ]
+      },
+      {
+        "doc": "safe3_pre_money_cap_mfn",
+        "kind": "terms",
+        "seconds": 0.0,
+        "correct": 5,
+        "gold": 5,
+        "errors": []
+      },
+      {
+        "doc": "bsa_air_french",
+        "kind": "terms",
+        "seconds": 0.0,
+        "correct": 5,
+        "gold": 5,
+        "errors": []
+      },
+      {
+        "doc": "messy_table_seed",
+        "kind": "terms",
+        "seconds": 0.0,
+        "correct": 1,
+        "gold": 9,
+        "errors": [
+          {
+            "key": "instrument",
+            "gold": "priced",
+            "evidence": "Seed, priced (pref. shares)",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          },
+          {
+            "key": "investment_amount",
+            "gold": 1500000,
+            "evidence": "€1.5m",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          },
+          {
+            "key": "pre_money_valuation",
+            "gold": 6000000,
+            "evidence": "6,000 k€",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          },
+          {
+            "key": "option_pool_post_pct",
+            "gold": 0.08,
+            "evidence": "8 % post",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          },
+          {
+            "key": "liq_pref_multiple",
+            "gold": 1.0,
+            "evidence": "1x non-part.",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          },
+          {
+            "key": "participating",
+            "gold": false,
+            "evidence": "1x non-part.",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          },
+          {
+            "key": "anti_dilution",
+            "gold": "broad_weighted",
+            "evidence": "broad-based WA",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          },
+          {
+            "key": "founder_vesting_months",
+            "gold": 48,
+            "evidence": "4 yrs / 1 yr cliff",
+            "got": null,
+            "quote": "",
+            "source": "",
+            "correct": false,
+            "doc": "messy_table_seed"
+          }
+        ]
+      },
+      {
+        "doc": "deckA_brightfern",
+        "kind": "claims",
+        "seconds": 0.0,
+        "correct": 4,
+        "gold": 4,
+        "errors": []
+      },
+      {
+        "doc": "deckB_tidewater",
+        "kind": "claims",
+        "seconds": 0.0,
+        "correct": 3,
+        "gold": 4,
+        "errors": [
+          {
+            "key": "headcount",
+            "gold": 9,
+            "evidence": "We are a team of 9",
+            "got": null,
+            "quote": "",
+            "correct": false,
+            "extra": false,
+            "doc": "deckB_tidewater"
+          }
+        ]
+      },
+      {
+        "doc": "deckC_kestrel",
+        "kind": "claims",
+        "seconds": 0.0,
+        "correct": 3,
+        "gold": 3,
+        "errors": []
+      }
+    ],
+    "seconds_total": 0.0,
+    "measured_at": "2026-12-09T01:36:21",
+    "extract_py_sha256": "caecba2ac694"
+  }
+}

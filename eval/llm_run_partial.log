@@ -1,0 +1,4 @@
+[llm] ts1_priced_1x_nonpart: 7/10 correct, 255.8s, 1 call(s), llm_error=''
+[llm] ts2_priced_2x_participating_uncapped: 7/10 correct, 207.72s, 1 call(s), llm_error=''
+[llm] ts3_priced_full_ratchet_2_seats: 10/10 correct, 16.32s, 1 call(s), llm_error="No LLM provider answered: ollama: ('Connection aborted.', ConnectionResetError(1"
+[llm] safe1_post_money_cap_only: 3/4 correct, 4.08s, 1 call(s), llm_error="No LLM provider answered: ollama: HTTPConnectionPool(host='localhost', port=1143"
