@@ -1,0 +1,89 @@
+# Round Check
+
+Round Check reads your term sheet or SAFE, your financial model and your deck. It shows what the round does to your ownership, your payout and your runway, and where your own documents disagree. You make every decision.
+
+**Not legal or financial advice.** Round Check shows numbers, quotes and public standards. It does not tell you what to do.
+
+## The problem
+
+A founder raising a seed round usually has three documents open: the investor's term sheet or SAFE, their own financial model, and their deck. The money questions sit across all three. They are hard to answer by hand.
+
+- **The terms behind the headline price.** CRV's page on liquidation preferences uses the Trados case. Trados sold for $60 million. The preferred holders had a $57.9 million preference and took $52.2 million, and common holders got nothing. CRV's summary: "Below the total stack, common receives nothing regardless of structure." ([CRV, liquidation preference](https://www.crv.com/content/liquidation-preference)) A founder who looks only at the pre-money valuation does not see this coming. You need a payout table across several exit values.
+- **Numbers that do not match.** CRV's red-flags page says investors check the numbers in your deck, your model and your data room against each other. When the deck shows one ARR figure, the model another and the bank statements a third, investors stop trusting all of them. ([CRV, red flags investors look for](https://www.crv.com/content/red-flags-investors))
+
+Today a founder handles this with a hand-built spreadsheet, a manual read of the deck against the model, and a read of the term sheet against whatever standard they can find. See [docs/TIME_SAVED.md](docs/TIME_SAVED.md).
+
+## What it does
+
+1. **You lock your guesses first.** Before anything is computed, you write down three numbers: your dilution, your payout at a 20M exit, and the months of runway the round buys. You compare them with the maths later.
+2. **It reads the documents.** It pulls text from the PDF or DOCX and labelled cells from the XLSX model. One LLM call per document extracts the terms and the deck claims. Each value comes with a quote, and the code checks that the quote appears word for word in the document. If it doesn't, the value is dropped.
+3. **You confirm every term.** Each term is shown on a card with its quote and page, and you can edit the value. Nothing is computed until every term is confirmed.
+4. **Code does the maths.** Plain Python, no LLM: SAFE conversion, the priced round with the option-pool top-up, payouts at five exit values after the liquidation preference, and runway. Your guesses are shown next to the results, with every step of the maths.
+5. **It lists the conflicts and the clause differences.** Deck claims more than 5 % away from the model are shown with the deck quote, the model cell and the arithmetic. Clauses that differ from a public standard are shown with the quote and the source link. For each one you pick an option and write a reason. There is no "resolve all" button.
+6. **You get a report.** A negotiate list as markdown, a JSON decision log, and a log of every LLM call with its token counts.
+
+## Quick start
+
+Python 3.11 or newer.
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+- **Sample mode needs no key.** Choose "Try the sample company" to load Nordlys Robotics SAS, a synthetic French company. With no key and no local Ollama, extraction uses the regex fallback.
+- **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables or in `.streamlit/secrets.toml`, or paste your own free Groq key in the sidebar. Providers without a key are skipped.
+- **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:8b`, and turn on "local only (Ollama)". Your documents then never leave your machine.
+
+Run the tests and the sample evaluation:
+
+```bash
+python -m pytest -q
+python scripts/eval_sample.py           # regex only, no key, no network
+python scripts/eval_sample.py --local   # LLM extraction on local Ollama
+```
+
+Rebuild the sample files: `python sample/make_sample.py`.
+
+## Docs
+
+- [Architecture](docs/ARCHITECTURE.md): diagram, which steps use an LLM, fallbacks
+- [AI disclosure](docs/AI_DISCLOSURE.md): every model and tool, its role, plan, calls and tokens per run
+- [Time saved](docs/TIME_SAVED.md): the manual baseline, the measurement protocol, the timed agent run
+- [Human judgment](docs/HUMAN_JUDGMENT.md): what the agent does, what you decide, and why
+- [Responsible AI](docs/RESPONSIBLE_AI.md): data, privacy, limitations, failure cases
+- [Evaluation](docs/EVAL.md): tests and scores against the sample's answer key
+- [Module contract](docs/CONTRACT.md)
+
+## Libraries and sources
+
+All libraries below existed before this project. We used no template or starter repo.
+
+| Library | Licence | Used for |
+|---|---|---|
+| [streamlit](https://streamlit.io) | Apache-2.0 | the web app |
+| [pdfplumber](https://github.com/jsvine/pdfplumber) | MIT | text from PDF pages |
+| [openpyxl](https://openpyxl.readthedocs.io) | MIT | reading the XLSX model; writing the sample model |
+| [python-docx](https://github.com/python-openxml/python-docx) | MIT | text from DOCX term sheets |
+| [requests](https://requests.readthedocs.io) | Apache-2.0 | HTTP calls to the LLM providers |
+| [pandas](https://pandas.pydata.org) | BSD-3-Clause | tables in the app |
+| [altair](https://altair-viz.github.io) | BSD-3-Clause | the payout chart |
+| [fpdf2](https://github.com/py-pdf/fpdf2) | LGPL-3.0 | writing the sample PDFs |
+| [pytest](https://pytest.org) | MIT | tests |
+
+The public standards in `roundcheck/clauses.py` are short paraphrases, not copied text. They come from:
+
+- Y Combinator, SAFE documents: https://www.ycombinator.com/documents
+- CRV, term sheet guide: https://www.crv.com/content/term-sheet
+- Mercury, the venture capital term sheet: https://mercury.com/blog/the-venture-capital-term-sheet
+- Brad Feld, term sheet liquidation preference: https://feld.com/archives/2005/01/term-sheet-liquidation-preference/
+
+The problem statement cites the two CRV pages linked above.
+
+## Data
+
+The repo contains synthetic data only. Nordlys Robotics SAS, its holders ("Founder A", "Founder B", "ESOP", "Angel 1") and "Investor 1" are invented. No third-party personal data is used.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
