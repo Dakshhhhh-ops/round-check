@@ -304,3 +304,54 @@ def test_llm_prompt_has_french_hint(monkeypatch):
     monkeypatch.setattr(extract, "chat_json", lambda **kw: sent.update(kw) or ({}, None))
     extract_terms([BSA_AIR])
     assert "BSA AIR" in sent["system"] and "1,5 M€" in sent["system"]
+
+
+# ---------- held-out eval phrasings (fresh strings; eval/ files are never imported) ----------
+
+def test_post_money_safe_phrasings():
+    a = by_key(extract_terms(["SAFE terms. Valuation Cap: $9,000,000, measured on a post-money basis."], use_llm=False))
+    b = by_key(extract_terms(["Simple Agreement for Future Equity - post-money, discount only. Discount: 15%."], use_llm=False))
+    assert a["instrument"].value == "safe_post" and b["instrument"].value == "safe_post"
+    pre = by_key(extract_terms(["Pre-Money SAFE. Valuation cap: $4,000,000 pre-money."], use_llm=False))
+    assert pre["instrument"].value == "safe_pre"
+    assert pre["valuation_cap"].value == 4_000_000 and pre["pre_money_valuation"].status == "not_found"
+
+
+def test_not_applicable_is_false():
+    t = by_key(extract_terms(["Most Favored Nation: not applicable. Pro rata: N/A."], use_llm=False))
+    assert t["mfn"].value is False and t["pro_rata"].value is False
+
+
+def test_amount_and_pre_money_phrasings():
+    for text, amount in (("Aggregate Proceeds: EUR 2,500,000.", 2_500_000), ("Offering Size: up to $1,250,000.", 1_250_000)):
+        assert by_key(extract_terms([text], use_llm=False))["investment_amount"].value == amount
+    t = by_key(extract_terms(["Valuation: EUR 9,000,000 pre-money on a fully diluted basis."], use_llm=False))
+    assert t["pre_money_valuation"].value == 9_000_000
+
+
+def test_board_participation_vesting_phrasings():
+    t = by_key(extract_terms(["Board: three directors - two named by the founders, one by the Seed investors.\n"
+                              "After the 1x preference, the Series A shares in the\nremaining proceeds with the Common Stock.\n"
+                              "Founders: four-year vesting."], use_llm=False))
+    assert t["board_seats_investor"].value == 1 and t["participating"].value is True
+    assert t["founder_vesting_months"].value == 48
+    u = by_key(extract_terms(["Board: the holders of Series Seed elect two (2) directors. Vesting: 4 yrs / 1 yr cliff."], use_llm=False))
+    assert u["board_seats_investor"].value == 2 and u["founder_vesting_months"].value == 48
+
+
+def test_table_shorthand():
+    table = ("Round | Seed, priced (pref. shares)\nTicket €2m\nPre-money 7,500 k€\nESOP 12 % post\n"
+             "Liq. pref 1x non-part.\nAnti-dil. broad-based WA")
+    t = by_key(extract_terms([table], use_llm=False))
+    assert t["instrument"].value == "priced"
+    assert t["investment_amount"].value == 2_000_000 and t["pre_money_valuation"].value == 7_500_000
+    assert t["option_pool_post_pct"].value == 0.12
+    assert t["liq_pref_multiple"].value == 1.0 and t["participating"].value is False
+    assert t["anti_dilution"].value == "broad_weighted"
+    safe = by_key(extract_terms(["This SAFE converts at the next priced round."], use_llm=False))
+    assert safe["instrument"].value == "safe_pre"
+
+
+def test_team_of_headcount():
+    c = {x.metric: x for x in extract_claims(["We are a team of 11 engineers and operators."], use_llm=False)}
+    assert c["headcount"].value == 11

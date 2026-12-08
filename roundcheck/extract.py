@@ -46,6 +46,12 @@ def _money(m):
     return v if v is not None and v >= 1000 else None  # "(1)" or a year fragment is not an amount
 
 
+def _pre_money_after(m):
+    """'$5,000,000 pre-money' is a pre-money valuation unless the line calls it a cap ('Valuation cap: $5,000,000 pre-money')."""
+    line = m.string[:m.start()].rsplit("\n", 1)[-1]
+    return None if re.search(r"\bcap\b", line, re.I) else _money(m)
+
+
 def _discount(m):
     v = to_number(m.group(1))
     return round(1 - v, 6) if v is not None and v > 0.5 else v  # YC "Discount Rate" 80% means a 20% discount
@@ -63,13 +69,16 @@ def _rx(p):
 TERM_PATTERNS = {
     "instrument": [
         (_rx(r"post-money valuation cap|valorisation post[- ]money plafond|valorisation plafond post[- ]money"
-             r"|plafond de valorisation post[- ]money"), _const("safe_post")),
+             r"|plafond de valorisation post[- ]money|valuation cap[^.]{0,60}?post[- ]money basis"
+             r"|(?:simple agreement for future equity|\bSAFE\b)[^.\n\w]{0,10}post[- ]money|post[- ]money (?:SAFE|simple agreement)"),
+         _const("safe_post")),
         (_rx(r"simple agreement for future equity|\bSAFE\b|\bBSA[- ]AIR\b"), _const("safe_pre")),  # BSA AIR = French SAFE
         (_rx(r"term sheet|pre-money valuation|series (?:seed|a) preferred|preferred (?:shares|stock)"
-             r"|valorisation pr[ée][- ]money|actions de pr[ée]f[ée]rence"), _const("priced")),
+             r"|valorisation pr[ée][- ]money|actions de pr[ée]f[ée]rence|\bpriced\b(?! (?:equity )?(?:round|financing))"
+             r"|pref\. shares"), _const("priced")),
     ],
     "investment_amount": [
-        (_rx(r"(?:purchase amount|investment amount|aggregate (?:investment|amount)|amount of (?:the )?investment|round size|amount raised"
+        (_rx(r"(?:purchase amount|investment amount|aggregate (?:investment|amount|proceeds)|offering size|ticket|amount of (?:the )?investment|round size|amount raised"
              r"|montant (?:de (?:la )?souscription|de l['’]investissement|investi|de la lev[ée]e))[^0-9€$£]{0,40}" + MONEY), _money),
         (_rx(MONEY + r"\s*\(the\s+[\"“]?purchase amount"), _money),
         (_rx(r"(?:will|shall) invest[^0-9€$£]{0,20}" + MONEY), _money),
@@ -80,37 +89,44 @@ TERM_PATTERNS = {
         (_rx(r"(?:discount(?: rate)?|d[ée]cote)[^0-9%]{0,40}" + PCT), _discount),
         (_rx(PCT + r"\s+(?:discount|de d[ée]cote)"), _discount),
     ],
-    "pre_money_valuation": [(_rx(r"(?:pre-money valuation|valorisation pr[ée][- ]money)(?: of| de)?[^0-9€$£]{0,40}" + MONEY), _money)],
+    "pre_money_valuation": [
+        (_rx(r"(?:pre-money valuation|valorisation pr[ée][- ]money)(?: of| de)?[^0-9€$£]{0,40}" + MONEY), _money),
+        (_rx(r"\bpre[- ]money(?!\s+valuation cap)[\s:]{0,5}" + MONEY), _money),  # table shorthand "Pre-money 6,000 k€"
+        (_rx(MONEY + r"[^\S\n]*pre[- ]money\b(?!\s+valuation cap)"), _pre_money_after),
+    ],
     "option_pool_post_pct": [
         (_rx(r"(?:option|esop|employee)[^.%]{0,20}pool[^%]{0,120}?" + PCT), lambda m: to_number(m.group(1))),
         (_rx(PCT + r"[^.%]{0,40}(?:option|esop|employee)[^.%]{0,20}pool"), lambda m: to_number(m.group(1))),
         (_rx(r"(?:pool|enveloppe|r[ée]serve)[^.%]{0,30}(?:options?|BSPCE)[^%]{0,120}?" + PCT), lambda m: to_number(m.group(1))),
+        (_rx(r"\bESOP\b[^.%\n]{0,20}?" + PCT), lambda m: to_number(m.group(1))),  # table shorthand "ESOP 8 % post"
     ],
     "liq_pref_multiple": [
         (_rx(MULT + r"[^.]{0,40}(?:liquidation preference|pr[ée]f[ée]rence de liquidation)"), _mult),
         (_rx(r"(?:liquidation preference|pr[ée]f[ée]rence de liquidation)[^.]{0,120}?" + MULT), _mult),
+        (_rx(r"\bliq(?:uidation|\.)?\s*pref\w*\.?[^.\n]{0,20}?" + MULT), _mult),  # "Liq. pref 1x"
     ],
     "participating": [
-        (_rx(r"non[- ]?participa(?:ting|tive|nte)"), _const(False)),
+        (_rx(r"non[- ]?part(?:icipa(?:ting|tive|nte)|\.)"), _const(False)),
         (_rx(r"(?<!non-)(?<!non )\b(?:fully )?participa(?:ting|tive|nte)\b"), _const(True)),
-        (_rx(r"\bparticipates\b"), _const(True)),  # "the Preferred participates with the Ordinary Shares"
+        (_rx(r"\bparticipates\b|\bshares?\s+(?:ratably\s+|pro rata\s+)?in\s+(?:the\s+)?(?:remaining|residual)"), _const(True)),  # "the Preferred participates with the Ordinary Shares"
     ],
     "participation_cap_multiple": [
         (_rx(r"participat\w*[^.]{0,80}?(?:cap|plafon)\w*[^.]{0,40}?" + MULT), _mult),
         (_rx(r"participat\w*[^.]{0,80}?(?:ends|stops|until|up to|limited|jusqu['’]à|dans la limite)[^.]{0,80}?" + MULT), _mult),
     ],
     "anti_dilution": [
-        (_rx(r"broad[- ]based weighted[- ]average|weighted[- ]average anti[- ]dilution|moyenne pond[ée]r[ée]e"), _const("broad_weighted")),
+        (_rx(r"broad[- ]based weighted[- ]average|weighted[- ]average anti[- ]dilution|broad[- ]based WA\b|moyenne pond[ée]r[ée]e"), _const("broad_weighted")),
         (_rx(r"full[- ]ratchet|ratchet (?:total|int[ée]gral|complet)"), _const("full_ratchet")),
         (_rx(r"no anti[- ]dilution|(?:pas de|aucune|sans) clause (?:d['’])?(?:anti[- ]dilution|de ratchet)"), _const("none")),
         (_rx(r"clause (?:de )?ratchet"), _const("full_ratchet")),  # French: a bare "ratchet" clause is a full ratchet
     ],
     "pro_rata": [
-        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}pro[- ]rata|(?:pas de|sans|aucun) droit (?:de pr[ée]emption|pr[ée]f[ée]rentiel)"), _const(False)),
+        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}pro[- ]rata|pro[- ]rata[^.\n]{0,20}?(?:not applicable|\bn/a\b|\bnone\b|:\s*no\b)|(?:pas de|sans|aucun) droit (?:de pr[ée]emption|pr[ée]f[ée]rentiel)"), _const(False)),
         (_rx(r"pro[- ]rata|droit de pr[ée]emption|droit pr[ée]f[ée]rentiel de souscription"), _const(True)),
     ],
     "mfn": [
-        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}(?:\bMFN\b|most favou?red)|(?:pas de|sans|aucune) clause (?:de la )?nation"), _const(False)),
+        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}(?:\bMFN\b|most favou?red)"
+             r"|(?:\bMFN\b|most favou?red nation)[^.\n]{0,20}?(?:not applicable|\bn/a\b|\bnone\b|:\s*no\b)|(?:pas de|sans|aucune) clause (?:de la )?nation"), _const(False)),
         (_rx(r"most favou?red nation|\bMFN\b|nation la plus favoris[ée]e"), _const(True)),
     ],
     "board_seats_investor": [
@@ -119,11 +135,15 @@ TERM_PATTERNS = {
         (_rx(r"investors?[^.]{0,60}?(?:appoint|designate|elect|nominate)\w*[^.]{0,20}?\b(one|two|three|\d)\b[^.]{0,20}?(?:director|board|member)"), lambda m: _int(m.group(1))),
         (_rx(r"\b(one|two|three|\d)\b\s+(?:\(\d\)\s+)?(?:board seats?|directors?|members?)[^.]{0,30}?(?:by|for|to) (?:the )?(?:lead )?investors?"), lambda m: _int(m.group(1))),
         (_rx(r"\b(one|two|three|\d)\b\s+investor (?:directors?|seats?|board seats?)"), lambda m: _int(m.group(1))),
+        (_rx(r"\b(one|two|three|\d)\b\s+(?:\(\d\)\s+)?by (?:the )?(?:[\w-]+\s+){0,3}investors?"), lambda m: _int(m.group(1))),
+        (_rx(r"(?:preferred|series \w+)[^.]{0,80}?(?:appoint|designate|elect|nominate)\w*\s+\b(one|two|three|\d)\b[^.]{0,20}?(?:director|board|member)"),
+         lambda m: _int(m.group(1))),
     ],
     "founder_vesting_months": [
         (_rx(r"(\d+)[- ]months?\s+vesting"), lambda m: int(m.group(1))),
+        (_rx(r"\b(four|three|two|\d)[- ](?:years?|yrs?)\s+vesting"), lambda m: _int(m.group(1)) * 12),
         (_rx(r"(?:vest\w*|acquisition progressive)[^.]{0,80}?(\d+)\s*(?:months?|mois)(?![- ]?cliff)"), lambda m: int(m.group(1))),
-        (_rx(r"(?:vest\w*|acquisition progressive)[^.]{0,60}?\b(four|three|two|quatre|trois|deux|\d)\b\s*(?:\(\d\)\s*)?(?:years|ans)\b"),
+        (_rx(r"(?:vest\w*|acquisition progressive)[^.]{0,60}?\b(four|three|two|quatre|trois|deux|\d)\b\s*(?:\(\d\)\s*)?(?:years|yrs?|ans)\b(?![^\S\n]*cliff)"),
          lambda m: _int(m.group(1)) * 12),
     ],
 }
@@ -151,7 +171,7 @@ CLAIM_PATTERNS = {
     "raise_amount": [(_rx(r"(?:raising|\braise\b|round size|seeking|lev[ée]e de(?: fonds)?(?: de)?|levons)[^0-9€$£.\n]{0,30}" + MONEY), 1)],
     "headcount": [
         (_rx(r"\b(\d+)\s+(?:FTEs?|employees|people|team members|salari[ée]s|collaborateurs|personnes|employ[ée]s)\b"), 1),
-        (_rx(r"(?:headcount|team size|effectif)[\s:]{0,5}(?:of\s+|de\s+)?(\d+)"), 1),
+        (_rx(r"(?:headcount|team size|effectif|team of)[\s:]{0,5}(?:of\s+|de\s+)?(\d+)"), 1),
     ],
     "tam": [(_rx(r"\bTAM\b[\s:of]{0,20}" + MONEY), 1), (_rx(MONEY + r"\s+TAM\b"), 1)],
 }
