@@ -1,0 +1,306 @@
+{
+  "company": "Nordlys Robotics SAS",
+  "currency": "EUR",
+  "synthetic": true,
+  "facts": [
+    {
+      "metric": "cash",
+      "value": 1100000,
+      "unit": "EUR",
+      "cell": "Summary!B2",
+      "label": "Cash at bank"
+    },
+    {
+      "metric": "monthly_burn",
+      "value": 100000,
+      "unit": "EUR",
+      "cell": "Summary!B3",
+      "label": "Monthly net burn"
+    },
+    {
+      "metric": "mrr",
+      "value": 38000,
+      "unit": "EUR",
+      "cell": "Summary!B4",
+      "label": "MRR"
+    },
+    {
+      "metric": "arr",
+      "value": 456000,
+      "unit": "EUR",
+      "cell": "Summary!B5",
+      "label": "ARR"
+    },
+    {
+      "metric": "headcount",
+      "value": 11,
+      "unit": "people",
+      "cell": "Summary!B6",
+      "label": "Headcount"
+    },
+    {
+      "metric": "runway_months",
+      "value": 11.0,
+      "unit": "months",
+      "cell": "Summary!B7",
+      "label": "Runway (months)"
+    }
+  ],
+  "claims": [
+    {
+      "metric": "arr",
+      "value": 600000,
+      "unit": "EUR",
+      "quote": "ARR of €600k",
+      "page": 4
+    },
+    {
+      "metric": "headcount",
+      "value": 14,
+      "unit": "people",
+      "quote": "14 people",
+      "page": 6
+    },
+    {
+      "metric": "cash",
+      "value": 1200000,
+      "unit": "EUR",
+      "quote": "€1.2M in the bank",
+      "page": 7
+    },
+    {
+      "metric": "monthly_burn",
+      "value": 100000,
+      "unit": "EUR",
+      "quote": "€100k monthly burn",
+      "page": 7
+    },
+    {
+      "metric": "raise_amount",
+      "value": 2500000,
+      "unit": "EUR",
+      "quote": "Raising €2.5M",
+      "page": 8
+    },
+    {
+      "metric": "runway_months",
+      "value": 18,
+      "unit": "months",
+      "quote": "18 months of runway",
+      "page": 8
+    }
+  ],
+  "terms": {
+    "term_sheet": [
+      {
+        "key": "instrument",
+        "value": "priced",
+        "quote": "Series Seed Preferred Shares",
+        "page": 1
+      },
+      {
+        "key": "investment_amount",
+        "value": 2000000,
+        "quote": "The Investors will invest EUR 2,000,000 in aggregate.",
+        "page": 1
+      },
+      {
+        "key": "pre_money_valuation",
+        "value": 8000000,
+        "quote": "The pre-money valuation is EUR 8,000,000.",
+        "page": 1
+      },
+      {
+        "key": "option_pool_post_pct",
+        "value": 0.12,
+        "quote": "The option pool will equal 12% of the post-money capitalization.",
+        "page": 1
+      },
+      {
+        "key": "liq_pref_multiple",
+        "value": 1.0,
+        "quote": "The Preferred carries a 1x liquidation preference.",
+        "page": 2
+      },
+      {
+        "key": "participating",
+        "value": true,
+        "quote": "After that, the Preferred participates with the Ordinary Shares on an as-converted basis.",
+        "page": 2
+      },
+      {
+        "key": "participation_cap_multiple",
+        "value": 3.0,
+        "quote": "Participation ends once each share has received in total 3x the Original Purchase Price.",
+        "page": 2
+      },
+      {
+        "key": "anti_dilution",
+        "value": "broad_weighted",
+        "quote": "Conversion price adjusts on a broad-based weighted average basis.",
+        "page": 2
+      },
+      {
+        "key": "board_seats_investor",
+        "value": 1,
+        "quote": "The Board will have 3 members: 1 appointed by the Investors and 2 appointed by the founders.",
+        "page": 3
+      },
+      {
+        "key": "pro_rata",
+        "value": true,
+        "quote": "Each Investor has a pro rata right to participate in future equity financings.",
+        "page": 3
+      },
+      {
+        "key": "founder_vesting_months",
+        "value": 48,
+        "quote": "Founder shares vest monthly over 48 months, with a 12-month cliff.",
+        "page": 3
+      }
+    ],
+    "safe": [
+      {
+        "key": "instrument",
+        "value": "safe_post",
+        "quote": "Instrument: SAFE with a post-money valuation cap.",
+        "page": 1
+      },
+      {
+        "key": "investment_amount",
+        "value": 250000,
+        "quote": "Purchase Amount: EUR 250,000",
+        "page": 1
+      },
+      {
+        "key": "valuation_cap",
+        "value": 6000000,
+        "quote": "Post-Money Valuation Cap: EUR 6,000,000",
+        "page": 1
+      },
+      {
+        "key": "discount",
+        "value": 0.2,
+        "quote": "Discount: 20% off the price per share paid in the next priced round.",
+        "page": 1
+      },
+      {
+        "key": "mfn",
+        "value": true,
+        "quote": "MFN: Yes.",
+        "page": 1
+      },
+      {
+        "key": "pro_rata",
+        "value": true,
+        "quote": "Pro Rata: granted in a separate side letter.",
+        "page": 1
+      }
+    ]
+  },
+  "conflicts": [
+    {
+      "metric": "arr",
+      "deck_value": 600000,
+      "model_value": 456000,
+      "deck_quote": "ARR of €600k",
+      "deck_page": 4,
+      "model_cell": "Summary!B5",
+      "formula": "MRR 38,000 x 12 = 456,000",
+      "pct_off": 0.3158,
+      "severity": "high"
+    },
+    {
+      "metric": "headcount",
+      "deck_value": 14,
+      "model_value": 11,
+      "deck_quote": "14 people",
+      "deck_page": 6,
+      "model_cell": "Summary!B6",
+      "formula": "Summary!B6 = 11",
+      "pct_off": 0.2727,
+      "severity": "high"
+    },
+    {
+      "metric": "cash",
+      "deck_value": 1200000,
+      "model_value": 1100000,
+      "deck_quote": "€1.2M in the bank",
+      "deck_page": 7,
+      "model_cell": "Summary!B2",
+      "formula": "Summary!B2 = 1,100,000",
+      "pct_off": 0.0909,
+      "severity": "medium"
+    },
+    {
+      "metric": "raise_amount",
+      "deck_value": 2500000,
+      "model_value": 2000000,
+      "deck_quote": "Raising €2.5M",
+      "deck_page": 8,
+      "model_cell": "term sheet p.1",
+      "formula": "term sheet investment_amount = 2,000,000",
+      "pct_off": 0.25,
+      "severity": "high"
+    },
+    {
+      "metric": "runway_months",
+      "deck_value": 18,
+      "model_value": 31.0,
+      "deck_quote": "18 months of runway",
+      "deck_page": 8,
+      "model_cell": "Summary!B2,Summary!B3",
+      "formula": "(cash 1,100,000 + raise 2,000,000) / burn 100,000 = 31.0",
+      "pct_off": 0.4194,
+      "severity": "high"
+    }
+  ],
+  "no_conflict": [
+    "monthly_burn"
+  ],
+  "maths": {
+    "safe_conversion": {
+      "formula": "safe_ownership = amount / post_money_cap; safe_shares = pre_shares * own / (1 - own); cap_price = cap / (pre_shares + safe_shares)",
+      "pre_round_shares": 10000000,
+      "safe_ownership": 0.041667,
+      "safe_shares": 434782.61,
+      "cap_price": 0.575,
+      "discount_price": 0.57659,
+      "note": "cap price is below the discounted round price, so the cap applies (only just)"
+    },
+    "priced_round": {
+      "formula": "investor_pct = raise / (pre + raise); total_post_shares = (founder_shares + safe_shares) / (1 - pool_post_pct - investor_pct); price = post_money / total_post_shares; new_pool_shares = pool_post_pct * total - existing_pool",
+      "post_money": 10000000,
+      "investor_pct": 0.2,
+      "total_post_shares": 13874680.31,
+      "price_per_share": 0.720737,
+      "investor_shares": 2774936.06,
+      "new_pool_shares": 664961.64,
+      "founder_a_before_safe": 0.45,
+      "founder_a_after_safe": 0.43125,
+      "founder_a_after_round": 0.324332,
+      "founder_a_dilution_pp": 0.125668
+    },
+    "waterfall": {
+      "formula": "investor = max(min(pref + f*(E - pref), cap_multiple*raise), f*E), f = investor_shares / issued_shares (unallocated pool excluded)",
+      "assumption": "unallocated pool gets nothing; founders and converted SAFE share the rest as-converted",
+      "investor_fraction_of_issued": 0.227273,
+      "investor_payouts": {
+        "5000000": 2681818.18,
+        "10000000": 3818181.82,
+        "20000000": 6000000.0,
+        "50000000": 11363636.36,
+        "100000000": 22727272.73
+      },
+      "founder_a_at_20m": 6677419.35,
+      "participation_cap_reached_at_exit": 19600000.0,
+      "investor_converts_above_exit": 26400000.0
+    },
+    "runway": {
+      "formula": "(cash + net_raise) / monthly_burn",
+      "with_round_months": 31.0,
+      "bought_by_round_months": 20.0,
+      "today_months": 11.0
+    }
+  }
+}

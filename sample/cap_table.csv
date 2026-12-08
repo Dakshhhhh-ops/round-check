@@ -1,0 +1,5 @@
+holder,class,shares,invested,valuation_cap,discount,note
+Founder A,common,4500000,0,,,
+Founder B,common,4500000,0,,,
+ESOP,pool,1000000,0,,,unallocated
+Angel 1,safe,0,250000,6000000,0.2,"post-money SAFE, converts at next priced round"
