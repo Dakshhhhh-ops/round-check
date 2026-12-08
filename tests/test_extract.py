@@ -127,3 +127,17 @@ def test_llm_claim_value_checked(monkeypatch):
     assert c["cash"].value == 1_100_000
     assert "tam" not in c
     assert c["arr"].value == 1_190_000
+
+
+def test_regex_matches_gold_on_sample_pack():
+    # every planted term in the sample documents must be found by the no-LLM path
+    import json
+    from pathlib import Path
+    from roundcheck import parse
+    root = Path(__file__).resolve().parent.parent / "sample"
+    gold = json.loads((root / "gold.json").read_text(encoding="utf-8"))["terms"]
+    for doc, expected in (("term_sheet", gold["term_sheet"]), ("safe", gold["safe"])):
+        got = {t.key: t.value for t in extract_terms(parse.pdf_pages(str(root / f"{doc}.pdf")), use_llm=False)}
+        for t in expected:
+            v = got.get(t["key"])
+            assert (abs(v - t["value"]) < 1e-6 if isinstance(t["value"], float) and v is not None else v == t["value"]), (doc, t["key"], v, t["value"])

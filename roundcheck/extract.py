@@ -52,7 +52,7 @@ TERM_PATTERNS = {
         (_rx(MONEY + r"\s*\(the\s+[\"“]?purchase amount"), _money),
         (_rx(r"(?:will|shall) invest[^0-9€$£]{0,20}" + MONEY), _money),
     ],
-    "valuation_cap": [(_rx(r"valuation cap[^0-9€$£]{0,40}" + MONEY), _money)],
+    "valuation_cap": [(_rx(r"valuation cap[^0-9€$£.\n]{0,40}" + MONEY), _money)],  # stay inside the sentence
     "discount": [
         (_rx(r"discount(?: rate)?[^0-9%]{0,40}" + PCT), _discount),
         (_rx(PCT + r"\s+discount"), _discount),
@@ -69,9 +69,11 @@ TERM_PATTERNS = {
     "participating": [
         (_rx(r"non[- ]?participating"), _const(False)),
         (_rx(r"(?<!non-)(?<!non )\b(?:fully )?participating\b"), _const(True)),
+        (_rx(r"\bparticipates\b"), _const(True)),  # "the Preferred participates with the Ordinary Shares"
     ],
     "participation_cap_multiple": [
         (_rx(r"participat\w*[^.]{0,80}?cap\w*[^.]{0,40}?" + MULT), lambda m: float(m.group(1))),
+        (_rx(r"participat\w*[^.]{0,80}?(?:ends|stops|until|up to|limited)[^.]{0,80}?" + MULT), lambda m: float(m.group(1))),
     ],
     "anti_dilution": [
         (_rx(r"broad[- ]based weighted[- ]average|weighted[- ]average anti[- ]dilution"), _const("broad_weighted")),
@@ -84,6 +86,8 @@ TERM_PATTERNS = {
     ],
     "mfn": [(_rx(r"most favou?red nation|\bMFN\b"), _const(True))],
     "board_seats_investor": [
+        # "3 members: 1 appointed by the Investors" must read 1, not the board size
+        (_rx(r"\b(one|two|three|\d)\b\s+(?:\(\d\)\s+)?(?:\w+\s+)?(?:appointed|designated|elected|nominated) by (?:the )?(?:lead )?investors?"), lambda m: _int(m.group(1))),
         (_rx(r"investors?[^.]{0,60}?(?:appoint|designate|elect|nominate)\w*[^.]{0,20}?\b(one|two|three|\d)\b[^.]{0,20}?(?:director|board|member)"), lambda m: _int(m.group(1))),
         (_rx(r"\b(one|two|three|\d)\b\s+(?:\(\d\)\s+)?(?:board seats?|directors?|members?)[^.]{0,30}?(?:by|for|to) (?:the )?(?:lead )?investors?"), lambda m: _int(m.group(1))),
         (_rx(r"\b(one|two|three|\d)\b\s+investor (?:directors?|seats?|board seats?)"), lambda m: _int(m.group(1))),
