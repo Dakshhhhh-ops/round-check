@@ -1,0 +1,192 @@
+"""Round maths: SAFE conversion, priced round with option-pool shuffle, exit waterfall, runway.
+
+Modelling choices (shown to the founder via RoundResult.notes where relevant):
+- Shares are floats; no rounding to whole shares.
+- Post-money SAFE: ownership = amount / valuation cap, measured on the capitalization that
+  includes the SAFE itself and every existing holder (existing pool included). The converted
+  SAFE carries a 1x non-participating preference on the amount paid (YC "Safe Preferred").
+  Several SAFEs in one table are converted one after another (each later one dilutes earlier ones).
+- Holders with cls "safe" in a cap table passed to priced_round must already hold their
+  as-converted shares (from convert_post_money_safe). They count in the pre-money fully diluted
+  shares and become preferred (1x non-participating on the amount paid unless set otherwise).
+- Waterfall: unallocated pool ("pool" holders) gets nothing; payouts go to issued shares only.
+  Preferences are paid pari passu, non-cumulative. Non-participating preferred and capped
+  participating preferred convert to common when that pays more (iterated until stable).
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+
+from .types import Holder, RoundResult
+
+
+def _fmt(x: float) -> str:
+    return f"{x:,.0f}"
+
+
+def _pct(x: float) -> str:
+    return f"{x * 100:.2f} %"
+
+
+def _ownership(cap: list[Holder]) -> dict[str, float]:
+    total = sum(h.shares for h in cap)
+    if total <= 0:
+        raise ValueError("cap table has no shares")
+    out: dict[str, float] = {}
+    for h in cap:
+        out[h.name] = out.get(h.name, 0.0) + h.shares / total
+    return out
+
+
+def convert_post_money_safe(cap: list[Holder], amount, valuation_cap, discount=0.0, round_price=None,
+                            investor_name="SAFE investor") -> RoundResult:
+    if amount <= 0 or valuation_cap <= amount:
+        raise ValueError("SAFE needs 0 < amount < valuation cap")
+    if not 0 <= discount < 1:
+        raise ValueError("discount must be between 0 and 1")
+    base = sum(h.shares for h in cap)
+    if base <= 0:
+        raise ValueError("cap table has no shares")
+    p = amount / valuation_cap
+    post_total = base / (1 - p)
+    cap_price = valuation_cap / post_total
+    notes = [
+        f"SAFE converts at {_fmt(amount)} / {_fmt(valuation_cap)} = {_pct(p)} of post-money.",
+        f"Existing shares {_fmt(base)} become {_pct(1 - p)}, so the post-money total is "
+        f"{_fmt(base)} / {1 - p:.4f} = {_fmt(post_total)} shares.",
+        f"Cap price = {_fmt(valuation_cap)} / {_fmt(post_total)} = {cap_price:.4f} per share.",
+    ]
+    price = cap_price
+    if round_price is not None:
+        disc_price = round_price * (1 - discount)
+        price = min(cap_price, disc_price)
+        notes.append(f"Discount price = {round_price:.4f} x (1 - {discount:.2f}) = {disc_price:.4f}; "
+                     f"the SAFE takes the lower: {price:.4f} per share.")
+    safe_shares = amount / price
+    notes.append(f"SAFE shares = {_fmt(amount)} / {price:.4f} = {_fmt(safe_shares)}.")
+    post = [replace(h) for h in cap] + [Holder(investor_name, "safe", safe_shares, invested=amount,
+                                               liq_pref_multiple=1.0)]
+    after = _ownership(post)
+    notes.append(f"{investor_name} owns {_pct(after[investor_name])} after conversion.")
+    return RoundResult(post, price, 0.0, _ownership(cap), after, notes)
+
+
+def priced_round(cap, pre_money, amount, pool_post_pct, liq_pref_multiple=1.0, participating=False,
+                 participation_cap_multiple=None, investor_name="Investor 1") -> RoundResult:
+    if pre_money <= 0 or amount <= 0:
+        raise ValueError("pre-money and amount must be positive")
+    for h in cap:
+        if h.cls == "safe" and h.shares <= 0:
+            raise ValueError(f"{h.name}: SAFE has no as-converted shares; run convert_post_money_safe first")
+    s = sum(h.shares for h in cap)
+    if s <= 0:
+        raise ValueError("cap table has no shares")
+    pool0 = sum(h.shares for h in cap if h.cls == "pool")
+    f = amount / (pre_money + amount)
+    q = pool_post_pct
+    if not 0 <= q < 1 - f:
+        raise ValueError("pool target plus investor stake must stay below 100 % of post-money")
+    # Pool (pool0 + new) = q of post total, post total = (s + new) / (1 - f); solve for new.
+    new_pool = max(0.0, (q * s - pool0 * (1 - f)) / (1 - f - q))
+    price = pre_money / (s + new_pool)
+    inv_shares = amount / price
+    total = s + new_pool + inv_shares
+    notes = [
+        f"Investor stake = {_fmt(amount)} / ({_fmt(pre_money)} + {_fmt(amount)}) = {_pct(f)} of post-money.",
+        f"Pool target {_pct(q)} of post-money; existing unallocated pool {_fmt(pool0)} shares.",
+        f"New pool = ({q:.4f} x {_fmt(s)} - {_fmt(pool0)} x {1 - f:.4f}) / ({1 - f:.4f} - {q:.4f}) "
+        f"= {_fmt(new_pool)} shares, created before the investment (dilutes existing holders only).",
+        f"Price per share = {_fmt(pre_money)} / ({_fmt(s)} + {_fmt(new_pool)}) = {price:.4f}.",
+        f"Investor shares = {_fmt(amount)} / {price:.4f} = {_fmt(inv_shares)}; post total {_fmt(total)}.",
+    ]
+    post = []
+    for h in cap:
+        h = replace(h)
+        if h.cls == "safe":
+            h.cls = "preferred"
+            h.liq_pref_multiple = h.liq_pref_multiple or 1.0
+            notes.append(f"{h.name} (SAFE, {_fmt(h.shares)} as-converted shares) becomes preferred "
+                         f"with a {h.liq_pref_multiple:g}x preference on {_fmt(h.invested)}.")
+        post.append(h)
+    if new_pool > 0:
+        pool = next((h for h in post if h.cls == "pool"), None)
+        if pool is None:
+            pool = Holder("Option pool", "pool", 0.0)
+            post.append(pool)
+        pool.shares += new_pool
+    post.append(Holder(investor_name, "preferred", inv_shares, invested=amount, liq_pref_multiple=liq_pref_multiple,
+                       participating=participating, participation_cap_multiple=participation_cap_multiple))
+    before, after = _ownership(cap), _ownership(post)
+    for name in before:
+        notes.append(f"{name}: {_pct(before[name])} before, {_pct(after[name])} after.")
+    return RoundResult(post, price, new_pool, before, after, notes)
+
+
+def _payouts(holders: list[Holder], exit_value: float, converted: set[int]) -> dict[int, float]:
+    pay = {i: 0.0 for i in range(len(holders))}
+    prefs = {i: h.invested * h.liq_pref_multiple for i, h in enumerate(holders)
+             if h.liq_pref_multiple > 0 and h.invested > 0 and i not in converted}
+    claims = sum(prefs.values())
+    paid = min(exit_value, claims)
+    for i, c in prefs.items():
+        pay[i] = paid * c / claims
+    remaining = exit_value - paid
+    # Remainder goes pro rata to common, converted preferred and participating preferred.
+    sharers = {i for i, h in enumerate(holders) if i not in prefs or h.participating}
+    while remaining > 1e-9 and sharers:
+        tot = sum(holders[i].shares for i in sharers)
+        capped = set()
+        for i in sharers:
+            h = holders[i]
+            share = remaining * h.shares / tot
+            if i in prefs and h.participation_cap_multiple is not None:
+                room = h.participation_cap_multiple * h.invested - pay[i]
+                if share >= room:
+                    share = max(room, 0.0)
+                    capped.add(i)
+            pay[i] += share
+        remaining = exit_value - sum(pay.values())
+        if not capped:
+            break
+        sharers -= capped
+    return pay
+
+
+def waterfall(cap: list[Holder], exit_value) -> dict[str, float]:
+    if exit_value < 0:
+        raise ValueError("exit value cannot be negative")
+    issued = [h for h in cap if h.cls != "pool" and h.shares > 0]
+    # Who may choose to convert: non-participating preferred, and capped participating preferred.
+    choosers = [i for i, h in enumerate(issued) if h.liq_pref_multiple > 0 and h.invested > 0
+                and (not h.participating or h.participation_cap_multiple is not None)]
+    converted: set[int] = set()
+    for _ in range(50):
+        changed = False
+        for i in choosers:
+            now = _payouts(issued, exit_value, converted)[i]
+            flipped = converted ^ {i}
+            if _payouts(issued, exit_value, flipped)[i] > now + 1e-9:
+                converted, changed = flipped, True
+        if not changed:
+            break
+    pay = _payouts(issued, exit_value, converted)
+    out: dict[str, float] = {h.name: 0.0 for h in cap}
+    for i, v in pay.items():
+        out[issued[i].name] += v
+    if abs(sum(out.values()) - exit_value) > 1e-6:
+        raise ValueError("payouts do not sum to exit value (no common shares left to take the remainder)")
+    return out
+
+
+def waterfall_table(cap, exits: list[float]) -> list[dict]:
+    return [{"exit": e, **waterfall(cap, e)} for e in exits]
+
+
+def runway_months(cash, net_raise, monthly_burn) -> float:
+    if monthly_burn <= 0:
+        raise ValueError("monthly burn must be positive")
+    return (cash + net_raise) / monthly_burn
+
+
+def dilution(before: dict, after: dict, holder) -> float:
+    return before.get(holder, 0.0) - after.get(holder, 0.0)
