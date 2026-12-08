@@ -55,3 +55,16 @@ def test_generator_runs(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "OUT", tmp_path)
     mod.main()
     assert json.loads((tmp_path / "gold.json").read_text(encoding="utf-8")) == GOLD
+
+
+def test_maths_engine_matches_gold_on_sample():
+    # the app's call order: convert the SAFE first, then the priced round
+    from roundcheck import maths
+    from roundcheck.types import Holder
+    g = json.loads((SAMPLE / "gold.json").read_text(encoding="utf-8"))["maths"]
+    cap = [Holder("Founder A", "common", 4.5e6), Holder("Founder B", "common", 4.5e6), Holder("ESOP", "pool", 1e6)]
+    safe = maths.convert_post_money_safe(cap, 250_000, 6e6, 0.2, None, investor_name="Angel 1")
+    r = maths.priced_round(safe.post, 8e6, 2e6, 0.12, 1.0, True, 3.0)
+    assert abs(r.ownership_after["Founder A"] - g["priced_round"]["founder_a_after_round"]) < 1e-6
+    for exit_value, expected in g["waterfall"]["investor_payouts"].items():
+        assert abs(maths.waterfall(r.post, float(exit_value))["Investor 1"] - expected) < 1.0, exit_value

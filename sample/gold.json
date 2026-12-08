@@ -283,10 +283,10 @@
     },
     "waterfall": {
       "formula": "investor = max(min(pref + f*(E - pref), cap_multiple*raise), f*E), f = investor_shares / issued_shares (unallocated pool excluded)",
-      "assumption": "unallocated pool gets nothing; founders and converted SAFE share the rest as-converted",
+      "assumption": "unallocated pool gets nothing; the converted SAFE holds a 1x non-participating preference and takes it when that pays more than converting",
       "investor_fraction_of_issued": 0.227273,
       "investor_payouts": {
-        "5000000": 2681818.18,
+        "5000000": 2648077.76,
         "10000000": 3818181.82,
         "20000000": 6000000.0,
         "50000000": 11363636.36,

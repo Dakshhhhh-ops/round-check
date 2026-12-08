@@ -222,7 +222,18 @@ def investor_payout(exit_value: float) -> float:
     """
     f, pref = RAISE / (PRE_MONEY + RAISE) / (1 - POOL_POST), LIQ_MULT * RAISE
     participate = min(pref + f * max(exit_value - pref, 0), PART_CAP * RAISE)
-    return round(max(participate, f * exit_value), 2)
+    inv = max(participate, f * exit_value)
+    # The SAFE converts into preferred with a 1x non-participating preference (YC post-money SAFE).
+    # If its as-converted share of what is left is below its purchase amount, it takes the 250k instead,
+    # and the investor then participates alongside the founders only.
+    own = SAFE_AMOUNT / SAFE_CAP
+    safe_sh = (2 * FOUNDER_SHARES + ESOP_SHARES) * own / (1 - own)
+    total = (2 * FOUNDER_SHARES + safe_sh) / (1 - POOL_POST - RAISE / (PRE_MONEY + RAISE))
+    fs = safe_sh / (total * (1 - POOL_POST))  # SAFE share of issued shares
+    if fs / (1 - f) * (exit_value - inv) < SAFE_AMOUNT:
+        rest, f2 = exit_value - SAFE_AMOUNT, f / (1 - fs)
+        inv = max(min(pref + f2 * max(rest - pref, 0), PART_CAP * RAISE), f2 * rest)
+    return round(inv, 2)
 
 
 def expected_maths() -> dict:
@@ -266,7 +277,7 @@ def expected_maths() -> dict:
         "waterfall": {
             "formula": "investor = max(min(pref + f*(E - pref), cap_multiple*raise), f*E), "
                        "f = investor_shares / issued_shares (unallocated pool excluded)",
-            "assumption": "unallocated pool gets nothing; founders and converted SAFE share the rest as-converted",
+            "assumption": "unallocated pool gets nothing; the converted SAFE holds a 1x non-participating preference and takes it when that pays more than converting",
             "investor_fraction_of_issued": round(f_issued, 6),
             "investor_payouts": payouts,
             "founder_a_at_20m": round(founder_20m, 2),
