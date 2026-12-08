@@ -81,4 +81,6 @@ def reconcile(claims: list[Claim], facts: list[Fact], terms: list[Term]) -> list
 def unchecked(claims: list[Claim], facts: list[Fact], terms: list[Term]) -> list[str]:
     """Metrics that were not compared: no deck claim, or the model/term data is missing."""
     claimed = {c.metric for c in claims if c.value is not None}
+    if claimed & {"arr", "mrr"}:  # ARR and MRR are one check: a deck states one or the other
+        claimed |= {"arr", "mrr"}
     return [m for m in METRICS if m not in claimed or _model_value(m, facts, terms) is None]
