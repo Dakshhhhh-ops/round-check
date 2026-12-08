@@ -52,10 +52,10 @@ def test_regex_term_sheet():
 
 
 def test_llm_hallucinated_quote_rejected(monkeypatch):
-    pages = ["The cap is set out in a side letter."]
+    pages = ["The post-money valuation cap is set out in a side letter."]
     reply = {"terms": [
         {"key": "valuation_cap", "value": 9000000, "quote": "Valuation Cap of $9,000,000", "page": 1},  # not in text
-        {"key": "instrument", "value": "safe_post", "quote": "The  cap is set\nout", "page": 3},  # real; wrong page
+        {"key": "instrument", "value": "safe_post", "quote": "The  post-money valuation\ncap is set", "page": 3},  # real; wrong page
     ]}
     monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
     t = by_key(extract_terms(pages))
@@ -141,3 +141,166 @@ def test_regex_matches_gold_on_sample_pack():
         for t in expected:
             v = got.get(t["key"])
             assert (abs(v - t["value"]) < 1e-6 if isinstance(t["value"], float) and v is not None else v == t["value"]), (doc, t["key"], v, t["value"])
+
+
+# ---------- sample-deck misses (eval) ----------
+
+def test_deck_bank_cash_and_margin_not_burn():
+    pages = ["Financials\n€1.2M in the bank\n€100k monthly burn\nGross margin 61%", "Market\nTAM €4.2B"]
+    c = {x.metric: x for x in extract_claims(pages, use_llm=False)}
+    assert c["cash"].value == 1_200_000 and c["cash"].quote == "€1.2M in the bank"
+    assert c["monthly_burn"].value == 100_000 and "61" not in c["monthly_burn"].quote
+    assert c["tam"].value == 4.2e9
+    only_margin = extract_claims(["Monthly burn\nGross margin 61%", "Burn: 61%"], use_llm=False)
+    assert not [x for x in only_margin if x.metric == "monthly_burn"]
+
+
+def test_llm_percentage_is_not_a_burn(monkeypatch):
+    reply = {"claims": [{"metric": "monthly_burn", "value": 0.61, "unit": "EUR", "quote": "Gross margin 61%", "page": 1}]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    assert not extract_claims(["Gross margin 61%"])
+
+
+# ---------- enum coercion and quote checks (review) ----------
+
+def test_enum_values_mapped_or_dropped(monkeypatch):
+    pages = ["This Post-Money Valuation Cap SAFE. Anti-dilution: Full Ratchet. Board seats: none."]
+    reply = {"terms": [
+        {"key": "instrument", "value": "SAFE_post", "quote": "This Post-Money Valuation Cap SAFE", "page": 1},
+        {"key": "anti_dilution", "value": "Full Ratchet", "quote": "Anti-dilution: Full Ratchet", "page": 1},
+    ]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    t = by_key(extract_terms(pages))
+    assert t["instrument"].value == "safe_post" and t["instrument"].source == "llm"
+    assert t["anti_dilution"].value == "full_ratchet"
+    assert extract._coerce("instrument", "convertible note") is None
+    assert extract._coerce("anti_dilution", "Broad-based weighted average") == "broad_weighted"
+
+
+def test_text_value_checked_against_quote(monkeypatch):
+    reply = {"terms": [{"key": "anti_dilution", "value": "broad_weighted", "quote": "Anti-dilution: full ratchet", "page": 1},
+                       {"key": "instrument", "value": "priced", "quote": "Payment of the Purchase Amount", "page": 1}]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    t = by_key(extract_terms(["Anti-dilution: full ratchet. Payment of the Purchase Amount."]))
+    assert t["anti_dilution"].value == "full_ratchet"
+    assert t["instrument"].status == "not_found"  # quote says nothing about the instrument
+
+
+def test_negated_mfn_and_pro_rata():
+    t = by_key(extract_terms(["This SAFE has no MFN provision. The Investor will not have pro rata rights."], use_llm=False))
+    assert t["mfn"].value is False and t["pro_rata"].value is False
+
+
+def test_llm_false_not_flipped(monkeypatch):
+    reply = {"terms": [{"key": "pro_rata", "value": False, "quote": "will not have pro rata rights", "page": 1}]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    assert by_key(extract_terms(["The Investor will not have pro rata rights."]))["pro_rata"].value is False
+
+
+def test_short_quote_rejected(monkeypatch):
+    reply = {"terms": [{"key": "valuation_cap", "value": 8, "quote": "8", "page": 1}]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    assert by_key(extract_terms(["Section 8 of the agreement."]))["valuation_cap"].status == "not_found"
+
+
+def test_regex_reading_of_quote_wins(monkeypatch):
+    reply = {"terms": [{"key": "liq_pref_multiple", "value": 1.0, "quote": "Section 1: a 2x liquidation preference", "page": 1}]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    assert by_key(extract_terms(["Section 1: a 2x liquidation preference applies."]))["liq_pref_multiple"].value == 2.0
+
+
+# ---------- warnings and call log ----------
+
+def test_warnings_for_cut_text_and_no_llm(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: sent.update(kw) or ({"terms": []}, None))
+    extract_terms(["x" * (extract.MAX_CHARS + 10)], call_log=[])
+    assert len(sent["user"]) <= extract.MAX_INPUT_CHARS and sent["call_log"] == []
+    assert any(w.startswith("Term sheet:") and "cut" in w for w in extract.LAST_WARNINGS)
+
+    def boom(**kw):
+        raise LLMUnavailable("none")
+    monkeypatch.setattr(extract, "chat_json", boom)
+    extract_claims(DECK)
+    assert any(w.startswith("Deck:") and "regex" in w for w in extract.LAST_WARNINGS)
+    extract_terms(["short"], use_llm=False)  # a new term run clears only the term warnings
+    assert not any(w.startswith("Term sheet:") for w in extract.LAST_WARNINGS)
+    assert any(w.startswith("Deck:") for w in extract.LAST_WARNINGS)
+
+
+def test_call_log_reaches_llm(monkeypatch, tmp_path):
+    from roundcheck import llm
+    monkeypatch.setenv("ROUNDCHECK_NO_CACHE", "1")
+    monkeypatch.setattr(llm, "PROVIDERS", [("ollama", "http://x", "m", None)])
+    monkeypatch.setattr(llm.requests, "post", lambda *a, **k: (_ for _ in ()).throw(llm.requests.ConnectionError("down")))
+    mine = []
+    extract_terms([SAFE], call_log=mine)
+    assert [c.provider for c in mine] == ["ollama"] and not mine[0].ok
+
+
+# ---------- French (BSA AIR, French term sheet and deck) ----------
+
+BSA_AIR = """BSA AIR - Bons de souscription d'actions par accord d'investissement rapide.
+Montant de souscription : 1 500 000 €.
+Valorisation post-money plafond : 8 000 000 €. Décote de 20 % sur le prix du prochain tour.
+L'investisseur bénéficie d'un droit de préemption et de la clause de la nation la plus favorisée."""
+
+BSA_AIR_PRE = "BSA AIR. Montant de souscription : 250 k€. Valorisation plafond : 1,5 M€. Décote : 15 %."
+
+TERM_SHEET_FR = """Lettre d'intention - émission d'actions de préférence.
+Montant de la levée : 2 000 000 €. Valorisation pré-money de 8 M€.
+Un pool de BSPCE représentant 10 % du capital post-money sera créé.
+Préférence de liquidation de 1x non participative. Clause de ratchet.
+Acquisition progressive (vesting) des actions des fondateurs sur 48 mois avec un cliff de 12 mois."""
+
+
+def test_french_bsa_air():
+    t = by_key(extract_terms([BSA_AIR], use_llm=False))
+    assert t["instrument"].value == "safe_post"
+    assert t["investment_amount"].value == 1_500_000
+    assert t["valuation_cap"].value == 8_000_000
+    assert abs(t["discount"].value - 0.2) < 1e-9
+    assert t["pro_rata"].value is True and t["mfn"].value is True
+    for term in t.values():
+        if term.status == "found":
+            assert term.quote in BSA_AIR
+    p = by_key(extract_terms([BSA_AIR_PRE], use_llm=False))
+    assert p["instrument"].value == "safe_pre"
+    assert p["investment_amount"].value == 250_000 and p["valuation_cap"].value == 1_500_000
+    assert abs(p["discount"].value - 0.15) < 1e-9
+
+
+def test_french_term_sheet():
+    t = by_key(extract_terms([TERM_SHEET_FR], use_llm=False))
+    assert t["instrument"].value == "priced"
+    assert t["investment_amount"].value == 2_000_000
+    assert t["pre_money_valuation"].value == 8_000_000
+    assert t["option_pool_post_pct"].value == 0.1
+    assert t["liq_pref_multiple"].value == 1.0 and t["participating"].value is False
+    assert t["anti_dilution"].value == "full_ratchet"
+    assert t["founder_vesting_months"].value == 48
+    other = by_key(extract_terms(["Préférence de liquidation : 1,5x participative, plafonnée à 3x. "
+                                  "Anti-dilution : moyenne pondérée large. Vesting sur 4 ans. Pas de droit de préemption."],
+                                 use_llm=False))
+    assert other["liq_pref_multiple"].value == 1.5 and other["participating"].value is True
+    assert other["participation_cap_multiple"].value == 3.0
+    assert other["anti_dilution"].value == "broad_weighted"
+    assert other["founder_vesting_months"].value == 48 and other["pro_rata"].value is False
+
+
+def test_french_deck_claims():
+    deck = ["ARR de 1,2 M€. Effectif : 14 personnes.",
+            "Levée de 2,5 M€ pour 18 mois de runway. Burn mensuel de 100 k€. Trésorerie disponible : 1 100 000 €."]
+    c = {x.metric: x for x in extract_claims(deck, use_llm=False)}
+    assert c["arr"].value == 1_200_000 and c["headcount"].value == 14
+    assert c["raise_amount"].value == 2_500_000 and c["runway_months"].value == 18
+    assert c["monthly_burn"].value == 100_000 and c["cash"].value == 1_100_000
+    for x in c.values():
+        assert x.quote in deck[x.page - 1]
+
+
+def test_llm_prompt_has_french_hint(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: sent.update(kw) or ({}, None))
+    extract_terms([BSA_AIR])
+    assert "BSA AIR" in sent["system"] and "1,5 M€" in sent["system"]

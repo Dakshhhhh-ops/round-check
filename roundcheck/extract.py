@@ -3,15 +3,30 @@ from __future__ import annotations
 
 import re
 
-from .llm import LLMUnavailable, chat_json
+from .llm import MAX_INPUT_CHARS, LLMUnavailable, chat_json
 from .parse import NUM, to_number
 from .types import TERM_KEYS, Claim, Term
 
 MONEY = r"((?:[€$£]\s?)?" + NUM + r"(?:\s?(?:€|EUR|USD|euros?))?)"
 PCT = r"(\d+(?:[.,]\d+)?\s?(?:%|percent))"
-MULT = r"(\d+(?:\.\d+)?)\s?(?:x|×|times)\b"
-WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
-MAX_CHARS = 40_000  # shortcut: long docs are cut to fit free-tier context; chunk pages if real docs exceed it
+MULT = r"(\d+(?:[.,]\d+)?)\s?(?:x|×|times|fois)(?!\w)"
+WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+         "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5}
+MAX_CHARS = MAX_INPUT_CHARS - 1_000  # room for the key list; shortcut: long docs are cut to fit free-tier context; chunk pages if real docs exceed it
+MIN_QUOTE = 8  # shorter LLM "quotes" (a digit, a word) match almost any page, so they prove nothing
+ENUMS = {"instrument": ("safe_post", "safe_pre", "priced"), "anti_dilution": ("broad_weighted", "full_ratchet", "none")}
+ENUM_ALIASES = {"post_money_safe": "safe_post", "pre_money_safe": "safe_pre", "priced_round": "priced",
+                "broad_based_weighted_average": "broad_weighted", "weighted_average": "broad_weighted",
+                "broad_weighted_average": "broad_weighted", "ratchet": "full_ratchet"}
+FRENCH_HINT = ("The document may be in French. BSA AIR is the French SAFE: instrument safe_post if the "
+               "valorisation plafond is post-money, else safe_pre. montant de souscription = investment_amount; "
+               "valorisation plafond = valuation_cap; décote = discount; valorisation pré-money = pre_money_valuation; "
+               "préférence de liquidation = liq_pref; participative / non participative = participating true/false; "
+               "clause de ratchet = anti_dilution; droit de préemption = pro_rata; nation la plus favorisée = mfn; "
+               "acquisition progressive = vesting; pool d'options / BSPCE = option pool. French numbers: "
+               "'1 500 000 €' = 1500000, '1,5 M€' = 1500000, '250 k€' = 250000, '20 %' = 0.2.")
+# Shown by the UI next to the Term/Claim cards: text cut before the LLM call, LLM unavailable, ...
+LAST_WARNINGS: list[str] = []
 
 
 def norm(s: str) -> str:
@@ -20,6 +35,10 @@ def norm(s: str) -> str:
 
 def _int(s: str) -> int:
     return WORDS.get(s.lower()) or int(s)
+
+
+def _mult(m):
+    return float(m.group(1).replace(",", "."))
 
 
 def _money(m):
@@ -43,48 +62,57 @@ def _rx(p):
 # key -> [(pattern, value from match)]; earlier patterns win, then earlier pages.
 TERM_PATTERNS = {
     "instrument": [
-        (_rx(r"post-money valuation cap"), _const("safe_post")),
-        (_rx(r"simple agreement for future equity|\bSAFE\b"), _const("safe_pre")),
-        (_rx(r"term sheet|pre-money valuation|series (?:seed|a) preferred|preferred (?:shares|stock)"), _const("priced")),
+        (_rx(r"post-money valuation cap|valorisation post[- ]money plafond|valorisation plafond post[- ]money"
+             r"|plafond de valorisation post[- ]money"), _const("safe_post")),
+        (_rx(r"simple agreement for future equity|\bSAFE\b|\bBSA[- ]AIR\b"), _const("safe_pre")),  # BSA AIR = French SAFE
+        (_rx(r"term sheet|pre-money valuation|series (?:seed|a) preferred|preferred (?:shares|stock)"
+             r"|valorisation pr[ée][- ]money|actions de pr[ée]f[ée]rence"), _const("priced")),
     ],
     "investment_amount": [
-        (_rx(r"(?:purchase amount|investment amount|aggregate (?:investment|amount)|amount of (?:the )?investment|round size|amount raised)[^0-9€$£]{0,40}" + MONEY), _money),
+        (_rx(r"(?:purchase amount|investment amount|aggregate (?:investment|amount)|amount of (?:the )?investment|round size|amount raised"
+             r"|montant (?:de (?:la )?souscription|de l['’]investissement|investi|de la lev[ée]e))[^0-9€$£]{0,40}" + MONEY), _money),
         (_rx(MONEY + r"\s*\(the\s+[\"“]?purchase amount"), _money),
         (_rx(r"(?:will|shall) invest[^0-9€$£]{0,20}" + MONEY), _money),
     ],
-    "valuation_cap": [(_rx(r"valuation cap[^0-9€$£.\n]{0,40}" + MONEY), _money)],  # stay inside the sentence
+    "valuation_cap": [(_rx(r"(?:valuation cap|valorisation[^.\n0-9]{0,20}?plafond|plafond de valorisation)"
+                           r"[^0-9€$£.\n]{0,40}" + MONEY), _money)],  # stay inside the sentence
     "discount": [
-        (_rx(r"discount(?: rate)?[^0-9%]{0,40}" + PCT), _discount),
-        (_rx(PCT + r"\s+discount"), _discount),
+        (_rx(r"(?:discount(?: rate)?|d[ée]cote)[^0-9%]{0,40}" + PCT), _discount),
+        (_rx(PCT + r"\s+(?:discount|de d[ée]cote)"), _discount),
     ],
-    "pre_money_valuation": [(_rx(r"pre-money valuation(?: of)?[^0-9€$£]{0,40}" + MONEY), _money)],
+    "pre_money_valuation": [(_rx(r"(?:pre-money valuation|valorisation pr[ée][- ]money)(?: of| de)?[^0-9€$£]{0,40}" + MONEY), _money)],
     "option_pool_post_pct": [
         (_rx(r"(?:option|esop|employee)[^.%]{0,20}pool[^%]{0,120}?" + PCT), lambda m: to_number(m.group(1))),
         (_rx(PCT + r"[^.%]{0,40}(?:option|esop|employee)[^.%]{0,20}pool"), lambda m: to_number(m.group(1))),
+        (_rx(r"(?:pool|enveloppe|r[ée]serve)[^.%]{0,30}(?:options?|BSPCE)[^%]{0,120}?" + PCT), lambda m: to_number(m.group(1))),
     ],
     "liq_pref_multiple": [
-        (_rx(MULT + r"[^.]{0,40}liquidation preference"), lambda m: float(m.group(1))),
-        (_rx(r"liquidation preference[^.]{0,120}?" + MULT), lambda m: float(m.group(1))),
+        (_rx(MULT + r"[^.]{0,40}(?:liquidation preference|pr[ée]f[ée]rence de liquidation)"), _mult),
+        (_rx(r"(?:liquidation preference|pr[ée]f[ée]rence de liquidation)[^.]{0,120}?" + MULT), _mult),
     ],
     "participating": [
-        (_rx(r"non[- ]?participating"), _const(False)),
-        (_rx(r"(?<!non-)(?<!non )\b(?:fully )?participating\b"), _const(True)),
+        (_rx(r"non[- ]?participa(?:ting|tive|nte)"), _const(False)),
+        (_rx(r"(?<!non-)(?<!non )\b(?:fully )?participa(?:ting|tive|nte)\b"), _const(True)),
         (_rx(r"\bparticipates\b"), _const(True)),  # "the Preferred participates with the Ordinary Shares"
     ],
     "participation_cap_multiple": [
-        (_rx(r"participat\w*[^.]{0,80}?cap\w*[^.]{0,40}?" + MULT), lambda m: float(m.group(1))),
-        (_rx(r"participat\w*[^.]{0,80}?(?:ends|stops|until|up to|limited)[^.]{0,80}?" + MULT), lambda m: float(m.group(1))),
+        (_rx(r"participat\w*[^.]{0,80}?(?:cap|plafon)\w*[^.]{0,40}?" + MULT), _mult),
+        (_rx(r"participat\w*[^.]{0,80}?(?:ends|stops|until|up to|limited|jusqu['’]à|dans la limite)[^.]{0,80}?" + MULT), _mult),
     ],
     "anti_dilution": [
-        (_rx(r"broad[- ]based weighted[- ]average|weighted[- ]average anti[- ]dilution"), _const("broad_weighted")),
-        (_rx(r"full[- ]ratchet"), _const("full_ratchet")),
-        (_rx(r"no anti[- ]dilution"), _const("none")),
+        (_rx(r"broad[- ]based weighted[- ]average|weighted[- ]average anti[- ]dilution|moyenne pond[ée]r[ée]e"), _const("broad_weighted")),
+        (_rx(r"full[- ]ratchet|ratchet (?:total|int[ée]gral|complet)"), _const("full_ratchet")),
+        (_rx(r"no anti[- ]dilution|(?:pas de|aucune|sans) clause (?:d['’])?(?:anti[- ]dilution|de ratchet)"), _const("none")),
+        (_rx(r"clause (?:de )?ratchet"), _const("full_ratchet")),  # French: a bare "ratchet" clause is a full ratchet
     ],
     "pro_rata": [
-        (_rx(r"(?:no|without) pro[- ]rata"), _const(False)),
-        (_rx(r"pro[- ]rata"), _const(True)),
+        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}pro[- ]rata|(?:pas de|sans|aucun) droit (?:de pr[ée]emption|pr[ée]f[ée]rentiel)"), _const(False)),
+        (_rx(r"pro[- ]rata|droit de pr[ée]emption|droit pr[ée]f[ée]rentiel de souscription"), _const(True)),
     ],
-    "mfn": [(_rx(r"most favou?red nation|\bMFN\b"), _const(True))],
+    "mfn": [
+        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}(?:\bMFN\b|most favou?red)|(?:pas de|sans|aucune) clause (?:de la )?nation"), _const(False)),
+        (_rx(r"most favou?red nation|\bMFN\b|nation la plus favoris[ée]e"), _const(True)),
+    ],
     "board_seats_investor": [
         # "3 members: 1 appointed by the Investors" must read 1, not the board size
         (_rx(r"\b(one|two|three|\d)\b\s+(?:\(\d\)\s+)?(?:\w+\s+)?(?:appointed|designated|elected|nominated) by (?:the )?(?:lead )?investors?"), lambda m: _int(m.group(1))),
@@ -94,42 +122,63 @@ TERM_PATTERNS = {
     ],
     "founder_vesting_months": [
         (_rx(r"(\d+)[- ]months?\s+vesting"), lambda m: int(m.group(1))),
-        (_rx(r"vest\w*[^.]{0,80}?(\d+)\s*months?(?![- ]?cliff)"), lambda m: int(m.group(1))),
-        (_rx(r"vest\w*[^.]{0,60}?\b(four|three|two|\d)\b\s*(?:\(\d\)\s*)?years"), lambda m: _int(m.group(1)) * 12),
+        (_rx(r"(?:vest\w*|acquisition progressive)[^.]{0,80}?(\d+)\s*(?:months?|mois)(?![- ]?cliff)"), lambda m: int(m.group(1))),
+        (_rx(r"(?:vest\w*|acquisition progressive)[^.]{0,60}?\b(four|three|two|quatre|trois|deux|\d)\b\s*(?:\(\d\)\s*)?(?:years|ans)\b"),
+         lambda m: _int(m.group(1)) * 12),
     ],
 }
 
 CLAIM_UNITS = {"runway_months": "months", "headcount": "people"}  # everything else is money
+_GAP = r"[^\S\n]*"  # spaces on the same line only: a label must not reach a number on the next line
 CLAIM_PATTERNS = {
     "runway_months": [
-        (_rx(r"(\d+(?:\.\d+)?)\+?\s*months?\s+(?:of\s+)?runway"), 1),
-        (_rx(r"runway[^0-9.]{0,40}(\d+(?:\.\d+)?)\s*months"), 1),
+        (_rx(r"(\d+(?:[.,]\d+)?)\+?\s*(?:months?|mois)\s+(?:of\s+|de\s+)?(?:runway|tr[ée]sorerie)"), 1),
+        (_rx(r"runway[^0-9.\n]{0,40}(\d+(?:[.,]\d+)?)\s*(?:months|mois)"), 1),
     ],
-    "arr": [(_rx(MONEY + r"\s+ARR\b"), 1), (_rx(r"(?:\bARR\b|annual recurring revenue)[\s:of]{0,20}" + MONEY), 1)],
-    "mrr": [(_rx(MONEY + r"\s+MRR\b"), 1), (_rx(r"(?:\bMRR\b|monthly recurring revenue)[\s:of]{0,20}" + MONEY), 1)],
-    "monthly_burn": [
-        (_rx(r"burn(?: rate)?[^0-9€$£.]{0,30}" + MONEY), 1),
-        (_rx(MONEY + r"\s*(?:/|per|a)\s*month(?:ly)?\s+(?:net\s+)?burn"), 1),
+    "arr": [(_rx(MONEY + r"\s+(?:d['’]\s?)?ARR\b"), 1),
+            (_rx(r"(?:\bARR\b|annual recurring revenue|revenus? r[ée]currents? annuels?)[\s:of]{0,20}(?:de\s+)?" + MONEY), 1)],
+    "mrr": [(_rx(MONEY + r"\s+(?:d['’]\s?)?MRR\b"), 1),
+            (_rx(r"(?:\bMRR\b|monthly recurring revenue|revenus? r[ée]currents? mensuels?)[\s:of]{0,20}(?:de\s+)?" + MONEY), 1)],
+    "monthly_burn": [  # the burn/spend word must touch the number: "Gross margin 61%" on the next line is not a burn
+        (_rx(r"(?:(?:net|monthly|cash) )?(?:burn(?:s|ing)?(?: rate)?|spend|burn mensuel|consommation mensuelle)"
+             + _GAP + r"(?:[:=–-]|of|is|de|est)?" + _GAP + r"~?" + _GAP + MONEY), 1),
+        (_rx(MONEY + _GAP + r"(?:(?:/|per|a|par)" + _GAP + r")?(?:month(?:ly)?|mois|mensuel)" + _GAP
+             + r"(?:net" + _GAP + r")?(?:burn|spend)"), 1),
     ],
-    "cash": [(_rx(r"(?:\bcash\b(?!\s+(?:burn|runway|flow))(?: in bank| at bank| on hand)?|bank balance|tr[ée]sorerie)[\s:of]{0,20}" + MONEY), 1)],
-    "raise_amount": [(_rx(r"(?:raising|\braise\b|round size|seeking)[^0-9€$£.]{0,30}" + MONEY), 1)],
+    "cash": [(_rx(r"(?:\bcash\b(?!\s+(?:burn|runway|flow))(?: in bank| at bank| on hand)?|bank balance"
+                  r"|tr[ée]sorerie(?: disponible)?)[\s:of]{0,20}(?:de\s+)?" + MONEY), 1),
+             (_rx(MONEY + _GAP + r"(?:in (?:the )?bank|on hand|en banque|de tr[ée]sorerie)"), 1)],
+    "raise_amount": [(_rx(r"(?:raising|\braise\b|round size|seeking|lev[ée]e de(?: fonds)?(?: de)?|levons)[^0-9€$£.\n]{0,30}" + MONEY), 1)],
     "headcount": [
-        (_rx(r"\b(\d+)\s+(?:FTEs?|employees|people|team members)\b"), 1),
-        (_rx(r"(?:headcount|team size)[\s:of]{0,10}(\d+)"), 1),
+        (_rx(r"\b(\d+)\s+(?:FTEs?|employees|people|team members|salari[ée]s|collaborateurs|personnes|employ[ée]s)\b"), 1),
+        (_rx(r"(?:headcount|team size|effectif)[\s:]{0,5}(?:of\s+|de\s+)?(\d+)"), 1),
     ],
     "tam": [(_rx(r"\bTAM\b[\s:of]{0,20}" + MONEY), 1), (_rx(MONEY + r"\s+TAM\b"), 1)],
 }
 
 
-def _pages_text(pages: list[str]) -> str:
+def _claim_num(metric: str, text) -> float | None:
+    """Number for a claim; money below 1,000 (a percentage, a year fragment) is not a money claim."""
+    v = to_number(text)
+    return None if v is None or (metric not in CLAIM_UNITS and v < 1000) else v
+
+
+def _warn(label: str, msg: str) -> None:
+    LAST_WARNINGS.append(f"{label}: {msg}")
+
+
+def _pages_text(pages: list[str], label: str = "Document") -> str:
     text = "\n\n".join(f"=== PAGE {i} ===\n{p}" for i, p in enumerate(pages, 1))
+    if len(text) > MAX_CHARS:
+        _warn(label, f"text cut to the first {MAX_CHARS:,} of {len(text):,} characters for the LLM; "
+                     "the regex check still read every page.")
     return text[:MAX_CHARS]
 
 
 def _locate(quote: str, page, pages: list[str]) -> int | None:
     """1-based page holding the quote verbatim (whitespace-normalised); the claimed page is checked first."""
     q = norm(quote)
-    if not q:
+    if len(q) < MIN_QUOTE:
         return None
     order = ([int(page)] if str(page).isdigit() and 1 <= int(page) <= len(pages) else []) + list(range(1, len(pages) + 1))
     return next((p for p in order if q in norm(pages[p - 1])), None)
@@ -140,8 +189,10 @@ def _coerce(key: str, v):
         return None
     if key in ("participating", "pro_rata", "mfn"):
         return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "yes", "1")
-    if key in ("instrument", "anti_dilution"):
-        return str(v)
+    if key in ENUMS:  # map "SAFE_post", "Full Ratchet" onto the allowed values; anything else is unusable
+        s = re.sub(r"[\s-]+", "_", str(v).strip().lower())
+        s = ENUM_ALIASES.get(s, s)
+        return s if s in ENUMS[key] else None
     n = to_number(v)
     if n is None:
         return None
@@ -168,19 +219,26 @@ def _from_quote(pats, quote: str, conv):
     return None
 
 
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= 0.01 * abs(b)
+
+
 def _check_term(key: str, value, quote: str):
-    """LLM value if its quote supports it, else the value the regex reads from the quote, else None."""
-    if isinstance(value, bool):  # booleans: the quote must carry the keyword with the same meaning
-        return _from_quote(TERM_PATTERNS[key], quote, lambda fn, m: fn(m))
-    if isinstance(value, (int, float)) and not _quote_has(value, quote, key in ("discount", "option_pool_post_pct")):
-        return _from_quote(TERM_PATTERNS[key], quote, lambda fn, m: fn(m))
-    return value
+    """The value the regex reads from the quote wins when it disagrees with the LLM; with no regex reading,
+    a number must at least appear in the quote. Booleans and text values need a regex reading."""
+    read = _from_quote(TERM_PATTERNS[key], quote, lambda fn, m: fn(m))
+    if isinstance(value, (bool, str)):
+        return read
+    if read is not None:
+        return value if _close(value, read) else read
+    return value if _quote_has(value, quote, key in ("discount", "option_pool_post_pct")) else None
 
 
 def _check_claim(metric: str, value: float, quote: str):
-    if _quote_has(value, quote):
-        return value
-    return _from_quote(CLAIM_PATTERNS[metric], quote, lambda g, m: to_number(m.group(g)))
+    read = _from_quote(CLAIM_PATTERNS[metric], quote, lambda g, m: _claim_num(metric, m.group(g)))
+    if read is not None:
+        return value if _close(value, read) else read
+    return value if _claim_num(metric, value) is not None and _quote_has(value, quote) else None
 
 
 def regex_terms(pages: list[str]) -> dict[str, Term]:
@@ -195,9 +253,15 @@ def regex_terms(pages: list[str]) -> dict[str, Term]:
     return found
 
 
-def extract_terms(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list[Term]:
-    """One Term per TERM_KEYS entry. LLM quotes not found verbatim are dropped (regex fills those); values the quote does not support are re-read from the quote or become not_found."""
+def _reset_warnings(label: str) -> None:
+    LAST_WARNINGS[:] = [w for w in LAST_WARNINGS if not w.startswith(label + ":")]
+
+
+def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None = None, **llm_kwargs) -> list[Term]:
+    """One Term per TERM_KEYS entry. LLM quotes not found verbatim are dropped (regex fills those); values the quote
+    does not support are re-read from the quote or become not_found. Notes for the UI go to LAST_WARNINGS."""
     terms: dict[str, Term] = {}
+    _reset_warnings("Term sheet")
     if use_llm:
         try:
             data, _ = chat_json(
@@ -206,10 +270,10 @@ def extract_terms(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list[
                         "with its page number. If a key is absent, use value null and quote \"\". "
                         "Value rules: money as a number; percentages as fractions (20% -> 0.2); "
                         "instrument is safe_post, safe_pre or priced; anti_dilution is broad_weighted, full_ratchet or none; "
-                        "participating, pro_rata, mfn are true/false; liq_pref_multiple 1x -> 1.0."),
-                user=f"Keys: {', '.join(TERM_KEYS)}\n\n{_pages_text(pages)}",
+                        "participating, pro_rata, mfn are true/false; liq_pref_multiple 1x -> 1.0. " + FRENCH_HINT),
+                user=f"Keys: {', '.join(TERM_KEYS)}\n\n{_pages_text(pages, 'Term sheet')}",
                 schema_hint='{"terms": [{"key": str, "value": number|string|bool|null, "quote": str, "page": int}]}',
-                purpose="extract_terms", **llm_kwargs)
+                purpose="extract_terms", call_log=call_log, **llm_kwargs)
             for item in data.get("terms") or []:
                 key = item.get("key") if isinstance(item, dict) else None
                 if key not in TERM_KEYS or key in terms:
@@ -221,8 +285,8 @@ def extract_terms(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list[
                     value = _check_term(key, value, quote)
                     terms[key] = (Term(key, value, quote=quote, page=page, source="llm") if value is not None
                                   else Term(key, None, status="not_found", source="llm"))
-        except LLMUnavailable:
-            pass
+        except LLMUnavailable as e:
+            _warn("Term sheet", f"no LLM answered, so every value comes from the regex reader ({e}).")
     regex = regex_terms(pages)
     return [terms.get(k) or regex.get(k) or Term(k, None, status="not_found", source="regex") for k in TERM_KEYS]
 
@@ -233,7 +297,7 @@ def regex_claims(pages: list[str]) -> list[Claim]:
         for no, page in enumerate(pages, 1):
             for rx, g in pats:
                 m = rx.search(page)
-                v = to_number(m.group(g)) if m else None
+                v = _claim_num(metric, m.group(g)) if m else None
                 if v is not None:
                     unit = CLAIM_UNITS.get(metric, "USD" if "$" in m.group(0) else "EUR")
                     claims.append(Claim(metric, v, unit, quote=m.group(0).strip(), page=no))
@@ -241,20 +305,23 @@ def regex_claims(pages: list[str]) -> list[Claim]:
     return claims
 
 
-def extract_claims(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list[Claim]:
+def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None = None, **llm_kwargs) -> list[Claim]:
     """Deck metrics with verbatim quotes. Unverified LLM quotes are dropped; regex adds metrics the LLM missed."""
     claims: list[Claim] = []
     checked: set[str] = set()
+    _reset_warnings("Deck")
     if use_llm:
         try:
             data, _ = chat_json(
                 system=("You read a startup pitch deck and list the numeric claims it makes about: "
                         f"{', '.join(CLAIM_PATTERNS)}. For each, copy a short quote exactly as written, with its page. "
                         "Values are plain numbers in full units (EUR 1.2M -> 1200000; 18 months -> 18). "
-                        "Unit is EUR, USD, months or people. Skip metrics that are not stated."),
-                user=_pages_text(pages),
+                        "Unit is EUR, USD, months or people. Skip metrics that are not stated. The deck may be in "
+                        "French: 'mois de runway' = runway_months, 'effectif' = headcount, 'levée de' = raise_amount, "
+                        "'trésorerie' = cash; '1,5 M€' = 1500000, '250 k€' = 250000."),
+                user=_pages_text(pages, "Deck"),
                 schema_hint='{"claims": [{"metric": str, "value": number, "unit": str, "quote": str, "page": int}]}',
-                purpose="extract_claims", **llm_kwargs)
+                purpose="extract_claims", call_log=call_log, **llm_kwargs)
             for item in data.get("claims") or []:
                 if not isinstance(item, dict) or item.get("metric") not in CLAIM_PATTERNS:
                     continue
@@ -266,8 +333,8 @@ def extract_claims(pages: list[str], use_llm: bool = True, **llm_kwargs) -> list
                     if (value := _check_claim(item["metric"], value, quote)) is not None:
                         unit = item.get("unit") or CLAIM_UNITS.get(item["metric"], "EUR")
                         claims.append(Claim(item["metric"], value, str(unit), quote=quote, page=page))
-        except LLMUnavailable:
-            pass
+        except LLMUnavailable as e:
+            _warn("Deck", f"no LLM answered, so every claim comes from the regex reader ({e}).")
     have = {c.metric for c in claims} | checked
     return claims + [c for c in regex_claims(pages) if c.metric not in have]
 

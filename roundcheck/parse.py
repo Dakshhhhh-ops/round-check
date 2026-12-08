@@ -7,15 +7,19 @@ from .types import Fact
 
 # A number with optional thousand groups / decimals and an optional scale suffix.
 NUM = (r"\d+(?:[,.   ]\d{3})*(?:[.,]\d+)?"
-       r"(?:\s?(?:%|percent|thousand|million|billion|bn|mn|mm|m|k)(?![a-z]))?")
+       r"(?:\s?(?:%|percent|thousand|millions?|billions?|milliards?|mds?|bn|mn|mm|b|m|k)(?![a-z]))?")
 _NUM_RE = re.compile(r"(?P<n>\d+(?:[,.   ]\d{3})*(?:[.,]\d+)?)"
-                     r"(?:\s?(?P<s>%|percent|thousand|million|billion|bn|mn|mm|m|k)(?![a-z]))?", re.I)
+                     r"(?:\s?(?P<s>%|percent|thousand|millions?|billions?|milliards?|mds?|bn|mn|mm|b|m|k)(?![a-z]))?", re.I)
 _SCALE = {"%": 0.01, "percent": 0.01, "k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "mn": 1e6,
-          "million": 1e6, "bn": 1e9, "billion": 1e9}
+          "million": 1e6, "millions": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9, "billions": 1e9,
+          "md": 1e9, "mds": 1e9, "milliard": 1e9, "milliards": 1e9}
 
 
 def to_number(text) -> float | None:
-    """First number in text, scaled: '€2,000,000'->2e6, '2M'->2e6, '2 million'->2e6, '20%'->0.2, '450k€'->450000."""
+    """First number in text, scaled: '€2,000,000'->2e6, '2M'->2e6, '2 million'->2e6, '20%'->0.2, '450k€'->450000.
+
+    French forms too: '1 500 000 €', '1,5 M€', '250 k€', '20 %', '1,2 Md€'.
+    """
     if isinstance(text, (int, float)) and not isinstance(text, bool):
         return float(text)
     m = _NUM_RE.search(str(text or ""))
@@ -31,11 +35,26 @@ def to_number(text) -> float | None:
     return float(n) * _SCALE.get((m.group("s") or "").lower(), 1.0)
 
 
+MIN_FONT_SIZE = 3  # points; smaller text is unreadable to a person, so it cannot back a quote
+
+
+def _visible(obj) -> bool:
+    """Drop chars a reader cannot see (tiny or white), so hidden text never passes the verbatim quote check."""
+    if obj.get("object_type") != "char":
+        return True
+    if (obj.get("size") or 0) < MIN_FONT_SIZE:
+        return False
+    c = obj.get("non_stroking_color")
+    c = tuple(c) if isinstance(c, (list, tuple)) else (c,) if isinstance(c, (int, float)) else None
+    white = c is not None and ((len(c) in (1, 3) and all(v == 1 for v in c)) or (len(c) == 4 and all(v == 0 for v in c)))
+    return not white
+
+
 def pdf_pages(file) -> list[str]:
-    """Text of each page (path or file-like). Raises ValueError for scanned / text-less PDFs."""
+    """Visible text of each page (path or file-like). Raises ValueError for scanned / text-less PDFs."""
     import pdfplumber
     with pdfplumber.open(file) as pdf:
-        pages = [p.extract_text() or "" for p in pdf.pages]
+        pages = [p.filter(_visible).extract_text() or "" for p in pdf.pages]
     if not any(p.strip() for p in pages):
         raise ValueError("This PDF has no text layer (scanned image?). Upload a text PDF or a DOCX; OCR is not supported.")
     return pages
