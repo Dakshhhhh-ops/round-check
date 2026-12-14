@@ -125,25 +125,34 @@ def negotiate_markdown(log: dict) -> str:
 
 
 def parse_cap_table(text: str) -> tuple[list[Holder], dict[str, dict]]:
-    """CSV with columns name,cls,shares,invested (aliases holder, class) and optional valuation_cap, discount
-    for SAFE rows. Returns (holders, {safe holder name: {"valuation_cap", "discount"}}). Raises ValueError naming the bad row."""
+    """CSV with columns name,cls,shares,invested (aliases holder, class), optional valuation_cap, discount
+    for SAFE rows and optional liq_pref_multiple, participating, participation_cap_multiple. Returns (holders, {safe holder name: {"valuation_cap", "discount"}}). Raises ValueError naming the bad row."""
     alias = {"holder": "name", "class": "cls"}
     rows = [{alias.get(k.strip().lower(), k.strip().lower()): (v or "").strip() for k, v in r.items() if k}
             for r in csv.DictReader(io.StringIO(text.lstrip("\ufeff")))]
-    if not rows or not {"name", "cls", "shares", "invested"} <= rows[0].keys():
-        raise ValueError("Cap table CSV needs a header row with columns: name, cls, shares, invested.")
+    missing = [c for c in ("name", "cls", "shares", "invested") if not rows or c not in rows[0]]
+    if missing:
+        raise ValueError(f"Cap table CSV is missing the column(s) {', '.join(missing)}. "
+                         "The header row needs: name, cls, shares, invested.")
     holders, safes = [], {}
     for i, r in enumerate(rows, start=2):
         if r["cls"] not in HOLDER_CLASSES:
             raise ValueError(f"Row {i}: cls must be one of {', '.join(HOLDER_CLASSES)} (got '{r['cls']}').")
         try:
             nums = {k: float(r[k].replace(",", "")) if r.get(k) else None
-                    for k in ("shares", "invested", "valuation_cap", "discount")}
+                    for k in ("shares", "invested", "valuation_cap", "discount", "liq_pref_multiple",
+                              "participation_cap_multiple")}
         except ValueError:
-            raise ValueError(f"Row {i}: shares, invested, valuation_cap and discount must be numbers.") from None
+            raise ValueError(f"Row {i}: shares, invested, valuation_cap, discount and the preference columns "
+                             "must be numbers.") from None
         if not r["name"] or nums["shares"] is None or nums["shares"] < 0 or (nums["invested"] or 0) < 0:
             raise ValueError(f"Row {i}: needs a name label and non-negative numbers.")
-        holders.append(Holder(r["name"], r["cls"], nums["shares"], nums["invested"] or 0.0))
+        investor = r["cls"] in ("preferred", "safe")  # money in: 1x non-participating unless the CSV says otherwise
+        liq = nums["liq_pref_multiple"] if nums["liq_pref_multiple"] is not None else (1.0 if investor else 0.0)
+        holders.append(Holder(r["name"], r["cls"], nums["shares"], nums["invested"] or 0.0, liq,
+                              r.get("participating", "").lower() in ("true", "yes", "1", "y"),
+                              nums["participation_cap_multiple"]))
         if r["cls"] == "safe" and nums["valuation_cap"]:
-            safes[r["name"]] = {"valuation_cap": nums["valuation_cap"], "discount": nums["discount"] or 0.0}
+            disc = nums["discount"] or 0.0
+            safes[r["name"]] = {"valuation_cap": nums["valuation_cap"], "discount": disc / 100 if disc > 1 else disc}
     return holders, safes

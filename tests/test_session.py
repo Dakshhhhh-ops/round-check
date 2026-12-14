@@ -101,3 +101,12 @@ def test_parse_cap_table_sample_layout():
     cap, safes = s.parse_cap_table(text)
     assert cap[1].cls == "safe" and cap[1].invested == 250_000
     assert safes == {"Angel 1": {"valuation_cap": 6e6, "discount": 0.2}}
+
+
+def test_parse_cap_table_preference_defaults():
+    cap, _ = s.parse_cap_table("name,cls,shares,invested\nFounder A,common,100,0\nSeed,preferred,50,1000\n")
+    assert cap[0].liq_pref_multiple == 0 and cap[1].liq_pref_multiple == 1.0
+    cap, _ = s.parse_cap_table("name,cls,shares,invested,liq_pref_multiple,participating\nSeed,preferred,50,1000,2,yes\n")
+    assert cap[0].liq_pref_multiple == 2.0 and cap[0].participating
+    with pytest.raises(ValueError, match="invested"):
+        s.parse_cap_table("name,cls,shares\nFounder A,common,100\n")
