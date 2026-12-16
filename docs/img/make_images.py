@@ -120,16 +120,21 @@ def architecture() -> str:
         y = top + 226 + i * 37
         b.append(f'<circle cx="{x3 + 38}" cy="{y - 7}" r="13" fill="{LLM_EDGE}"/>' + t(x3 + 38, y - 1, str(i + 1), 16, "#fff", 700, "middle"))
         b.append(t(x3 + 62, y, prov, 20, TEXT, 600) + t(x3 + 214, y, model, 20, LLM_TEXT))
-    b.append(arrow([(x3 + w3, top + 190), (1366, top + 190)]))
+    b.append(arrow([(x3 + w3, top + 150), (1366, top + 150)]))
+    # follow-up loop: grounding check (x = 1372) -> LLM, at most once per document, answers checked again
+    b.append(f'<polyline points="1372,{top + 356} {x3 + w3 + 6},{top + 356}" fill="none" stroke="{LLM_EDGE}" '
+             f'stroke-width="3" stroke-dasharray="8 6" marker-end="url(#ah)"/>')
+    b.append(t(x3 + 24, top + 362, "← follow-up: at most 1 call, answers re-checked", 18, LLM_TEXT, 700))
 
     # 4 grounding checks
     x4, w4 = 1372, 488
     b.append(code_box(x4, top, w4, 380, "Grounding check", [], "code"))
     checks = [("The quote must appear verbatim", "on its page, or it is dropped"),
               ("The value must match the quote,", "or it is re-read from the quote"),
+              ("Dropped or usually-stated keys", "missing: ONE follow-up LLM call"),
               ("Regex fallback fills anything", "missing; else it shows “not found”")]
     for i, (a, c) in enumerate(checks):
-        y = top + 92 + i * 94
+        y = top + 84 + i * 74
         b.append(f'<circle cx="{x4 + 40}" cy="{y + 6}" r="15" fill="{PRIMARY}"/>' + t(x4 + 40, y + 12, str(i + 1), 17, "#fff", 700, "middle"))
         b.append(lines(x4 + 68, y + 12, [a, c], 21))
 

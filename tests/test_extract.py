@@ -376,7 +376,7 @@ def test_repair_fires_once_and_fixes_rejected_quote(monkeypatch):
                          "quote": 'The "Post-Money Valuation Cap" is $8,000,000.', "page": 1}]}
     calls = _stub(monkeypatch, [first, second])
     t = by_key(extract_terms([SAFE]))
-    assert [c["purpose"] for c in calls] == ["extract_terms", "repair_terms"]
+    assert [c["purpose"] for c in calls] == ["extract_terms", "follow-up"]
     assert "valuation_cap" in calls[1]["user"] and "word for word" in calls[1]["user"]
     assert t["valuation_cap"].value == 8_000_000 and t["valuation_cap"].source == "llm"
 
@@ -390,11 +390,12 @@ def test_repair_capped_at_one_call_and_still_verified(monkeypatch):
 
 
 def test_repair_asks_for_missing_maths_key_with_relevant_pages_only(monkeypatch):
-    pages = ["Series A Preferred Shares. Notes.", "Unrelated: office address.", "Pre-money valuation to be agreed."]
+    pages = ["Series A Preferred Shares. Notes on liquidation preference, option pool, anti-dilution and the board.",
+             "Unrelated: office address.", "Pre-money valuation and round amount to be agreed."]
     calls = _stub(monkeypatch, [{"terms": [{"key": "instrument", "value": "priced",
                                             "quote": "Series A Preferred Shares", "page": 1}]}, {"terms": []}])
     extract_terms(pages)
-    assert [c["purpose"] for c in calls] == ["extract_terms", "repair_terms"]
+    assert [c["purpose"] for c in calls] == ["extract_terms", "follow-up"]
     assert "=== PAGE 3 ===" in calls[1]["user"] and "=== PAGE 2 ===" not in calls[1]["user"]
     assert "investment_amount" in calls[1]["user"] and "pre_money_valuation" in calls[1]["user"]
 
@@ -429,3 +430,75 @@ def test_warnings_kwarg_gets_a_copy(monkeypatch):
     extract_claims(DECK, warnings=mine)
     assert [w.split(":")[0] for w in mine] == ["Term sheet", "Deck"]
     assert all(w in extract.LAST_WARNINGS for w in mine)
+
+
+# ---------- verification-driven follow-up: dropped keys + keys this instrument normally states ----------
+
+PRICED_THIN = ["Series A Preferred Shares, summary.\nAnti-dilution: broad-based weighted average.\n"
+               "The lead may name a board member.\nValued at EUR 9,000,000 before the money."]
+FIRST_PRICED = {"terms": [{"key": "instrument", "value": "priced", "quote": "Series A Preferred Shares", "page": 1},
+                          {"key": "board_seats_investor", "value": 1, "quote": "the lead may appoint one director", "page": 1}]}
+
+
+def _asked(user: str) -> set:
+    import re
+    return set(re.findall(r"^- (\w+):", user, re.M))
+
+
+def test_follow_up_asks_only_dropped_and_expected_missing_keys(monkeypatch):
+    calls = _stub(monkeypatch, [FIRST_PRICED, {"terms": []}])
+    extract_terms(PRICED_THIN)
+    assert [c["purpose"] for c in calls] == ["extract_terms", "follow-up"]
+    # board: quote not verbatim; the rest: a priced round normally states them and nobody found them
+    assert _asked(calls[1]["user"]) == {"board_seats_investor", "investment_amount", "pre_money_valuation",
+                                        "liq_pref_multiple", "participating", "option_pool_post_pct"}
+    assert "not in the document word for word" in calls[1]["user"]
+
+
+def test_follow_up_answer_passes_the_same_quote_checks(monkeypatch):
+    second = {"terms": [
+        {"key": "pre_money_valuation", "value": 9_000_000, "quote": "Valued at EUR 9,000,000 before the money.", "page": 1},
+        {"key": "investment_amount", "value": 1_000_000, "quote": "We put in EUR 1,000,000 now", "page": 1},  # not verbatim
+        {"key": "liq_pref_multiple", "value": 1.0, "quote": "Valued at EUR 9,000,000 before the money.", "page": 1},  # value not in quote
+        {"key": "mfn", "value": True, "quote": "Series A Preferred Shares, summary.", "page": 1}]}  # never asked
+    _stub(monkeypatch, [FIRST_PRICED, second])
+    t = by_key(extract_terms(PRICED_THIN))
+    assert t["pre_money_valuation"].value == 9_000_000 and t["pre_money_valuation"].source == "llm"
+    assert t["investment_amount"].value is None and t["liq_pref_multiple"].value is None
+    assert t["mfn"].value is None  # an answer for a key that was not asked is ignored
+
+
+def test_follow_up_is_one_call_logged_with_its_own_purpose(monkeypatch):
+    import json
+    from roundcheck import llm
+    replies = [FIRST_PRICED, {"terms": []}, {"terms": []}]
+    sent = []
+
+    def post(base, model, key, messages, timeout):
+        sent.append(messages)
+        return json.dumps(replies[len(sent) - 1]), {"prompt_tokens": 10, "completion_tokens": 2}
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "_post", post)
+    log = []
+    extract_terms(PRICED_THIN, call_log=log)
+    assert [(c.purpose, c.ok) for c in log] == [("extract_terms", True), ("follow-up", True)]
+    assert len(sent) == 2  # first call + at most one follow-up, even though keys are still missing
+
+
+def test_no_follow_up_when_nothing_dropped_or_missing(monkeypatch):
+    calls = _stub(monkeypatch, [{"terms": []}])
+    extract_terms(TERM_SHEET)  # regex finds every key a priced round normally states
+    assert len(calls) == 1
+
+
+def test_expected_missing():
+    from roundcheck.types import Term
+    terms = [Term("instrument", "safe_post", quote="Post-Money SAFE", page=1),
+             Term("investment_amount", 500_000, quote="$500,000", page=1),
+             Term("valuation_cap", None, status="not_found"),
+             Term("mfn", False, quote="MFN: none", page=1)]
+    assert extract.expected_missing(terms, "safe_post") == ["valuation_cap", "discount", "pro_rata"]
+    assert extract.expected_missing(terms, None) == ["valuation_cap", "discount", "pro_rata"]  # instrument read from terms
+    assert extract.expected_missing(terms, "unknown") == []
+    priced = extract.expected_missing([], "priced")
+    assert priced == list(extract.EXPECTED_KEYS["priced"]) and "board_seats_investor" in priced

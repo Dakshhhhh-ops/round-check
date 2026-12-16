@@ -22,7 +22,9 @@ flowchart TD
     P1 --> X[extract.extract_terms / extract_claims<br/>LLM: one JSON call per document]
     X --> Q{Quote found word for word<br/>on a page? Value in quote?}
     Q -- yes --> T[Term / Claim with quote + page]
-    Q -- no --> RP[ONE repair call per document<br/>purpose repair_terms, only failed or<br/>maths-critical keys, relevant pages]
+    Q -- no --> RP
+    Q -- yes --> MISS{Keys this instrument<br/>normally states missing?}
+    MISS -- yes --> RP[ONE follow-up call per document<br/>purpose follow-up: only dropped, missing<br/>or maths-critical keys, relevant pages]
     RP --> Q2{Same quote + value check}
     Q2 -- yes --> T
     Q2 -- no --> R[regex re-reads the quote<br/>or the term is not_found]
@@ -45,7 +47,7 @@ flowchart TD
     G2 --> OUT
 ```
 
-Plain-text version for screen readers: inputs are parsed into page text and model cells. One LLM call per document extracts terms (term sheet or SAFE) and claims (deck), each with a quote. Quotes not found word for word are dropped. The founder confirms every term (gate 1). Pure Python then runs the maths, the deck-vs-model reconciliation and the clause comparison. The founder decides every conflict and clause with a reason (gate 2). The app writes the report.
+Plain-text version for screen readers: inputs are parsed into page text and model cells. One LLM call per document extracts terms (term sheet or SAFE) and claims (deck), each with a quote. Quotes not found word for word are dropped. For terms, one follow-up call re-asks only for keys that were dropped or that this kind of document normally states but came back missing; its answers go through the same check. The founder confirms every term (gate 1). Pure Python then runs the maths, the deck-vs-model reconciliation and the clause comparison. The founder decides every conflict and clause with a reason (gate 2). The app writes the report.
 
 ## Which steps use an LLM
 
@@ -54,7 +56,7 @@ Plain-text version for screen readers: inputs are parsed into page text and mode
 | Lock guesses | `app.py`, `session.lock_guesses` | No | stores three numbers with a timestamp |
 | Read PDF / DOCX | `parse.pdf_pages`, `parse.docx_pages` | No | pdfplumber, python-docx |
 | Read model | `parse.read_model` | No | openpyxl label search; returns cell refs like `Summary!B2` |
-| Extract terms | `extract.extract_terms` | **Yes**, 1 call per term sheet or SAFE, plus at most 1 repair call | JSON with value, quote, page per term |
+| Extract terms | `extract.extract_terms` | **Yes**, 1 call per term sheet or SAFE, plus at most 1 follow-up call | JSON with value, quote, page per term |
 | Extract deck claims | `extract.extract_claims` | **Yes**, 1 call per deck | JSON with metric, value, quote, page |
 | Quote and value check | `extract._locate`, `_check_term`, `_check_claim` | No | substring check, number-in-quote check |
 | Maths | `maths.py` | No | closed-form formulas; steps written to `RoundResult.notes` |
@@ -72,18 +74,21 @@ The LLM only turns document text, or the founder's what-if question, into struct
 
 **Ollama probe and timeouts.** Outside local-only mode, Ollama is the last fallback. Before calling it, `llm.ollama_up()` sends `GET http://127.0.0.1:11434/api/version` with a 1 s timeout, and Ollama is skipped if that fails. The skip is logged as an `ollama` entry ("no connection"), so the app can say Ollama is not running. The probe uses `127.0.0.1`, not `localhost`, because on the dev laptop `localhost` tried IPv6 `::1` first and hung. It uses `/api/version` and not `/api/tags` because `/api/tags` took 0.9–5 s on a running but idle server (measured with curl on 15 Dec 2026), and `/api/version` took 0.005 s. The Ollama call timeout is 60 s when Ollama is a fallback behind hosted providers, and 240 s in local-only mode. `ROUNDCHECK_OLLAMA_TIMEOUT` overrides the local-only value. The model is `ROUNDCHECK_OLLAMA_MODEL`, default `qwen3:4b`.
 
-**Repair round** (`extract._repair_terms`). After the first `extract_terms` call, every answer goes through the quote and value check. Keys that need a second look are collected:
-- the quote is not on any page word for word
-- the value cannot be read from the quote, or the quote reads a different value
+**Follow-up call** (`extract._repair_terms`). After the first `extract_terms` call, every answer goes through the quote and value check. Keys that need a second look are collected:
+- the quote is not on any page word for word (dropped)
+- the value cannot be read from the quote, or the quote reads a different value (dropped or re-read)
 - a key the maths needs is missing after LLM + regex. For a priced round that is `investment_amount` and `pre_money_valuation`. For a SAFE it is `investment_amount` and `valuation_cap`.
+- a key this instrument normally states is missing after LLM + regex (`extract.EXPECTED_KEYS`). Priced: `investment_amount`, `pre_money_valuation`, `liq_pref_multiple`, `participating`, `option_pool_post_pct`, `anti_dilution`, `board_seats_investor`. SAFE: `investment_amount`, `valuation_cap`, `discount`, `mfn`, `pro_rata`.
 
-If any key is flagged, one more call is sent (purpose `repair_terms`). It carries the reason for each key and only the pages the model cited, or that contain a keyword for the missing key; all pages if none match. Its answers pass the same `_accept_term` gate, so a repaired value needs a verbatim quote too. **Stop condition:** at most one repair call per document, whatever it returns. If the repair call fails, the first answers are kept and a warning is added. Deck claims have no repair round.
+If any key is flagged, one more call is sent (purpose `follow-up`, logged as its own entry in the call log). It asks only for the flagged keys, with the reason for each, and sends only the pages the model cited or that contain a keyword for a flagged key (all pages when a key's keywords match no page). Its answers pass the same `_accept_term` gate, so a follow-up value needs a verbatim quote too; an answer for a key that was not asked is ignored. **Stop condition:** at most one follow-up call per document, so a term sheet costs at most 2 calls, whatever the follow-up returns. If it fails, the first answers are kept and a warning is added. Deck claims have no follow-up.
+
+`extract.expected_missing(terms, instrument)` returns the normally-stated keys that are still missing after all of this, so the term-confirm step can tell the founder to check them.
 
 **Cache policy.** The on-disk answer cache is off by default, because a cached answer is document text written to disk. It is on only with `use_cache=True` or `ROUNDCHECK_CACHE=1` (the eval scripts' `--cache` flag). `ROUNDCHECK_NO_CACHE=1` always turns it off. Entries go to `ROUNDCHECK_CACHE_DIR`, default `<tmp>/roundcheck-llm-cache`. A test checks that a default `chat_json` call writes no file.
 
 **Regex fallback** (`extract.py`). If `LLMUnavailable` is raised, or the LLM leaves a term out, regex patterns fill the gap. Regex terms carry `source="regex"` and their own verbatim quote. That quote is the whole line holding the match, cut to its sentence, so the founder can see context such as "not applicable" next to "MFN". It is still a slice of the page text.
 
-**Warnings.** `extract_terms` and `extract_claims` accept `warnings=[]` and append notes (text cut, no LLM answered, repair call failed). They still write `extract.LAST_WARNINGS` for older callers.
+**Warnings.** `extract_terms` and `extract_claims` accept `warnings=[]` and append notes (text cut, no LLM answered, follow-up call failed). They still write `extract.LAST_WARNINGS` for older callers.
 
 **Quote check.** An LLM quote that is not on any page (after whitespace is normalised) is dropped. A numeric value that does not appear in its own quote is re-read from the quote by regex. If that also fails, the term becomes `not_found`. For deck claims, a metric whose LLM quote was verified but whose value failed the check is not refilled by regex, so a bad value is not swapped for a different guess.
 

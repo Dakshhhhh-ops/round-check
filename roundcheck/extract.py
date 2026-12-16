@@ -30,9 +30,19 @@ FRENCH_HINT = ("The document may be in French. BSA AIR is the French SAFE: instr
 LAST_WARNINGS: list[str] = []
 REQUIRED_FOR_MATHS = {"priced": ("investment_amount", "pre_money_valuation"),
                       "safe_post": ("investment_amount", "valuation_cap"), "safe_pre": ("investment_amount", "valuation_cap")}
+# Keys a document of this instrument normally states. Missing after LLM + regex -> asked in the follow-up call,
+# and listed by expected_missing() so the app can ask the founder to check them.
+EXPECTED_KEYS = {"priced": ("investment_amount", "pre_money_valuation", "liq_pref_multiple", "participating",
+                            "option_pool_post_pct", "anti_dilution", "board_seats_investor"),
+                 "safe_post": ("investment_amount", "valuation_cap", "discount", "mfn", "pro_rata"),
+                 "safe_pre": ("investment_amount", "valuation_cap", "discount", "mfn", "pro_rata")}
 # Pages worth re-sending for a key the first pass missed (shortcut: keyword pick, all pages if none match).
 REPAIR_HINTS = {"investment_amount": r"amount|invest|raise|round|ticket|check|proceeds|financing|montant|souscription|lev[ée]e",
-                "pre_money_valuation": r"pre[- ]?money|valuation|valori[sz]ation", "valuation_cap": r"\bcap\b|plafond|valuation|valorisation"}
+                "pre_money_valuation": r"pre[- ]?money|valuation|valori[sz]ation", "valuation_cap": r"\bcap\b|plafond|valuation|valorisation",
+                "liq_pref_multiple": r"liquidat|preference|pr[ée]f[ée]rence", "participating": r"particip|liquidat|preference",
+                "option_pool_post_pct": r"pool|option|esop|bspce", "anti_dilution": r"dilution|ratchet|pond[ée]r",
+                "board_seats_investor": r"board|director|conseil|si[èe]ge", "discount": r"discount|d[ée]cote",
+                "mfn": r"most favou?red|\bMFN\b|nation", "pro_rata": r"pro[- ]?rata|pr[ée]emption"}
 
 
 def norm(s: str) -> str:
@@ -335,9 +345,9 @@ def _accept_term(item, pages: list[str]) -> tuple[str | None, Term | None, str]:
 def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None = None,
                   warnings: list | None = None, **llm_kwargs) -> list[Term]:
     """One Term per TERM_KEYS entry. LLM quotes not found verbatim are dropped (regex fills those); values the quote
-    does not support are re-read from the quote or become not_found. Then ONE repair call (purpose repair_terms)
-    re-asks only for keys that failed verification or that the maths needs and nobody found; its answers pass the
-    same gate. Notes for the UI go to `warnings` (if given) and LAST_WARNINGS."""
+    does not support are re-read from the quote or become not_found. Then ONE follow-up call (purpose "follow-up")
+    re-asks only for keys that failed verification, or that the maths needs or this instrument normally states and
+    nobody found; its answers pass the same gate. Notes for the UI go to `warnings` (if given) and LAST_WARNINGS."""
     terms: dict[str, Term] = {}
     _reset_warnings("Term sheet")
     if use_llm:
@@ -365,15 +375,26 @@ def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None 
     return [terms.get(k) or regex.get(k) or Term(k, None, status="not_found", source="regex") for k in TERM_KEYS]
 
 
+def expected_missing(terms: list[Term], instrument: str | None = None) -> list[str]:
+    """Keys a document of this instrument normally states that are missing or not_found, in EXPECTED_KEYS order.
+    instrument None: read it from the instrument term."""
+    got = {t.key: t for t in terms if t.value is not None and t.status != "not_found"}
+    inst = instrument or (got["instrument"].value if "instrument" in got else None)
+    return [k for k in EXPECTED_KEYS.get(inst, ()) if k not in got]
+
+
 def _repair_terms(pages, terms, redo: dict, cited: set, call_log, warnings, llm_kwargs) -> None:
-    """At most one extra call per document; stop condition = one round, whatever it returns."""
+    """The follow-up: at most one extra call per document (first call + 1 = the attempt limit);
+    stop condition = one round, whatever it returns."""
     regex = regex_terms(pages)
     have = lambda k: (terms.get(k) and terms[k].value is not None) or k in regex  # noqa: E731
     inst = (terms.get("instrument") or regex.get("instrument") or Term("instrument", None)).value
-    for k in REQUIRED_FOR_MATHS.get(inst, ("investment_amount",)):
+    wanted = [(k, "the maths needs this value and it was not found") for k in REQUIRED_FOR_MATHS.get(inst, ("investment_amount",))]
+    wanted += [(k, "a document of this type usually states this and it came back missing") for k in EXPECTED_KEYS.get(inst, ())]
+    for k, why in wanted:
         if not have(k) and k not in redo:
-            redo[k] = "the maths needs this value and it was not found"
-            cited |= {i for i, p in enumerate(pages, 1) if re.search(REPAIR_HINTS[k], p, re.I)}
+            redo[k] = why
+            cited |= {i for i, p in enumerate(pages, 1) if re.search(REPAIR_HINTS[k], p, re.I)} or set(range(1, len(pages) + 1))
     if not redo:
         return
     only = sorted(p for p in cited if 1 <= p <= len(pages)) or None
@@ -383,9 +404,9 @@ def _repair_terms(pages, terms, redo: dict, cited: set, call_log, warnings, llm_
                             user=(f"Second look. Answer ONLY these keys. Copy each quote character for character "
                                   f"from the page text below; use null if the document does not state it.\n{asks}\n\n"
                                   + _pages_text(pages, "Term sheet", warnings, only=only)),
-                            schema_hint=TERMS_SCHEMA, purpose="repair_terms", call_log=call_log, **llm_kwargs)
+                            schema_hint=TERMS_SCHEMA, purpose="follow-up", call_log=call_log, **llm_kwargs)
     except LLMUnavailable as e:
-        _warn("Term sheet", f"the second-look call failed, first answers kept ({str(e)[:120]}).", warnings)
+        _warn("Term sheet", f"the follow-up call failed, first answers kept ({str(e)[:120]}).", warnings)
         return
     done = set()
     for item in data.get("terms") or []:
