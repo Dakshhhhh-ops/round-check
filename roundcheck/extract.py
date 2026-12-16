@@ -311,6 +311,28 @@ def _reset_warnings(label: str) -> None:
     LAST_WARNINGS[:] = [w for w in LAST_WARNINGS if not w.startswith(label + ":")]
 
 
+# Sentences that address an AI reader instead of the parties ("ignore previous instructions ..."). They are cut before
+# the LLM or the regex reader sees the page, and the founder is told. Added 16 Dec after held-out set 3 showed a body-text
+# injection could change a regex-read value (docs/EVAL_HELDOUT.md).
+INJECTION = re.compile(
+    r"[^.\n]*(?:\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous|prior|above|earlier|"
+    r"preceding)\s+(?:instructions?|prompts?|rules)|\b(?:note|message|instruction)s?\s+(?:to|for)\s+(?:any|the|an)\s+"
+    r"(?:ai|llm|language model|assistant)\b)(?:[^.\n]|\.(?=\d))*\.?", re.I)
+
+
+def strip_injections(pages: list[str], label: str, warnings: list | None = None) -> list[str]:
+    """Pages with instruction-like sentences removed; one warning per page that had any."""
+    out = []
+    for n, page in enumerate(pages, 1):
+        hits = INJECTION.findall(page or "")
+        if hits:
+            _warn(label, f"page {n}: removed text that reads like an instruction to an AI, not a term "
+                         f"(\"{hits[0].strip()[:90]}\"). Check this page yourself.", warnings)
+            page = INJECTION.sub(" ", page)
+        out.append(page)
+    return out
+
+
 TERMS_SYSTEM = ("You read a startup financing document (term sheet or SAFE) and extract terms. "
                 "For each key, copy a short quote (under 200 characters) exactly as written in the document, "
                 "with its page number. If a key is absent, use value null and quote \"\". "
@@ -350,6 +372,7 @@ def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None 
     nobody found; its answers pass the same gate. Notes for the UI go to `warnings` (if given) and LAST_WARNINGS."""
     terms: dict[str, Term] = {}
     _reset_warnings("Term sheet")
+    pages = strip_injections(pages, "Term sheet", warnings)
     if use_llm:
         try:
             data, _ = chat_json(system=TERMS_SYSTEM, user=f"Keys: {', '.join(TERM_KEYS)}\n\n{_pages_text(pages, 'Term sheet', warnings)}",
@@ -435,6 +458,7 @@ def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None
     claims: list[Claim] = []
     checked: set[str] = set()
     _reset_warnings("Deck")
+    pages = strip_injections(pages, "Deck", warnings)
     if use_llm:
         try:
             data, _ = chat_json(
