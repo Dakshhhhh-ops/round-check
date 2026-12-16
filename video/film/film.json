@@ -1,0 +1,402 @@
+{
+ "_note": "v2 dark cinematic (video/v2/BEATS.md, look in video/v2/look.md). Each scene spans beats; start/end come from video/v2/timing.json (else BEATS.md). Numbers are {facts.path} templates from public/facts.json, never typed. 'word' fields are key words from timing.json that cue an element.",
+ "title": "Round Check",
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "captions": "captions/captions.json",
+ "theme": {
+  "bg": "#07080B",
+  "surface": "#121826",
+  "fg": "#F4F1EA",
+  "muted": "#8FA3B8",
+  "accent": "#FFB020",
+  "accent2": "#3DFF8F",
+  "good": "#3DFF8F",
+  "bad": "#FF4D4D",
+  "display": "InterTight",
+  "mono": "IBMPlexMono"
+ },
+ "scenes": [
+  {
+   "id": "S01",
+   "beats": [
+    "B01",
+    "B02"
+   ],
+   "type": "money",
+   "mode": "open",
+   "out": "pour"
+  },
+  {
+   "id": "S03",
+   "beats": [
+    "B03"
+   ],
+   "type": "title",
+   "sub": "Check the round before you sign.",
+   "out": "whip"
+  },
+  {
+   "id": "S04",
+   "beats": [
+    "B04"
+   ],
+   "type": "trados",
+   "out": "pour"
+  },
+  {
+   "id": "S05",
+   "beats": [
+    "B05"
+   ],
+   "type": "footage",
+   "take": "roundcheck_take",
+   "out": "whip",
+   "what": "Files step: sample company loaded, step indicator",
+   "provenance": "live app · No-LLM mode · synthetic company",
+   "focus": [
+    {
+     "beat": "files"
+    },
+    {
+     "beat": "files_read",
+     "word": "deck"
+    }
+   ]
+  },
+  {
+   "id": "S06",
+   "beats": [
+    "B06"
+   ],
+   "type": "footage",
+   "take": "roundcheck_take",
+   "out": "whip",
+   "what": "Three guesses typed, Lock my guesses",
+   "provenance": "live app · No-LLM mode · synthetic company",
+   "focus": [
+    {
+     "beat": "guesses",
+     "lead": 0.3,
+     "rate": 2
+    },
+    {
+     "beat": "guesses_locked",
+     "word": "locks"
+    }
+   ],
+   "checkpoint": {
+    "n": "1",
+    "label": "guesses locked first",
+    "word": "locks"
+   },
+   "special": "lock",
+   "specialWord": "locks"
+  },
+  {
+   "id": "S07",
+   "beats": [
+    "B07"
+   ],
+   "type": "footage",
+   "take": "roundcheck_take",
+   "out": "whip",
+   "what": "Term cards: quote + page, verbatim check, group tick",
+   "provenance": "live app · No-LLM mode · synthetic company",
+   "focus": [
+    {
+     "beat": "terms"
+    },
+    {
+     "beat": "term_quote",
+     "word": "quote",
+     "scan": true
+    },
+    {
+     "beat": "group_tick",
+     "word": "confirms"
+    },
+    {
+     "beat": "own_tick",
+     "word": "each"
+    }
+   ],
+   "checkpoint": {
+    "n": "2",
+    "label": "every term, quoted",
+    "word": "quote"
+   }
+  },
+  {
+   "id": "S08",
+   "beats": [
+    "B08"
+   ],
+   "type": "footage",
+   "take": "roundcheck_take",
+   "out": "whip",
+   "what": "Reveal: guess, result, gap, the term behind most of the gap",
+   "provenance": "live app · No-LLM mode · synthetic company",
+   "focus": [
+    {
+     "beat": "reveal"
+    },
+    {
+     "beat": "reveal_driver",
+     "word": "term",
+     "scan": true
+    }
+   ],
+   "special": "split",
+   "specialWord": "reveal"
+  },
+  {
+   "id": "S09",
+   "beats": [
+    "B09"
+   ],
+   "type": "footage",
+   "take": "roundcheck_take",
+   "out": "whip",
+   "what": "Deck vs model conflict and a differing clause, each with her reason",
+   "provenance": "live app · No-LLM mode · synthetic company",
+   "focus": [
+    {
+     "beat": "conflicts:ARR"
+    },
+    {
+     "beat": "clauses:Participation",
+     "word": "clause"
+    },
+    {
+     "beat": "clauses_ack",
+     "word": "reason"
+    }
+   ],
+   "checkpoint": {
+    "n": "3 & 4",
+    "label": "conflicts and clauses",
+    "at": 0.6
+   },
+   "chips": [
+    {
+     "label": "ARR in the deck",
+     "value": "{sample.arr_deck|m}",
+     "tone": "amber",
+     "word": "deck"
+    },
+    {
+     "label": "ARR in the model",
+     "value": "{sample.arr_model|m}",
+     "tone": "green",
+     "word": "model"
+    }
+   ]
+  },
+  {
+   "id": "S10",
+   "beats": [
+    "B10"
+   ],
+   "type": "footage",
+   "take": "roundcheck_take",
+   "out": "pour",
+   "what": "Report, what-if question, scenarios tied to her words, deltas, sensitivity",
+   "provenance": "live app · No-LLM mode · synthetic company",
+   "focus": [
+    {
+     "beat": "report"
+    },
+    {
+     "beat": "whatif",
+     "word": "what",
+     "rate": 2
+    },
+    {
+     "beat": "whatif_words",
+     "word": "words",
+     "scan": true
+    },
+    {
+     "beat": "whatif_ticked",
+     "word": "confirms"
+    },
+    {
+     "beat": "whatif_results",
+     "word": "maths"
+    },
+    {
+     "beat": "sensitivity",
+     "word": "runs"
+    }
+   ],
+   "checkpoint": {
+    "n": "5",
+    "label": "she confirms the reading",
+    "word": "confirms"
+   }
+  },
+  {
+   "id": "S11",
+   "beats": [
+    "B11"
+   ],
+   "type": "footage",
+   "take": "injection_take",
+   "out": "pour",
+   "what": "Planted test term sheet: instruction removed, preference not found, she types it",
+   "provenance": "live app · No-LLM mode · planted test document · held-out set 3",
+   "focus": [
+    {
+     "beat": "injection_warning",
+     "lead": 0.4,
+     "scan": true
+    },
+    {
+     "beat": "liq_card",
+     "word": "warns"
+    },
+    {
+     "beat": "liq_typed",
+     "word": "her"
+    }
+   ],
+   "special": "warn",
+   "specialWord": "instruction"
+  },
+  {
+   "id": "S12",
+   "beats": [
+    "B12"
+   ],
+   "type": "pipeline",
+   "out": "whip",
+   "rail": [
+    {
+     "label": "Free model reads",
+     "sub": "Groq · Gemini · OpenRouter · Ollama",
+     "color": "steel",
+     "word": "read"
+    },
+    {
+     "label": "Quote check",
+     "sub": "word for word, in code",
+     "color": "green",
+     "word": "code"
+    },
+    {
+     "label": "One follow-up",
+     "sub": "only the missing terms",
+     "color": "steel",
+     "word": "follow"
+    },
+    {
+     "label": "She decides",
+     "sub": "every term and conflict",
+     "color": "amber",
+     "word": "decides"
+    },
+    {
+     "label": "Plain-Python maths",
+     "sub": "dilution · payouts · runway",
+     "color": "green",
+     "word": "python"
+    }
+   ],
+   "loop": [
+    {
+     "label": "Plan",
+     "sub": "scenarios from her words",
+     "color": "steel",
+     "word": "plan"
+    },
+    {
+     "label": "Verify",
+     "sub": "code checks term and range",
+     "color": "green",
+     "word": "verify"
+    },
+    {
+     "label": "Repair",
+     "sub": "one repair call",
+     "color": "amber",
+     "word": "repair"
+    },
+    {
+     "label": "Confirm",
+     "sub": "she ticks the reading",
+     "color": "amber",
+     "word": "confirm"
+    },
+    {
+     "label": "Tools",
+     "sub": "round maths per scenario",
+     "color": "green",
+     "word": "tools"
+    }
+   ],
+   "costWord": "free",
+   "costText": "free models · {sample_hosted.calls} calls a run"
+  },
+  {
+   "id": "S13",
+   "beats": [
+    "B13"
+   ],
+   "type": "proof",
+   "out": "whip",
+   "rows": [
+    {
+     "label": "Regex only",
+     "sub": "no model",
+     "sets": [
+      "heldout2_regex"
+     ],
+     "tone": "#8FA3B8"
+    },
+    {
+     "label": "Free model + checks",
+     "sub": "quotes verified",
+     "sets": [
+      "heldout2_hosted"
+     ],
+     "tone": "#3DFF8F",
+     "word": "model"
+    }
+   ],
+   "footnote": "one cell = one term in the answer key · held-out set 2, written before any rule change · eval/results_heldout2_*_2026-12-16_after.json · set 3: docs/EVAL_HELDOUT.md"
+  },
+  {
+   "id": "S14",
+   "beats": [
+    "B14"
+   ],
+   "type": "recap",
+   "out": "pour",
+   "kicker": "BEFORE SHE SIGNS",
+   "lines": [
+    {
+     "text": "Her guesses, locked before any maths."
+    },
+    {
+     "text": "Every value quoted and checked word for word."
+    },
+    {
+     "text": "Every conflict decided by her, with a reason."
+    },
+    {
+     "text": "{sample_hosted.conflicts_found} of {sample_hosted.conflicts_planted} planted conflicts caught · €0 a run"
+    }
+   ]
+  },
+  {
+   "id": "S15",
+   "beats": [
+    "B15"
+   ],
+   "type": "money",
+   "mode": "close"
+  }
+ ]
+}

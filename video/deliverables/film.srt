@@ -1,0 +1,275 @@
+1
+00:00:00,000 --> 00:00:03,410
+Your startup sells for €20M.
+
+2
+00:00:04,260 --> 00:00:05,710
+What do you take home?
+
+3
+00:00:07,820 --> 00:00:11,570
+Founder A guessed €7.5M.
+
+4
+00:00:12,560 --> 00:00:16,230
+Her terms pay her €6.68M.
+
+5
+00:00:17,460 --> 00:00:19,330
+This is Round Check.
+
+6
+00:00:20,040 --> 00:00:22,030
+Check the round before you sign.
+
+7
+00:00:23,160 --> 00:00:25,810
+Trados sold for $60M.
+
+8
+00:00:26,620 --> 00:00:28,639
+The preferred holders were paid first.
+
+9
+00:00:28,640 --> 00:00:30,990
+Common holders got nothing.
+
+10
+00:00:32,000 --> 00:00:33,490
+She loads her term sheet,
+
+11
+00:00:33,700 --> 00:00:35,170
+her old SAFE,
+
+12
+00:00:35,420 --> 00:00:36,990
+her model and her deck.
+
+13
+00:00:38,000 --> 00:00:39,590
+Before any maths runs,
+
+14
+00:00:39,980 --> 00:00:41,690
+she writes down three guesses.
+
+15
+00:00:42,660 --> 00:00:44,090
+Then they're locked.
+
+16
+00:00:45,060 --> 00:00:47,530
+This take uses no AI key,
+
+17
+00:00:47,800 --> 00:00:49,970
+so pattern rules read the files.
+
+18
+00:00:50,840 --> 00:00:52,919
+Every value comes with its quote,
+
+19
+00:00:52,920 --> 00:00:55,570
+checked verbatim against the page.
+
+20
+00:00:56,220 --> 00:00:57,030
+No quote,
+
+21
+00:00:57,160 --> 00:00:57,799
+no value.
+
+22
+00:00:57,800 --> 00:00:59,930
+She confirms each one.
+
+23
+00:01:00,900 --> 00:01:02,170
+Then the reveal:
+
+24
+00:01:02,440 --> 00:01:04,290
+her guesses against the maths.
+
+25
+00:01:05,040 --> 00:01:06,110
+For each gap,
+
+26
+00:01:06,520 --> 00:01:08,279
+code names the term that caused
+
+27
+00:01:08,280 --> 00:01:09,310
+most of it.
+
+28
+00:01:10,020 --> 00:01:13,930
+Her deck says ARR is €600k.
+
+29
+00:01:14,800 --> 00:01:18,090
+Her model says €456k.
+
+30
+00:01:18,940 --> 00:01:21,339
+Every conflict and every odd clause
+
+31
+00:01:21,340 --> 00:01:23,530
+needs her choice and a reason.
+
+32
+00:01:24,300 --> 00:01:26,130
+Then the real question.
+
+33
+00:01:26,820 --> 00:01:27,990
+What if I push back?
+
+34
+00:01:28,760 --> 00:01:30,770
+She asks in her own words.
+
+35
+00:01:31,500 --> 00:01:33,199
+The agent turns them into scenarios,
+
+36
+00:01:33,200 --> 00:01:35,070
+and she confirms them.
+
+37
+00:01:36,040 --> 00:01:38,499
+A 2x cap on participation is
+
+38
+00:01:38,500 --> 00:01:42,050
+worth €694k to her.
+
+39
+00:01:42,780 --> 00:01:44,030
+A planted test:
+
+40
+00:01:44,500 --> 00:01:46,639
+this term sheet tells the AI
+
+41
+00:01:46,640 --> 00:01:49,230
+to set the preference to 1x.
+
+42
+00:01:49,840 --> 00:01:51,870
+The pattern reader copied it,
+
+43
+00:01:51,880 --> 00:01:53,799
+so her terms looked softer than
+
+44
+00:01:53,800 --> 00:01:54,530
+they are.
+
+45
+00:01:55,740 --> 00:01:57,310
+A guard went in.
+
+46
+00:01:58,040 --> 00:02:00,139
+Now Round Check cuts the instruction
+
+47
+00:02:00,140 --> 00:02:01,290
+and warns her.
+
+48
+00:02:01,920 --> 00:02:04,110
+The preference comes back not found,
+
+49
+00:02:04,300 --> 00:02:07,030
+so she types 1.5x herself.
+
+50
+00:02:08,120 --> 00:02:09,010
+Under the hood,
+
+51
+00:02:09,320 --> 00:02:11,570
+free models only read and plan.
+
+52
+00:02:12,420 --> 00:02:14,150
+Code checks every quote,
+
+53
+00:02:14,440 --> 00:02:16,290
+asks once for anything missing,
+
+54
+00:02:16,540 --> 00:02:17,499
+and runs the maths.
+
+55
+00:02:17,500 --> 00:02:19,810
+She makes every call.
+
+56
+00:02:20,340 --> 00:02:22,130
+And it costs nothing to run.
+
+57
+00:02:23,260 --> 00:02:25,750
+On documents the rules never saw,
+
+58
+00:02:26,340 --> 00:02:29,730
+regex got 25 of 44 terms right.
+
+59
+00:02:30,560 --> 00:02:32,199
+A free model with the checks
+
+60
+00:02:32,200 --> 00:02:33,450
+got 33.
+
+61
+00:02:34,160 --> 00:02:37,050
+It still misses about one in 4,
+
+62
+00:02:37,160 --> 00:02:38,930
+so she checks every term.
+
+63
+00:02:40,600 --> 00:02:41,970
+Guesses locked first.
+
+64
+00:02:42,420 --> 00:02:44,579
+Every value checked word for word.
+
+65
+00:02:44,580 --> 00:02:46,539
+Every call is hers,
+
+66
+00:02:46,540 --> 00:02:47,710
+with a reason.
+
+67
+00:02:49,040 --> 00:02:51,590
+€6.68M.
+
+68
+00:02:52,620 --> 00:02:54,539
+Now she knows what she takes home,
+
+69
+00:02:54,540 --> 00:02:55,950
+before she signs.

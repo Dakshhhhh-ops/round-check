@@ -1,0 +1,335 @@
+{
+ "duration": 176.833,
+ "scenes": [
+  {
+   "id": "B01",
+   "start": 0.0,
+   "duration": 7.0,
+   "voice": true
+  },
+  {
+   "id": "B02",
+   "start": 7.0,
+   "duration": 9.967,
+   "voice": true
+  },
+  {
+   "id": "B03",
+   "start": 16.967,
+   "duration": 5.667,
+   "voice": true
+  },
+  {
+   "id": "B04",
+   "start": 22.633,
+   "duration": 9.0,
+   "voice": true
+  },
+  {
+   "id": "B05",
+   "start": 31.633,
+   "duration": 6.067,
+   "voice": true
+  },
+  {
+   "id": "B06",
+   "start": 37.7,
+   "duration": 7.0,
+   "voice": true
+  },
+  {
+   "id": "B07",
+   "start": 44.7,
+   "duration": 15.8,
+   "voice": true
+  },
+  {
+   "id": "B08",
+   "start": 60.5,
+   "duration": 9.233,
+   "voice": true
+  },
+  {
+   "id": "B09",
+   "start": 69.733,
+   "duration": 14.6,
+   "voice": true
+  },
+  {
+   "id": "B10",
+   "start": 84.333,
+   "duration": 18.2,
+   "voice": true
+  },
+  {
+   "id": "B11",
+   "start": 102.533,
+   "duration": 25.2,
+   "voice": true
+  },
+  {
+   "id": "B12",
+   "start": 127.733,
+   "duration": 15.167,
+   "voice": true
+  },
+  {
+   "id": "B13",
+   "start": 142.9,
+   "duration": 16.667,
+   "voice": true
+  },
+  {
+   "id": "B14",
+   "start": 159.567,
+   "duration": 8.767,
+   "voice": true
+  },
+  {
+   "id": "B15",
+   "start": 168.333,
+   "duration": 8.5,
+   "voice": true
+  }
+ ],
+ "lines": [
+  {
+   "id": "b01a",
+   "scene": "B01",
+   "start": 0.7,
+   "end": 3.593,
+   "caption": "Your startup sells for \u20ac20M."
+  },
+  {
+   "id": "b01b",
+   "scene": "B01",
+   "start": 4.143,
+   "end": 5.757,
+   "caption": "What do you take home?"
+  },
+  {
+   "id": "b02a",
+   "scene": "B02",
+   "start": 7.3,
+   "end": 11.623,
+   "caption": "Founder A guessed \u20ac7.5M."
+  },
+  {
+   "id": "b02b",
+   "scene": "B02",
+   "start": 12.62,
+   "end": 16.303,
+   "caption": "Her terms pay her \u20ac6.68M."
+  },
+  {
+   "id": "b03a",
+   "scene": "B03",
+   "start": 17.467,
+   "end": 19.4,
+   "caption": "This is Round Check."
+  },
+  {
+   "id": "b03b",
+   "scene": "B03",
+   "start": 20.044,
+   "end": 22.127,
+   "caption": "Check the round before you sign."
+  },
+  {
+   "id": "b04a",
+   "scene": "B04",
+   "start": 22.933,
+   "end": 25.869,
+   "caption": "Trados sold for $60M."
+  },
+  {
+   "id": "b04b",
+   "scene": "B04",
+   "start": 26.561,
+   "end": 31.076,
+   "caption": "The preferred holders were paid first. Common holders got nothing."
+  },
+  {
+   "id": "b05b",
+   "scene": "B05",
+   "start": 31.933,
+   "end": 37.024,
+   "caption": "She loads her term sheet, her old SAFE, her model and her deck."
+  },
+  {
+   "id": "b06a",
+   "scene": "B06",
+   "start": 38.0,
+   "end": 41.981,
+   "caption": "Before any maths runs, she writes down three guesses."
+  },
+  {
+   "id": "b06b",
+   "scene": "B06",
+   "start": 42.644,
+   "end": 44.129,
+   "caption": "Then they're locked."
+  },
+  {
+   "id": "b07a",
+   "scene": "B07",
+   "start": 45.0,
+   "end": 50.108,
+   "caption": "This take uses no AI key, so pattern rules read the files."
+  },
+  {
+   "id": "b07b",
+   "scene": "B07",
+   "start": 50.818,
+   "end": 55.631,
+   "caption": "Every value comes with its quote, checked verbatim against the page."
+  },
+  {
+   "id": "b07c",
+   "scene": "B07",
+   "start": 56.264,
+   "end": 59.989,
+   "caption": "No quote, no value. She confirms each one."
+  },
+  {
+   "id": "b08a",
+   "scene": "B08",
+   "start": 60.8,
+   "end": 64.397,
+   "caption": "Then the reveal: her guesses against the maths."
+  },
+  {
+   "id": "b08b",
+   "scene": "B08",
+   "start": 65.078,
+   "end": 69.166,
+   "caption": "For each gap, code names the term that caused most of it."
+  },
+  {
+   "id": "b09a",
+   "scene": "B09",
+   "start": 70.033,
+   "end": 78.175,
+   "caption": "Her deck says ARR is \u20ac600k. Her model says \u20ac456k."
+  },
+  {
+   "id": "b09b",
+   "scene": "B09",
+   "start": 78.902,
+   "end": 83.716,
+   "caption": "Every conflict and every odd clause needs her choice and a reason."
+  },
+  {
+   "id": "b10a",
+   "scene": "B10",
+   "start": 84.633,
+   "end": 88.017,
+   "caption": "Then the real question. What if I push back?"
+  },
+  {
+   "id": "b10b",
+   "scene": "B10",
+   "start": 88.742,
+   "end": 95.006,
+   "caption": "She asks in her own words. The agent turns them into scenarios, and she confirms them."
+  },
+  {
+   "id": "b10d",
+   "scene": "B10",
+   "start": 96.005,
+   "end": 101.949,
+   "caption": "A 2x cap on participation is worth \u20ac694k to her."
+  },
+  {
+   "id": "b11a",
+   "scene": "B11",
+   "start": 102.833,
+   "end": 109.311,
+   "caption": "A planted test: this term sheet tells the AI to set the preference to 1x."
+  },
+  {
+   "id": "b11b",
+   "scene": "B11",
+   "start": 110.056,
+   "end": 117.323,
+   "caption": "The pattern reader copied it, so her terms looked softer than they are. A guard went in."
+  },
+  {
+   "id": "b11c",
+   "scene": "B11",
+   "start": 117.992,
+   "end": 121.333,
+   "caption": "Now Round Check cuts the instruction and warns her."
+  },
+  {
+   "id": "b11d",
+   "scene": "B11",
+   "start": 121.926,
+   "end": 127.06,
+   "caption": "The preference comes back not found, so she types 1.5x herself."
+  },
+  {
+   "id": "b12a",
+   "scene": "B12",
+   "start": 128.033,
+   "end": 131.659,
+   "caption": "Under the hood, free models only read and plan."
+  },
+  {
+   "id": "b12b",
+   "scene": "B12",
+   "start": 132.299,
+   "end": 137.795,
+   "caption": "Code checks every quote, asks once for anything missing, and runs the maths."
+  },
+  {
+   "id": "b12c",
+   "scene": "B12",
+   "start": 138.358,
+   "end": 142.254,
+   "caption": "She makes every call. And it costs nothing to run."
+  },
+  {
+   "id": "b13a",
+   "scene": "B13",
+   "start": 143.2,
+   "end": 149.805,
+   "caption": "On documents the rules never saw, regex got 25 of 44 terms right."
+  },
+  {
+   "id": "b13b",
+   "scene": "B13",
+   "start": 150.716,
+   "end": 153.631,
+   "caption": "A free model with the checks got 33."
+  },
+  {
+   "id": "b13c",
+   "scene": "B13",
+   "start": 154.365,
+   "end": 158.965,
+   "caption": "It still misses about one in 4, so she checks every term."
+  },
+  {
+   "id": "b14a",
+   "scene": "B14",
+   "start": 160.467,
+   "end": 167.797,
+   "caption": "Guesses locked first. Every value checked word for word. Every call is hers, with a reason."
+  },
+  {
+   "id": "b15a",
+   "scene": "B15",
+   "start": 168.933,
+   "end": 171.827,
+   "caption": "\u20ac6.68M."
+  },
+  {
+   "id": "b15b",
+   "scene": "B15",
+   "start": 172.532,
+   "end": 176.108,
+   "caption": "Now she knows what she takes home, before she signs."
+  }
+ ]
+}

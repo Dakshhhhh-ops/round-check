@@ -1,0 +1,258 @@
+[
+ {
+  "scene": "B01",
+  "id": "b01a",
+  "caption": "Your startup sells for €20M.",
+  "spoken": "Your startup sells for twenty million euros.",
+  "exaggeration": 0.45,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B01",
+  "id": "b01b",
+  "caption": "What do you take home?",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B02",
+  "id": "b02a",
+  "caption": "Founder A guessed €7.5M.",
+  "spoken": "Founder A guessed seven point five million euros.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B02",
+  "id": "b02b",
+  "caption": "Her terms pay her €6.68M.",
+  "spoken": "Her terms pay her six point six eight million euros.",
+  "exaggeration": 0.35,
+  "cfg": 0.15,
+  "pauseBefore": 0.4
+ },
+ {
+  "scene": "B03",
+  "id": "b03a",
+  "caption": "This is Round Check.",
+  "exaggeration": 0.45,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B03",
+  "id": "b03b",
+  "caption": "Check the round before you sign.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B04",
+  "id": "b04a",
+  "caption": "Trados sold for $60M.",
+  "spoken": "Tray-doss sold for sixty million dollars.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B04",
+  "id": "b04b",
+  "caption": "The preferred holders were paid first. Common holders got nothing.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B05",
+  "id": "b05b",
+  "caption": "She loads her term sheet, her old SAFE, her model and her deck.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B06",
+  "id": "b06a",
+  "caption": "Before any maths runs, she writes down three guesses.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B06",
+  "id": "b06b",
+  "caption": "Then they're locked.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B07",
+  "id": "b07a",
+  "caption": "This take uses no AI key, so pattern rules read the files.",
+  "exaggeration": 0.35,
+  "cfg": 0.15,
+  "spoken": "This take uses no A I key, so pattern rules read the files."
+ },
+ {
+  "scene": "B07",
+  "id": "b07b",
+  "caption": "Every value comes with its quote, checked verbatim against the page.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B07",
+  "id": "b07c",
+  "caption": "No quote, no value. She confirms each one.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B08",
+  "id": "b08a",
+  "caption": "Then the reveal: her guesses against the maths.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B08",
+  "id": "b08b",
+  "caption": "For each gap, code names the term that caused most of it.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B09",
+  "id": "b09a",
+  "caption": "Her deck says ARR is €600k. Her model says €456k.",
+  "spoken": "Her deck says A R R is six hundred thousand euros. Her model says four hundred and fifty-six thousand euros.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B09",
+  "id": "b09b",
+  "caption": "Every conflict and every odd clause needs her choice and a reason.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B10",
+  "id": "b10a",
+  "caption": "Then the real question. What if I push back?",
+  "exaggeration": 0.45,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B10",
+  "id": "b10b",
+  "caption": "She asks in her own words. The agent turns them into scenarios, and she confirms them.",
+  "exaggeration": 0.45,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B10",
+  "id": "b10d",
+  "caption": "A 2x cap on participation is worth €694k to her.",
+  "spoken": "A two-times cap on participation is worth six hundred and ninety-four thousand euros to her.",
+  "exaggeration": 0.35,
+  "cfg": 0.15,
+  "pauseBefore": 0.3
+ },
+ {
+  "scene": "B11",
+  "id": "b11a",
+  "caption": "A planted test: this term sheet tells the AI to set the preference to 1x.",
+  "spoken": "A planted test. This term sheet tells the A I to set the preference to one times.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B11",
+  "id": "b11b",
+  "caption": "The pattern reader copied it, so her terms looked softer than they are. A guard went in.",
+  "spoken": "The pattern reader copied it, so her terms looked softer than they are. A guard went in.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B11",
+  "id": "b11c",
+  "caption": "Now Round Check cuts the instruction and warns her.",
+  "exaggeration": 0.45,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B11",
+  "id": "b11d",
+  "caption": "The preference comes back not found, so she types 1.5x herself.",
+  "spoken": "The preference comes back not found, so she types one point five times herself.",
+  "exaggeration": 0.45,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B12",
+  "id": "b12a",
+  "caption": "Under the hood, free models only read and plan.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B12",
+  "id": "b12b",
+  "caption": "Code checks every quote, asks once for anything missing, and runs the maths.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B12",
+  "id": "b12c",
+  "caption": "She makes every call. And it costs nothing to run.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B13",
+  "id": "b13a",
+  "caption": "On documents the rules never saw, regex got 25 of 44 terms right.",
+  "spoken": "On documents the rules never saw, rejex got twenty-five of forty-four terms right.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B13",
+  "id": "b13b",
+  "caption": "A free model with the checks got 33.",
+  "spoken": "A free model with the checks got thirty-three.",
+  "exaggeration": 0.35,
+  "cfg": 0.15,
+  "pauseBefore": 0.3
+ },
+ {
+  "scene": "B13",
+  "id": "b13c",
+  "caption": "It still misses about one in 4, so she checks every term.",
+  "spoken": "It still misses about one in four, so she checks every term.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B14",
+  "id": "b14a",
+  "caption": "Guesses locked first. Every value checked word for word. Every call is hers, with a reason.",
+  "exaggeration": 0.4,
+  "cfg": 0.15,
+  "pauseBefore": 0.6
+ },
+ {
+  "scene": "B15",
+  "id": "b15a",
+  "caption": "€6.68M.",
+  "spoken": "six point six eight million euros.",
+  "exaggeration": 0.45,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B15",
+  "id": "b15b",
+  "caption": "Now she knows what she takes home, before she signs.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ }
+]

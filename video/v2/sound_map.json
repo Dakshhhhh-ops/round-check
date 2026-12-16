@@ -1,0 +1,92 @@
+{
+ "duration": 176.833,
+ "source": "v2/timing.json (15/15 beats)",
+ "beats": [
+  {
+   "t": 0.0,
+   "energy": 2,
+   "name": "B01"
+  },
+  {
+   "t": 7.0,
+   "energy": 3,
+   "name": "B02"
+  },
+  {
+   "t": 16.967,
+   "energy": 3,
+   "name": "B03"
+  },
+  {
+   "t": 22.633,
+   "energy": 2,
+   "name": "B04"
+  },
+  {
+   "t": 31.633,
+   "energy": 3,
+   "name": "B05"
+  },
+  {
+   "t": 37.7,
+   "energy": 3,
+   "name": "B06"
+  },
+  {
+   "t": 44.7,
+   "energy": 3,
+   "name": "B07"
+  },
+  {
+   "t": 60.5,
+   "energy": 4,
+   "name": "B08"
+  },
+  {
+   "t": 69.733,
+   "energy": 3,
+   "name": "B09"
+  },
+  {
+   "t": 84.333,
+   "energy": 4,
+   "name": "B10"
+  },
+  {
+   "t": 102.533,
+   "energy": 2,
+   "name": "B11"
+  },
+  {
+   "t": 127.733,
+   "energy": 3,
+   "name": "B12"
+  },
+  {
+   "t": 142.9,
+   "energy": 4,
+   "name": "B13"
+  },
+  {
+   "t": 159.567,
+   "energy": 5,
+   "name": "B14"
+  },
+  {
+   "t": 168.333,
+   "energy": 4,
+   "name": "B15"
+  }
+ ],
+ "hits": {
+  "glass_short": 13.0,
+  "reveal": 61.633,
+  "whatif_drop": 84.333,
+  "recap": 159.567,
+  "swell": 168.333
+ },
+ "silence": [
+  118.067,
+  119.067
+ ]
+}

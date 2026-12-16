@@ -1,0 +1,18 @@
+# media and generated audio stay local
+*.mp4
+*.wav
+*.mp3
+*.webm
+*.mov
+raw/
+draft/
+qa/
+old/
+narration/takes/
+narration/audition/
+film/node_modules/
+film/out/
+film/public/footage/
+.audio_search.json
+*.log
+deliverables/thumbnail_check_*.png

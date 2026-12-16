@@ -1,0 +1,6 @@
+file,title,creator,license,attribution_needed,license_url,page,source
+audio/candidates\meio-ambiente.mp3,Meio Ambiente,NeLaS,by,True,https://creativecommons.org/licenses/by/3.0/,https://www.jamendo.com/track/26646,openverse/jamendo
+audio/candidates\rising-galaxies-minimal-dark-ambient-goa.mp3,Rising Galaxies [Minimal Dark Ambient Goa Trance],Ostenvegr,by-sa,True,https://creativecommons.org/licenses/by-sa/3.0/,https://www.jamendo.com/track/943814,openverse/jamendo
+audio/v2/music_edit.wav,Round Check v2 score (composed in code: audio/v2/score.py),project author,original,False,,,composed numpy/scipy
+audio/v2/candidates/*,Round Check v2 score candidates A/B/C (composed in code),project author,original,False,,,composed numpy/scipy
+audio/v2/sfx/*.wav,v2 SFX kit (synthesised: skill sfx_synth.py kit + audio/v2/sfx_kit.py),project author,original,False,,,synthesised numpy

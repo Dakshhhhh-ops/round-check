@@ -1,0 +1,35 @@
+audio/candidates/beats_composed_C.json
+  fit +0.79  start the track at 2.88s  bpm 95.7  drops at film [21.0]
+  hit 'turn' at 6.8s, nearest drop 21.0s (+14.2s: move the cut or edit bars)
+  hit 'reveal_stop' at 43.47s, nearest drop 21.0s (-22.5s: move the cut or edit bars)
+  hit 'whatif' at 71.9s, nearest drop 21.0s (-50.9s: move the cut or edit bars)
+  hit 'refusal' at 100.83s, nearest drop 21.0s (-79.8s: move the cut or edit bars)
+  hit 'recap' at 143.6s, nearest drop 21.0s (-122.6s: move the cut or edit bars)
+  hit 'end_card' at 163.9s, nearest drop 21.0s (-142.9s: move the cut or edit bars)
+  track is 2s short: repeat a mid section on bar boundaries BEFORE its outro, never loop the fade
+audio/candidates/beats_composed_A.json
+  fit +0.58  start the track at 4.34s  bpm 92.3  drops at film [105.7]
+  hit 'turn' at 6.8s, nearest drop 105.7s (+98.9s: move the cut or edit bars)
+  hit 'reveal_stop' at 43.47s, nearest drop 105.7s (+62.2s: move the cut or edit bars)
+  hit 'whatif' at 71.9s, nearest drop 105.7s (+33.8s: move the cut or edit bars)
+  hit 'refusal' at 100.83s, nearest drop 105.7s (+4.9s: move the cut or edit bars)
+  hit 'recap' at 143.6s, nearest drop 105.7s (-37.9s: move the cut or edit bars)
+  hit 'end_card' at 163.9s, nearest drop 105.7s (-58.2s: move the cut or edit bars)
+  track is 4s short: repeat a mid section on bar boundaries BEFORE its outro, never loop the fade
+audio/candidates/beats_rising-galaxies-minimal-dark-ambient-goa.json
+  fit +0.54  start the track at 174.03s  bpm 143.6  drops at film [0.0]
+  hit 'turn' at 6.8s, nearest drop 0.0s (-6.8s: move the cut or edit bars)
+  hit 'reveal_stop' at 43.47s, nearest drop 0.0s (-43.5s: move the cut or edit bars)
+  hit 'whatif' at 71.9s, nearest drop 0.0s (-71.9s: move the cut or edit bars)
+  hit 'refusal' at 100.83s, nearest drop 0.0s (-100.8s: move the cut or edit bars)
+  hit 'recap' at 143.6s, nearest drop 0.0s (-143.6s: move the cut or edit bars)
+  hit 'end_card' at 163.9s, nearest drop 0.0s (-163.9s: move the cut or edit bars)
+  track is 59s short: repeat a mid section on bar boundaries BEFORE its outro, never loop the fade
+audio/candidates/beats_composed_B.json
+  fit +0.34  start the track at 6.83s  bpm 92.3  drops at film []
+  track is 6s short: repeat a mid section on bar boundaries BEFORE its outro, never loop the fade
+audio/candidates/beats_meio-ambiente.json
+  fit +0.29  start the track at 30.44s  bpm 136.0  drops at film []
+  track is 59s short: repeat a mid section on bar boundaries BEFORE its outro, never loop the fade
+
+fit > +0.4 usually works; < 0.2 means the track's arc fights the story. Confirm by ear on the turn and the recap.

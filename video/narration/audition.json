@@ -1,0 +1,4 @@
+[
+ {"scene": "A", "id": "hook", "caption": "If your startup sold for 20 million euros, what would you take home?", "spoken": "If your startup sold for twenty million euros, what would you take home?", "exaggeration": 0.6, "cfg": 0.35},
+ {"scene": "A", "id": "proof", "caption": "On documents the rules were never tuned on, the free model found 33 of 44 terms. Regex alone found 25.", "spoken": "On documents the rules were never tuned on, the free model found thirty-three of forty-four terms. Regex alone found twenty-five.", "exaggeration": 0.65, "cfg": 0.4}
+]

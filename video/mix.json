@@ -1,0 +1,29 @@
+{
+ "duration": 176.833,
+ "vo": "narration/vo_full.wav",
+ "music": [
+  {
+   "file": "audio/v2/music_edit.wav",
+   "start": 0,
+   "in": 0,
+   "gain_db": -10,
+   "fade_in": 0.3,
+   "fade_out": 3,
+   "end": 176.833
+  }
+ ],
+ "sfx": [
+  {
+   "file": "audio/v2/sfx_track.wav",
+   "at": 0,
+   "gain_db": 0
+  }
+ ],
+ "duck": {
+  "threshold": 0.03,
+  "ratio": 12,
+  "attack": 20,
+  "release": 600
+ },
+ "target_lufs": -14
+}
