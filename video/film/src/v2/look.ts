@@ -8,13 +8,15 @@ const code = mono("normal", { weights: ["500", "700"], subsets: ["latin"] });
 
 /** v2 look (BEATS.md): near-black, amber = her guess / warnings, green = verified / money that reaches her. */
 export const L = {
-  bg: "#07080B",
+  bg: "#05060F",
   ink: "#F4F1EA",
   steel: "#8FA3B8",
   amber: "#FFB020",
   green: "#3DFF8F",
   red: "#FF4D4D",
   gold: "#FFC94D",
+  cyan: "#2EE6FF",
+  violet: "#7C5CFF",
   font: display.fontFamily,
   mono: code.fontFamily,
 };

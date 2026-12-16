@@ -85,6 +85,7 @@ export const FilmV2: React.FC = () => {
   return (
     <AbsoluteFill style={{ backgroundColor: L.bg }}>
       <Ground />
+      <AbsoluteFill style={{ filter: "saturate(1.22) contrast(1.07)" }}>
       {film.scenes.map((s, i) => {
         const a = BEATS[s.beats[0]].start, b = BEATS[s.beats[s.beats.length - 1]].end;
         const dur = Math.round((b - a) * fps);
@@ -98,6 +99,7 @@ export const FilmV2: React.FC = () => {
           </Sequence>
         );
       })}
+      </AbsoluteFill>
       <FilmLayer />
       {film.captions && <Captions file={film.captions} />}
       {film.previewAudio && <Audio src={staticFile(film.previewAudio)} />}

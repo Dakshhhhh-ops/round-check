@@ -110,3 +110,32 @@ export const fitFont = (text: string, font: string, px: number) => {
 };
 
 export const rnd = (s: number) => { const x = Math.sin(s * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+
+/** Soft radial glow texture (shared): stands in for bloom, since there is no post-processing pass. */
+let glowTex: THREE.CanvasTexture | null = null;
+const glowMap = () => {
+  if (glowTex) return glowTex;
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.18, "rgba(255,255,255,.55)"); g.addColorStop(0.5, "rgba(255,255,255,.12)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+  return (glowTex = new THREE.CanvasTexture(c));
+};
+
+/** Camera-facing additive halo: fake bloom around anything lit. */
+export const Halo: React.FC<{ position: V3; color: string; size: number; k?: number }> = ({ position, color, size, k = 1 }) =>
+  k <= 0.001 ? null : (
+    <sprite position={position} scale={[size, size, 1]}>
+      <spriteMaterial map={glowMap()} color={color} transparent opacity={k} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </sprite>
+  );
+
+/** Coloured light pool lying on the floor (additive). */
+export const Pool: React.FC<{ position: V3; color: string; size: number; k?: number }> = ({ position, color, size, k = 1 }) =>
+  k <= 0.001 ? null : (
+    <mesh position={position} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[size, size]} />
+      <meshBasicMaterial map={glowMap()} color={color} transparent opacity={k} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </mesh>
+  );

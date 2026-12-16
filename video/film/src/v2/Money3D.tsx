@@ -4,7 +4,8 @@ import { ThreeCanvas } from "@remotion/three";
 import * as THREE from "three";
 import { L, F, GUESS, eur, eurM } from "./look";
 import { kt, BEATS } from "./timing";
-import { CamRig, GlowPoints, camAt, fitFont, rnd, sampleText, useProjector, type CamKey, type V3 } from "./three";
+import { CamRig, GlowPoints, Halo, Pool, camAt, fitFont, rnd, sampleText, useProjector, type CamKey, type V3 } from "./three";
+import { MeshReflectorMaterial } from "@react-three/drei";
 import { Chip, Tag, env, ramp } from "./global";
 
 /** B01/B02 (mode "open") and B15 (mode "close"): the €20M exit as gold particles pouring through glass basins.
@@ -83,7 +84,7 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
     { t: dur / fps + 1, pos: [-3.4, -0.4, 9.5], look: [-2.9, -1.2, 0] },
   ];
   const cam = camAt(t, keys);
-  const grid = useMemo(() => { const g = new THREE.PolarGridHelper(12, 24, 10, 96, "#22344a", "#141e2c"); g.position.y = -3.41; return g; }, []);
+  const grid = useMemo(() => { const g = new THREE.PolarGridHelper(12, 24, 10, 96, "#3a3f8a", "#1c2150"); g.position.y = -3.41; return g; }, []);
   const proj = useProjector(W, H, cam);
 
   const landed = { inv: 0, fa: 0, ot: 0 };
@@ -133,9 +134,10 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
       const i = N + d;
       pos[i * 3] = (rnd(d * 3.1) - 0.5) * 34; pos[i * 3 + 1] = (rnd(d * 5.7) - 0.5) * 18 + Math.sin(t * 0.3 + d) * 0.3 + ((t * 0.12 + rnd(d)) % 1) * 0.6;
       pos[i * 3 + 2] = -6 - rnd(d * 7.9) * 18;
-      const warm = rnd(d * 2.2) > 0.6;
-      col[i * 3] = warm ? 1 : 0.45; col[i * 3 + 1] = warm ? 0.7 : 0.6; col[i * 3 + 2] = warm ? 0.25 : 0.75;
-      size[i] = 0.5 + rnd(d) * 0.9; alpha[i] = 0.22;
+      const hue = rnd(d * 2.2);   // warm gold, cyan, violet bokeh
+      const dc = hue > 0.6 ? [1, 0.7, 0.25] : hue > 0.3 ? [0.18, 0.9, 1] : [0.49, 0.36, 1];
+      col[i * 3] = dc[0]; col[i * 3 + 1] = dc[1]; col[i * 3 + 2] = dc[2];
+      size[i] = 0.5 + rnd(d) * 1.1; alpha[i] = 0.3;
     }
   };
 
@@ -144,6 +146,7 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
   const bufs = useMemo(() => [new Float32Array((N + DUST) * 3), new Float32Array((N + DUST) * 3), new Float32Array(N + DUST), new Float32Array(N + DUST)] as const, []);
   if (pts.length) fill(...bufs);
   const lv = { inv: level("inv"), fa: level("fa"), ot: level("ot") };
+  const lowA = Math.min(1, lv.fa / 1.2);
 
   const guessY = B.fa.y + (GUESS.payout_20m / 1e6) * KM, mathsY = B.fa.y + (S.payout_20m / 1e6) * KM;
   const guessK = ramp(f, tGuess * fps, 18), mathsK = ramp(f, tMaths * fps, 18);
@@ -166,21 +169,27 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
 
   return (
     <AbsoluteFill>
-      <ThreeCanvas width={W} height={H} camera={{ fov: 35, position: cam.pos, near: 0.1, far: 200 }} gl={{ antialias: true }}>
+      <ThreeCanvas width={W} height={H} camera={{ fov: 35, position: cam.pos, near: 0.1, far: 200 }} flat gl={{ antialias: true, alpha: true }}>
         <CamRig {...cam} />
-        <color attach="background" args={[L.bg]} />
-        <fog attach="fog" args={[L.bg, 14, 40]} />
-        <ambientLight intensity={0.35} />
-        <pointLight position={[0, 3, 3]} intensity={30} color={L.amber} />
-        <pointLight position={[-3, -1, 3]} intensity={18} color={L.green} />
-        <pointLight position={[4, 6, -4]} intensity={20} color="#6f8cff" />
+        <fog attach="fog" args={["#0B0D24", 16, 42]} />
+        <ambientLight intensity={0.3} />
+        <pointLight position={[0, 3, 3]} intensity={45} color={L.amber} />
+        <pointLight position={[-3, -1, 3]} intensity={30 * (0.4 + 0.6 * lowA)} color={L.green} />
+        <pointLight position={[4, 6, -4]} intensity={30} color={L.cyan} />
+        <pointLight position={[-6, 4, -5]} intensity={30} color={L.violet} />
+        {/* light pools + halos: fake bloom over each glass, scaled by what has landed */}
+        <Pool position={[B.inv.x, -3.39, 0]} color={L.amber} size={9} k={0.25 + 0.45 * Math.min(1, lv.inv / 1.2)} />
+        <Pool position={[B.fa.x, -3.39, 0]} color={L.green} size={6.5} k={0.15 + 0.6 * Math.min(1, lv.fa / 1.2)} />
+        <Pool position={[B.ot.x, -3.39, 0]} color="#C9A55A" size={6} k={0.1 + 0.25 * Math.min(1, lv.ot / 1.2)} />
+        {lv.inv > 0.05 && <Halo position={[B.inv.x, B.inv.y + lv.inv, 0]} color={L.amber} size={6} k={0.45} />}
+        {lv.fa > 0.05 && <Halo position={[B.fa.x, B.fa.y + lv.fa, 0]} color={L.green} size={4.5} k={0.5} />}
         {(Object.keys(B) as BK[]).map((k) => <Basin key={k} {...B[k]} level={lv[k]} glow={k === "inv" ? 1 : k === "fa" ? 0.9 : 0.35} />)}
         {/* guess line (amber) and maths line (green) on Founder A's glass */}
         <Ring x={B.fa.x} y={guessY} r={B.fa.r + 0.07} color={L.amber} k={guessK} />
         <Ring x={B.fa.x} y={mathsY} r={B.fa.r + 0.05} color={L.green} k={mathsK} />
         <mesh position={[0, -3.42, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[16, 64]} />
-          <meshStandardMaterial color="#090c12" metalness={0.8} roughness={0.35} />
+          <circleGeometry args={[40, 64]} />
+          <MeshReflectorMaterial resolution={512} blur={[260, 70]} mixBlur={0.8} mixStrength={20} mirror={0.85} roughness={0.45} metalness={0.4} color="#12153a" depthScale={0} />
         </mesh>
         <primitive object={grid} />
         {pts.length > 0 && <GlowPoints n={N + DUST} focus={open && t < tShatter + 1 ? 7.4 : 11} fill={(a, b, c, d) => { a.set(bufs[0]); b.set(bufs[1]); c.set(bufs[2]); d.set(bufs[3]); }} />}
@@ -202,7 +211,7 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
         <Tag text={`exit · ${F.company} · synthetic`} tone={L.amber} /></div>}
 
       {lbl([B.inv.x, B.inv.y + B.inv.h + 0.5, 0], invK, "INVESTOR", `${S.liq_pref}x preference + participation`, L.amber)}
-      {lbl([B.fa.x, B.fa.y - 0.15, 1.0], lowK * (open ? 1 - ramp(f, (tMaths + 0.2) * fps, 10) : 1), "FOUNDER A", `owns ${S.founder_after_pct}% fully diluted`, L.green, "center")}
+      {lbl(open ? [B.fa.x, B.fa.y - 0.15, 1.0] : [B.fa.x - B.fa.r - 0.25, B.fa.y + 1.2, 0], lowK * (open ? 1 - ramp(f, (tMaths + 0.2) * fps, 10) : 1), "FOUNDER A", `owns ${S.founder_after_pct}% fully diluted`, L.green, open ? "center" : "right")}
       {lbl([B.ot.x, B.ot.y - 0.15, 1.0], lowK * 0.8 * (open ? 1 - ramp(f, (tGuess + 0.2) * fps, 10) : 1), "EVERYONE ELSE", "", L.steel, "center")}
 
       {/* her guess vs the maths */}
@@ -223,14 +232,20 @@ const Basin: React.FC<{ x: number; y: number; r: number; h: number; col: string;
   <group position={[x, y, 0]}>
     <mesh position={[0, h / 2, 0]}>
       <cylinderGeometry args={[r, r * 0.92, h, 64, 1, true]} />
-      <meshPhysicalMaterial color="#b8d4ff" transparent opacity={0.13} roughness={0.05} metalness={0.2} side={THREE.DoubleSide} depthWrite={false} />
+      <meshPhysicalMaterial color="#b8d4ff" emissive={col} emissiveIntensity={0.08} transparent opacity={0.16} roughness={0.05} metalness={0.3} side={THREE.DoubleSide} depthWrite={false} />
     </mesh>
-    <mesh position={[0, h, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r, 0.025, 12, 96]} /><meshBasicMaterial color={rim ?? col} transparent opacity={rim ? 0.45 : 0.5 + 0.5 * glow} /></mesh>
+    <mesh position={[0, h, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r, 0.03, 12, 96]} /><meshBasicMaterial color={rim ?? col} toneMapped={false} transparent opacity={rim ? 0.7 : 0.6 + 0.4 * glow} /></mesh>
     <mesh position={[0, 0.01, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r * 0.92, 0.02, 12, 96]} /><meshBasicMaterial color="#9fb6d6" transparent opacity={0.5} /></mesh>
     {level > 0.01 && (
       <mesh position={[0, level / 2 + 0.02, 0]}>
         <cylinderGeometry args={[r * 0.9, r * 0.88, level, 64]} />
-        <meshStandardMaterial color={col} emissive={col} emissiveIntensity={0.5 * glow + 0.15} transparent opacity={0.32} depthWrite={false} />
+        <meshStandardMaterial color={col} emissive={col} emissiveIntensity={0.6 * glow + 0.2} transparent opacity={0.4} depthWrite={false} />
+      </mesh>
+    )}
+    {level > 0.01 && (
+      <mesh position={[0, level + 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[r * 0.9, 64]} />
+        <meshBasicMaterial color={col} toneMapped={false} transparent opacity={0.35 + 0.4 * glow} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
     )}
   </group>

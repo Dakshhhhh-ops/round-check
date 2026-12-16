@@ -13,8 +13,9 @@ export const Ground: React.FC<{ tint?: string }> = ({ tint = L.amber }) => {
   const f = useCurrentFrame();
   const a = f / 200;
   return (
-    <AbsoluteFill style={{ background: `radial-gradient(70% 60% at ${50 + Math.sin(a) * 8}% ${42 + Math.cos(a) * 6}%, #121826 0%, ${L.bg} 70%)` }}>
-      <AbsoluteFill style={{ background: `radial-gradient(40% 35% at ${25 + Math.sin(a * 0.7) * 10}% ${70 + Math.cos(a * 0.9) * 8}%, ${tint}22, transparent 70%)` }} />
+    <AbsoluteFill style={{ background: `radial-gradient(75% 65% at ${50 + Math.sin(a) * 8}% ${42 + Math.cos(a) * 6}%, #1B2148 0%, #0B0D24 45%, ${L.bg} 80%)` }}>
+      <AbsoluteFill style={{ background: `radial-gradient(45% 40% at ${78 + Math.cos(a * 0.6) * 8}% ${22 + Math.sin(a * 0.8) * 8}%, ${L.violet}40, transparent 70%)` }} />
+      <AbsoluteFill style={{ background: `radial-gradient(45% 40% at ${25 + Math.sin(a * 0.7) * 10}% ${70 + Math.cos(a * 0.9) * 8}%, ${tint}38, transparent 70%)` }} />
     </AbsoluteFill>
   );
 };
@@ -25,10 +26,10 @@ export const FilmLayer: React.FC = () => {
   const t = f / 30;
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      <AbsoluteFill style={{ mixBlendMode: "screen", opacity: 0.16,
+      <AbsoluteFill style={{ mixBlendMode: "screen", opacity: 0.2,
         background: `radial-gradient(35% 60% at ${-10 + ((t * 3) % 130)}% 20%, ${L.amber}, transparent 70%),
                      radial-gradient(30% 50% at ${110 - ((t * 2.2 + 40) % 130)}% 85%, ${L.green}88, transparent 70%)` }} />
-      <AbsoluteFill style={{ background: "radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(2,4,10,.85) 100%)" }} />
+      <AbsoluteFill style={{ background: "radial-gradient(120% 90% at 50% 50%, transparent 62%, rgba(2,4,14,.6) 100%)" }} />
       <AbsoluteFill style={{ opacity: 0.11, mixBlendMode: "overlay" }}>
         <svg width="100%" height="100%">
           <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed={f % 24} stitchTiles="stitch" /></filter>
