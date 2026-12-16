@@ -209,3 +209,89 @@ def test_safe_rejects_bad_round_price_and_full_ownership():
         maths.convert_post_money_safe(cap, 1e5, 1e6, 0.2, round_price=0)
     with pytest.raises(ValueError):
         maths.convert_post_money_safes(cap, [("S1", 6e5, 1e6, 0.0), ("S2", 6e5, 1e6, 0.0)])
+
+
+# ---------- clause counterfactuals (standard term swapped in) ----------
+
+def _founder_only():
+    return [Holder("Founder A", "common", 10_000_000)]
+
+
+def _founder_pay(post, exit_value):
+    return waterfall(post, exit_value)["Founder A"]
+
+
+def test_cost_participation_vs_standard_non_participating():
+    # pre 8M, raise 2M, no pool: price 0.8, investor 2.5M shares = 20 %.
+    # 20M exit, 1x participating: investor 2M + 20 % x 18M = 5.6M -> founder 14.4M.
+    #           1x non-participating: converts, 20 % x 20M = 4M -> founder 16M. Delta +1.6M.
+    # 5M exit, participating: 2M + 20 % x 3M = 2.6M -> founder 2.4M; non-part: takes 2M -> founder 3M. Delta +0.6M.
+    from roundcheck.clauses import standard_swap
+    over, _ = standard_swap("Participation")
+    part = priced_round(_founder_only(), 8e6, 2e6, 0.0, participating=True)
+    std = priced_round(_founder_only(), 8e6, 2e6, 0.0, participating=over["participating"],
+                       participation_cap_multiple=over["participation_cap_multiple"])
+    assert _founder_pay(std.post, 20e6) - _founder_pay(part.post, 20e6) == approx(1_600_000)
+    assert _founder_pay(std.post, 5e6) - _founder_pay(part.post, 5e6) == approx(600_000)
+
+
+def test_cost_liq_pref_2x_vs_standard_1x():
+    # Same round. 5M exit: 2x non-part takes 4M (as-converted only 1M) -> founder 1M; 1x takes 2M -> founder 3M.
+    # 20M exit: 2x pref 4M = as-converted 4M, 1x converts to 4M -> founder 16M both ways. Delta 0.
+    from roundcheck.clauses import standard_swap
+    over, _ = standard_swap("Liquidation preference")
+    two = priced_round(_founder_only(), 8e6, 2e6, 0.0, liq_pref_multiple=2.0)
+    one = priced_round(_founder_only(), 8e6, 2e6, 0.0, liq_pref_multiple=over["liq_pref_multiple"])
+    assert _founder_pay(one.post, 5e6) - _founder_pay(two.post, 5e6) == approx(2_000_000)
+    assert _founder_pay(one.post, 20e6) - _founder_pay(two.post, 20e6) == approx(0, abs=1e-6)
+
+
+def test_cost_pool_15_vs_standard_10():
+    # Founder after = 1 - investor 20 % - pool: 65 % with a 15 % pool, 70 % with 10 % -> +5 pts.
+    # 20M exit, pool unallocated so excluded: founder 0.65/0.85 x 20M = 15,294,117.65 vs 0.70/0.90 x 20M
+    # = 15,555,555.56 -> delta 261,437.91.
+    from roundcheck.clauses import standard_swap
+    over, _ = standard_swap("Option pool")
+    big = priced_round(_founder_only(), 8e6, 2e6, 0.15)
+    std = priced_round(_founder_only(), 8e6, 2e6, over["option_pool_post_pct"])
+    assert (std.ownership_after["Founder A"] - big.ownership_after["Founder A"]) * 100 == approx(5.0)
+    assert _founder_pay(std.post, 20e6) - _founder_pay(big.post, 20e6) == approx(261_437.91, abs=0.01)
+
+
+def test_cost_full_ratchet_vs_broad_weighted_in_down_round():
+    # Founder 8M shares, Investor 1 2M shares at 1.00 (2M invested). Down round at 0.50 raising 2M -> 4M new shares.
+    # Full ratchet: CP 0.50 -> investor 4M shares; total 16M; founder 50 %; 20M exit founder 10M.
+    # Broad WA: A = 10M, B = 2M / 1.00 = 2M, C = 4M; CP2 = 1.00 x 12/14 = 0.857143 -> 2,333,333.33 shares;
+    # total 14,333,333.33; founder 55.814 %; 20M exit founder 8/14.3333 x 20M = 11,162,790.70.
+    from roundcheck.maths import down_round
+    post = [Holder("Founder A", "common", 8e6),
+            Holder("Investor 1", "preferred", 2e6, invested=2e6, liq_pref_multiple=1.0)]
+    fr = down_round(post, "Investor 1", 1.0, 2e6, 0.5, "full_ratchet")
+    wa = down_round(post, "Investor 1", 1.0, 2e6, 0.5, "broad_weighted")
+    assert fr.ownership_after["Founder A"] == approx(0.5)
+    assert wa.ownership_after["Founder A"] == approx(8 / (8 + 2 / (12 / 14) + 4))
+    assert _founder_pay(fr.post, 20e6) == approx(10_000_000)
+    assert _founder_pay(wa.post, 20e6) == approx(11_162_790.70, abs=0.01)
+    assert post[1].shares == 2e6  # input not mutated
+
+
+def test_cost_safe_discount_vs_cap_only():
+    # 500k, cap 5M, 20 % discount, round 0.50: discount price 0.40 beats cap price 0.45.
+    # With discount: 1,250,000 shares -> founder 9M / 11.25M = 80 %. Cap only: 1,111,111 -> 81 %. +1 pt.
+    from roundcheck.clauses import standard_swap
+    over, _ = standard_swap("Valuation cap / discount (existing SAFE)")
+    disc = convert_post_money_safe(base_cap(), 500_000, 5_000_000, discount=0.2, round_price=0.50)
+    std = convert_post_money_safe(base_cap(), 500_000, 5_000_000, discount=over["discount"], round_price=0.50)
+    assert (std.ownership_after["Founder A"] - disc.ownership_after["Founder A"]) * 100 == approx(1.0)
+
+
+def test_pre_money_safe_effective_cap():
+    # 250k at a 6M pre-money cap, alone: effective post cap 6.25M -> 250k / 6.25M = 4.00 %
+    # (post-money maths on the raw cap would give 250k / 6M = 4.17 %).
+    from roundcheck.maths import effective_post_money_cap
+    cap = effective_post_money_cap(6_000_000, [250_000])
+    assert cap == 6_250_000
+    r = convert_post_money_safe(base_cap(), 250_000, cap)
+    assert r.ownership_after["SAFE investor"] == approx(0.04)
+    # two pre-money SAFEs of 250k each: cap 6.5M, each 3.85 %
+    assert 250_000 / effective_post_money_cap(6_000_000, [250_000, 250_000]) == approx(0.03846, abs=1e-5)

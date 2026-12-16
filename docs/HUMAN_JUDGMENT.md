@@ -1,38 +1,52 @@
 # Human judgment by design
 
-Round Check finds, quotes and computes. The founder decides. Every decision that changes what the founder signs or says to an investor needs a click and a written reason.
+Round Check finds, quotes and computes. The founder decides. Every decision that changes what the founder signs or says to an investor needs a click and a written reason. The app puts that friction only where judgment matters: the terms, the deck-vs-model conflicts and the clauses that differ from a public standard. Clauses that already match the standard get one logged acknowledgement, not one form each.
 
 ## Per step
 
 | Step | The agent does | The founder decides | Why |
 |---|---|---|---|
-| 0. Inputs | Loads the sample or the uploads. Offers "local only (Ollama)". | Which documents to use, and whether text may go to a hosted free model. | Only the founder knows how sensitive the documents are. |
+| 0. Inputs | Loads the sample or the uploads. Offers "local only (Ollama)" and No-LLM mode. | Which documents to use, and whether text may go to a hosted free model. | Only the founder knows how sensitive the documents are. |
 | 1. Guesses | Nothing. It stores the guesses with a timestamp before any maths runs. | Their own dilution, payout at a 20M exit, and runway. | See "Guess before reveal" below. |
-| 2. Confirm terms | Extracts each term with a quote and page. Marks anything it could not support as not found. | Confirms or edits every value. Nothing runs until all are confirmed. | Extraction can be wrong. One wrong term (a cap, a participation clause) changes every payout. The founder is holding the document and can check it in seconds. |
+| 2. Confirm terms | Extracts each term with a quote and page. Marks anything it could not support as not found. On a priced term sheet, SAFE-only terms (valuation cap, discount, MFN) that the document does not state are shown as one "N/A for a priced round" line instead of three empty cards. | Confirms or edits every value that was found or could apply. Nothing runs until all are confirmed. | Extraction can be wrong. One wrong term (a cap, a participation clause) changes every payout. The founder is holding the document and can check it in seconds. |
 | 3. Reveal | Runs the maths in plain Python and shows each step. Puts the guesses next to the results. | What the gap between guess and maths means for them. | The numbers are facts. What they mean depends on the founder's plans. |
-| 4. Conflicts | Lists deck claims more than 5 % from the model, with the deck quote, the model cell and the arithmetic. | For each conflict: "deck is right" (must name the model cell to fix), "model is right" or "fix both", with a reason. | Either document can be the wrong one. Only the founder knows which number is current. |
-| 5. Clauses | Shows each clause next to a public standard with its source link, and states what the clause does in neutral words. | For each clause: accept, negotiate or ask a lawyer, with a reason of at least 10 characters. | Whether a term is worth a fight depends on leverage, the relationship and the alternatives. Software cannot see those. |
-| 6. Report | Writes the negotiate list, the decision log and the call log. | What to send, and to whom. | The founder owns the conversation with the investor and the lawyer. |
+| 4. Conflicts | Lists deck claims more than 5 % from the model, with the deck quote, the model cell and the arithmetic. For runway it also shows the burn the deck's months imply, (cash + raise) / deck months, next to the model's burn, and labels the card "basis differs" when the raise or the burn base differ. | For each conflict: "deck is right" (must name the model cell to fix), "model is right" or "fix both", with a reason. | Either document can be the wrong one. Only the founder knows which number is current. |
+| 5. Clauses | Shows each clause next to a public standard with its source link, and states what the clause does in neutral words. For a differing clause it re-runs the maths with the standard term and states the change in the founder's payout at each exit (2M, 5M, 10M, 20M, 50M) and in ownership points. | For each differing clause: accept, negotiate or ask a lawyer, with a reason. For the matching clauses: one acknowledgement tick. | Whether a term is worth a fight depends on leverage, the relationship and the alternatives. Software cannot see those. |
+| 6. Report | Writes the negotiate list (with a calibration section and the clause costs), the decision log and the call log. | What to send, and to whom. | The founder owns the conversation with the investor and the lawyer. |
+
+## Every checkpoint
+
+1. **Guess lock** (step 1): three numbers, locked with a timestamp, cannot be edited.
+2. **Term check** (step 2): one tick per term card. A card the extractor could not support also needs a value or "Not in this document". The confirm button stays disabled until every card is ticked.
+3. **Conflict decisions** (step 4): one choice and one reason per conflict. "Deck is right" also needs a model cell.
+4. **Differing-clause decisions** (step 5): one choice and one reason per clause that differs from the standard.
+5. **Matching-clause acknowledgement** (step 5): one tick for all clauses that match the standard. It is logged once with a timestamp and the list of clauses. The Next button stays disabled until it is ticked.
+6. **Gates**: Next is disabled on each step until that step's checkpoint is met (`gate()` in `app.py`).
+
+On the sample company this comes to **51 founder actions**, down from 74 before this change: 18 ticks, 3 typed guesses, 9 choices, 9 written reasons and 12 button clicks, plus 6 Next clicks that are not counted. Measured by `python scripts/time_app_run.py --before` on 15 Dec 2026; see [TIME_SAVED.md](TIME_SAVED.md). The 23 actions removed were all on items that needed no judgment: 6 ticks on SAFE-only cards that do not apply to a priced round, and a choice, a reason and a save for each of the 6 clauses that already match the standard.
 
 ## Guess before reveal
 
-Before any number is computed, the founder locks three guesses: dilution in percentage points, their payout at a 20M exit, and the months of runway the round buys. After the maths runs, the app shows each guess next to the computed value, with the gap.
+Before any number is computed, the founder locks three guesses: dilution in percentage points, their payout at a 20M exit, and the months of runway the round buys. After the maths runs, the app shows each guess next to the computed value, with the gap. The report and the downloaded negotiate list repeat this as a calibration section: guess, maths and gap per metric.
 
 Why: founders tend to anchor on the headline valuation. If the app showed the answer first, the founder would read it and nod. A locked guess shows them where their own picture of the deal was wrong. A small gap at the 20M exit means their picture was close. A guess near "my percentage times 20M" when the computed payout is much lower means they did not account for the preference and participation. This is calibration: the founder learns which of their instincts to trust on the next term sheet. The guesses are stored before any maths runs, so they cannot be edited after the reveal.
 
 ## No resolve-all
 
-There is no "accept all" or "resolve all" button for conflicts or clauses. Each card needs its own choice and reason. A batch button would turn the review into one click, and the review is the point.
+There is no "accept all" or "resolve all" button for terms, conflicts or differing clauses. Each card needs its own choice and reason. A batch button would turn the review into one click, and the review is the point. The one shared tick is for clauses that already match the public standard: there is nothing to decide there, so the founder confirms they read the list once and that confirmation is logged.
 
 ## Reasons are required
 
-- Every conflict and clause decision needs a reason of at least 10 characters. `session.validate_reason` enforces this. A shorter reason is refused with a message showing how many characters were typed.
+- Every conflict and differing-clause decision needs a reason of at least 10 characters. `session.validate_reason` enforces this. A shorter reason is refused with a message showing how many characters were typed.
+- A reason that repeats one already logged (ignoring case and spacing) is refused with a message naming the earlier item. Pasting the same text into every card would make the log useless.
 - "Deck is right" also needs a model cell reference such as `Summary!C7`, so the fix has a place to go.
 - An unknown choice is refused.
 
+`tests/test_app.py` drives the app end to end and checks that a 9-character reason and a duplicate reason are both refused.
+
 ## Neutral wording
 
-Clause cards state facts, for example "Investor is paid 1x its investment (2.0M) before common holders receive anything." The code contains no "you should" text. The negotiate list repeats the founder's own reasons, not the app's. Every screen and the exported markdown say "Not legal or financial advice".
+Clause cards state facts, for example "Investor is paid 1x its investment (2.0M) before common holders receive anything." The cost line is also a fact, for example "With the standard 1x non-participating preference, Founder A would receive the same at a EUR 2M exit, EUR 324,039 more at a EUR 5M exit, ...". The code contains no "you should" text. The negotiate list repeats the founder's own reasons, not the app's. Every screen and the exported markdown say "Not legal or financial advice".
 
 ## What is logged
 
@@ -40,10 +54,10 @@ The decision log (JSON download) holds:
 
 - `created_at`: when the session started.
 - `guesses`: holder, the three guesses and `locked_at`.
-- `terms`: the confirmed terms, with value, quote, page, status (`confirmed`, `edited` or `not_found`), source (`llm`, `regex`, or `founder` when the founder changed the value) and `confirmed_at`.
+- `terms`: the confirmed terms, with value, quote, page, status (`confirmed`, `edited` or `not_found`), source (`llm`, `regex`, or `founder` when the founder changed the value or marked it not in the document) and `confirmed_at`.
 - `maths`: the computed results.
-- `decisions`: one entry per conflict or clause, with kind, subject, choice, reason, timestamp, and any extra fields such as the quote, the neutral "what changes" text, or the model cell to fix.
+- `decisions`: one entry per conflict or differing clause, with kind, subject, choice, reason, timestamp, and extra fields such as the quote, the neutral "what changes" text, the cost against the standard, the runway context or the model cell to fix. One entry of kind `ack` records the matching-clauses acknowledgement with its timestamp and the clauses it covers.
 
-The call log lists every LLM attempt: provider, model, purpose, prompt and completion tokens, ok or the error. API keys are never logged.
+The call log lists every LLM attempt: provider, model, purpose, prompt and completion tokens, ok or the error. API keys are never logged. When a provider fails and the app falls back (to the next provider or to regex), the reason is shown on screen, for example "openrouter rate-limited (429); used regex".
 
 Nothing is written to disk on the server. The founder downloads the logs; when the browser session ends, the app's copy is gone.

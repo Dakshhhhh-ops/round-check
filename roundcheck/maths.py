@@ -5,6 +5,8 @@ Modelling choices (shown to the founder via RoundResult.notes where relevant):
 - Post-money SAFE: ownership = amount / valuation cap, measured on the capitalization that
   includes the SAFE itself and every existing holder (existing pool included). The converted
   SAFE carries a 1x non-participating preference on the amount paid (YC "Safe Preferred").
+  A pre-money SAFE is approximated as a post-money SAFE with cap = pre-money cap + the pre-money SAFE
+  amounts (effective_post_money_cap); the app labels that result approximate.
   Several post-money SAFEs convert together (convert_post_money_safes): each gets amount / cap
   of the capitalization that includes all of them, so later SAFEs do not dilute earlier ones.
 - Holders with cls "safe" in a cap table passed to priced_round must already hold their
@@ -197,6 +199,36 @@ def waterfall(cap: list[Holder], exit_value) -> dict[str, float]:
 
 def waterfall_table(cap, exits: list[float]) -> list[dict]:
     return [{"exit": e, **waterfall(cap, e)} for e in exits]
+
+
+def effective_post_money_cap(pre_money_cap, pre_money_safe_amounts) -> float:
+    """Approximate a pre-money SAFE as a post-money one: cap + every pre-money SAFE amount converting with it."""
+    return pre_money_cap + sum(pre_money_safe_amounts)
+
+
+def down_round(post: list[Holder], investor_name: str, conversion_price, new_amount, down_factor=0.5,
+               method="broad_weighted") -> RoundResult:
+    """Scenario: a later round at down_factor x the price, raising new_amount, after the investor's anti-dilution.
+
+    full_ratchet: conversion price drops to the new price. broad_weighted: CP2 = CP1 x (A + B) / (A + C),
+    A = fully diluted shares before, B = new_amount / CP1, C = new shares issued. Only investor_name is adjusted.
+    """
+    if conversion_price <= 0 or new_amount <= 0 or not 0 < down_factor < 1:
+        raise ValueError("down round needs a positive price and amount, and a factor between 0 and 1")
+    inv = next((h for h in post if h.name == investor_name), None)
+    if inv is None:
+        raise ValueError(f"{investor_name} is not in the cap table")
+    new_price = conversion_price * down_factor
+    a = sum(h.shares for h in post)
+    b, c = new_amount / conversion_price, new_amount / new_price
+    cp2 = new_price if method == "full_ratchet" else conversion_price * (a + b) / (a + c)
+    out = [replace(h, shares=h.invested / cp2) if h is inv else replace(h) for h in post]
+    out.append(Holder("Down-round investor", "preferred", c, invested=new_amount, liq_pref_multiple=1.0))
+    notes = [f"Down round at {new_price:.4f} ({down_factor:.0%} of {conversion_price:.4f}) raising "
+             f"{_fmt(new_amount)}: {_fmt(c)} new shares.",
+             f"{investor_name} conversion price {conversion_price:.4f} -> {cp2:.4f} ({method}); "
+             f"as-converted shares {_fmt(inv.shares)} -> {_fmt(inv.invested / cp2)}."]
+    return RoundResult(out, new_price, 0.0, _ownership(post), _ownership(out), notes)
 
 
 def runway_months(cash, net_raise, monthly_burn) -> float:

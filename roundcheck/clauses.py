@@ -53,6 +53,35 @@ STANDARDS: dict[str, dict] = {
 }
 
 
+# Differing clause -> (term values of the public standard, how that standard is named in the cost line).
+# Clauses not listed (pro rata, MFN, board, vesting) change rights, not the payout maths.
+SWAPS: dict[str, tuple[dict, str]] = {
+    "Liquidation preference": ({"liq_pref_multiple": 1.0}, "the standard 1x preference"),
+    "Participation": ({"participating": False, "participation_cap_multiple": None},
+                      "the standard 1x non-participating preference"),
+    "Option pool": ({"option_pool_post_pct": 0.10}, "the standard 10 % pool carved from the pre-money"),
+    "Anti-dilution": ({"anti_dilution": "broad_weighted"}, "broad-based weighted average anti-dilution"),
+    "Valuation cap / discount": ({"discount": 0.0}, "YC's post-money SAFE with a valuation cap and no discount"),
+}
+
+
+def standard_swap(clause: str) -> tuple[dict, str] | None:
+    """(term overrides, label) that make this clause match its public standard, or None when not modelled."""
+    return SWAPS.get(clause.replace(" (existing SAFE)", ""))
+
+
+def cost_line(label: str, holder: str, deltas: list[tuple[float, float]], pts: float, scenario: str = "") -> str:
+    """Neutral sentence: holder's payout change at each exit and ownership change if the standard term applied."""
+    def one(e, d):
+        word = "more" if d > 0.5 else "less" if d < -0.5 else "the same"
+        amt = f"EUR {abs(d):,.0f} {word}" if word != "the same" else "the same"
+        return f"{amt} at a EUR {e / 1e6:g}M exit"
+    parts = [one(e, d) for e, d in deltas]
+    pay = ", ".join(parts[:-1]) + f" and {parts[-1]}" if len(parts) > 1 else "".join(parts)
+    own = "unchanged" if abs(pts) < 0.005 else f"{pts:+.2f} pts"
+    return f"With {label}{scenario}, {holder} would receive {pay}; {holder}'s ownership: {own}."
+
+
 def _m(v: float) -> str:
     return f"{v / 1e6:.1f}M" if abs(v) >= 1e6 else f"{v:,.0f}"
 

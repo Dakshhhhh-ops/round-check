@@ -85,6 +85,8 @@ class Conflict:
     model_cell: str
     explanation: str               # how the model value was computed, e.g. "cash 1.1M / burn 100k = 11 months"
     severity: Literal["high", "medium", "low"]
+    context: str = ""              # extra arithmetic shown next to the conflict (runway: deck-implied burn)
+    basis_differs: bool = False    # deck and model use different inputs (raise amount or burn), not just a typo
 
 
 @dataclass
@@ -96,6 +98,7 @@ class ClauseDiff:
     page: Optional[int]
     differs: bool
     what_changes: str              # neutral fact, never advice, e.g. "Investor is paid 2x before common"
+    cost: str = ""                 # founder payout/ownership change if the public-standard term were used
 
 
 @dataclass

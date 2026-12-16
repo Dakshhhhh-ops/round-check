@@ -38,6 +38,7 @@ BOOL_KEYS = {"participating", "pro_rata", "mfn"}
 INT_KEYS = {"board_seats_investor", "founder_vesting_months"}
 PCT_KEYS = {"discount", "option_pool_post_pct"}
 MULT_KEYS = {"liq_pref_multiple", "participation_cap_multiple"}
+SAFE_ONLY = ("valuation_cap", "discount", "mfn")
 SAFE_KEYS = ("instrument", "investment_amount", "valuation_cap", "discount", "pro_rata", "mfn")
 FILE_LABELS = {"term": "Term sheet", "safe": "Existing SAFE", "model": "Financial model", "deck": "Pitch deck",
                "cap": "Cap table"}
@@ -105,11 +106,10 @@ def llm_kwargs() -> dict:
 def run_extract(fn, pages: list[str], what: str):
     """Call an extract.* function; when AI was asked for but did not answer, say so and keep the regex result."""
     use_llm = not ss.get("no_llm")
-    calls, warnings = ss.calls, getattr(mod("extract"), "LAST_WARNINGS", [])
+    calls, warnings = ss.calls, []  # per call: module-level LAST_WARNINGS would mix sessions
     n0 = len(calls)
-    warnings.clear()
     try:
-        out = fn(pages, use_llm=use_llm, **({"call_log": calls, **llm_kwargs()} if use_llm else {}))
+        out = fn(pages, use_llm=use_llm, warnings=warnings, **({"call_log": calls, **llm_kwargs()} if use_llm else {}))
     except Exception as e:  # LLM path broke in an unexpected way: retry without it
         if not use_llm:
             raise
@@ -120,6 +120,13 @@ def run_extract(fn, pages: list[str], what: str):
     for w in warnings:  # "no LLM answered" is covered by the friendlier note below
         if "no LLM answered" not in w:
             note(f"Reading the {what}: {w.split(': ', 1)[-1]}")
+    new = calls[n0:]
+    for c in [c for c in new if not c.ok and (getattr(c, "note", "") or c.error)]:
+        err = getattr(c, "note", "") or c.error
+        why = ("rate-limited (429)" if "429" in err else "not reachable" if "connect" in err.lower()
+               else f"failed ({err[:60]})")
+        then = "used the next provider" if any(x.ok for x in new) else "used regex"
+        note(f"Reading the {what}: {c.provider} {why}; {then}.")
     if use_llm and not any(c.ok for c in calls[n0:]):
         last = calls[-1] if len(calls) > n0 else None  # raw errors stay in the AI call log on the Report step
         why = ("no AI provider is set up" if last is None
@@ -291,10 +298,15 @@ def _same(a, b) -> bool:
 
 
 def term_cards(terms: list[Term], p: str) -> tuple[dict, int]:
-    values, done = {}, 0
+    values, done, na = {}, 0, []
     for t in terms:
+        found = t.status != "not_found" and t.quote
+        if t.key in SAFE_ONLY and not found and values.get("instrument", (None,))[0] == "priced":
+            values[t.key] = (None, True)  # a SAFE-only term the document does not state: nothing to check
+            done += 1
+            na.append(TERM_LABELS[t.key])
+            continue
         with st.container(border=True):
-            found = t.status != "not_found" and t.quote
             badge = (f":green-badge[found · page {t.page}]" if found else ":orange-badge[not found]")
             st.markdown(f"**{TERM_LABELS.get(t.key, t.key)}** {badge}")
             if found:
@@ -307,6 +319,8 @@ def term_cards(terms: list[Term], p: str) -> tuple[dict, int]:
                 st.caption(":orange[Type a value or tick \"Not in this document\".]")
             values[t.key] = (val, absent)
             done += ok and (val is not None or absent)
+    if na:
+        st.info(f"N/A for a priced round (not in this document): {', '.join(na)}.")
     return values, done
 
 
@@ -375,9 +389,10 @@ def step_terms():
 
 
 # ---------------------------------------------------------------- step 3: reveal
-def compute() -> dict:
+def compute(over: dict | None = None, safe_over: dict | None = None) -> dict:
+    """The round maths on the confirmed terms. over / safe_over replace term values (clause counterfactuals)."""
     maths = mod("maths")
-    t = {x.key: x.value for x in ss.confirmed}
+    t = {**{x.key: x.value for x in ss.confirmed}, **(over or {})}
     cap, assumptions = list(ss.docs["cap"]), []
     amount = _num(t.get("investment_amount"))
     inst = t.get("instrument") or ("safe_post" if t.get("valuation_cap") and not t.get("pre_money_valuation")
@@ -394,8 +409,12 @@ def compute() -> dict:
     # Earlier SAFEs in the cap table with no shares yet convert together in this round
     pending = [h for h in cap if h.cls == "safe" and h.shares <= 0]
     base = [h for h in cap if not (h.cls == "safe" and h.shares <= 0)]
-    doc = {x.key: x.value for x in ss.safe_doc_confirmed or []}
+    doc = {**{x.key: x.value for x in ss.safe_doc_confirmed or []}, **(safe_over or {})}
     earlier = []
+    pre_doc = doc.get("instrument") == "safe_pre"
+    # every pre-money SAFE converting in this round (the cap-table SAFEs with a known cap are taken as post-money)
+    pre_amounts = ([h.invested for h in pending if pre_doc and h.name not in ss.docs["safe_terms"]]
+                   + ([amount] if inst == "safe_pre" and amount else []))
     for h in pending:
         known = ss.docs["safe_terms"].get(h.name)
         scap = (known or {}).get("valuation_cap") or _num(doc.get("valuation_cap")) or ss.safe_caps.get(h.name)
@@ -403,6 +422,12 @@ def compute() -> dict:
             raise Friendly(f"{h.name} holds a SAFE with no shares yet. Enter its valuation cap above "
                            "so it can be converted in this round.")
         disc = known["discount"] if known else (_num(doc.get("discount")) or 0.0)
+        if safe_over and "discount" in safe_over:
+            disc = safe_over["discount"]
+        if pre_doc and not known:
+            scap = maths.effective_post_money_cap(scap, pre_amounts)
+            assumptions.append(f"{h.name}'s SAFE is pre-money: approximate. Calculated as post-money with an "
+                               f"effective cap of €{scap:,.0f} (pre-money cap + all pre-money SAFE amounts).")
         earlier.append((h.name, h.invested, scap, disc))
         src = "the cap table" if known else ("the existing SAFE document" if _num(doc.get("valuation_cap"))
                                              else "the value typed above")
@@ -411,9 +436,13 @@ def compute() -> dict:
 
     if inst.startswith("safe"):
         need("investment_amount", "valuation_cap")
+        vcap = float(t["valuation_cap"])
         if inst == "safe_pre":
-            assumptions.append("Pre-money SAFE calculated with post-money SAFE maths, so ownership is approximate.")
-        res = maths.convert_post_money_safes(base, [*earlier, ("New SAFE investor", amount, float(t["valuation_cap"]),
+            vcap = maths.effective_post_money_cap(vcap, pre_amounts)
+            assumptions.append(f"Pre-money SAFE: approximate. Calculated as a post-money SAFE with an effective cap "
+                               f"of €{vcap:,.0f} (pre-money cap €{float(t['valuation_cap']):,.0f} + all pre-money "
+                               f"SAFE amounts €{sum(pre_amounts):,.0f}).")
+        res = maths.convert_post_money_safes(base, [*earlier, ("New SAFE investor", amount, vcap,
                                                                _num(t.get("discount")) or 0.0)])
     else:
         need("investment_amount", "pre_money_valuation")
@@ -628,22 +657,75 @@ def step_conflicts():
             st.markdown(f"**Model** · {md_escape(c.model_cell) or 'computed'}")
             st.markdown(f"Value: {num(c.model_value)}")
             st.caption(md_escape(c.explanation))
+        if c.context:
+            st.markdown((":violet-badge[basis differs] " if c.basis_differs else "") + md_escape(c.context))
 
     decision_cards("conflict", ss.conflicts, lambda c: METRIC_LABELS.get(c.metric, c.metric), render,
                    lambda c: {"deck_quote": c.deck_quote, "deck_page": c.deck_page, "model_cell": c.model_cell,
-                              "deck_value": c.deck_value, "model_value": c.model_value})
+                              "deck_value": c.deck_value, "model_value": c.model_value, "context": c.context})
+
+
+def clause_cost(c) -> str:
+    """Founder payout at each exit and ownership with the public-standard term swapped in. "" when not modelled."""
+    cl = mod("clauses")
+    swap = cl.standard_swap(c.clause)
+    r0 = ss.result
+    if not (c.differs and swap and r0):
+        return ""
+    over, label = swap
+    holder, scenario = r0["holder"], ""
+    try:
+        if "anti_dilution" in over:  # only visible in a down round: model one next to the other
+            if r0["instrument"] != "priced":
+                return ""
+            maths, res = mod("maths"), r0["res"]
+            kw = {"conversion_price": res.price_per_share, "new_amount": r0["amount"]}
+            a = maths.down_round(res.post, "Investor 1", method="full_ratchet", **kw)
+            b = maths.down_round(res.post, "Investor 1", method="broad_weighted", **kw)
+            t0, t1, own0, own1 = (maths.waterfall_table(a.post, EXITS), maths.waterfall_table(b.post, EXITS),
+                                  a.ownership_after, b.ownership_after)
+            scenario = (f" (scenario: a next round at half this round's price raising another "
+                        f"EUR {r0['amount']:,.0f})")
+        else:
+            r1 = compute(None, over) if c.clause.endswith("(existing SAFE)") else compute(over)
+            t0, t1, own0, own1 = r0["table"], r1["table"], r0["res"].ownership_after, r1["res"].ownership_after
+    except (ValueError, Friendly):
+        logging.exception("Clause cost for %s could not be computed", c.clause)
+        return ""
+    deltas = [(x["exit"], y.get(holder, 0.0) - x.get(holder, 0.0)) for x, y in zip(t0, t1)]
+    return cl.cost_line(label, holder, deltas, (own1.get(holder, 0.0) - own0.get(holder, 0.0)) * 100, scenario)
 
 
 def step_clauses():
     st.header("Clauses vs public standards")
     if ss.clauses is None:
         compare = mod("clauses").compare
-        ss.clauses = compare(ss.confirmed) + [replace(c, clause=f"{c.clause} (existing SAFE)")
-                                              for c in compare(ss.safe_doc_confirmed or [])]
+        ss.clauses = [replace(c, cost=clause_cost(c)) for c in
+                      compare(ss.confirmed) + [replace(c, clause=f"{c.clause} (existing SAFE)")
+                                               for c in compare(ss.safe_doc_confirmed or [])]]
     if not ss.clauses:
         st.info("No clauses to compare were found in the confirmed terms.")
         return
-    st.write("Each card puts a clause from your document next to a public standard. Read both and record your call.")
+    differing = [c for c in ss.clauses if c.differs]
+    matching = [c for c in ss.clauses if not c.differs]
+    if matching:
+        with st.container(border=True):
+            st.markdown(f"**{len(matching)} clause{'s' if len(matching) != 1 else ''} match the public standard** "
+                        ":green-badge[matches standard]")
+            for c in matching:
+                st.markdown(f"- **{md_escape(c.clause)}**" + (f" (page {c.page})" if c.page else "")
+                            + f": {md_escape(c.what_changes)}")
+            done = S.acknowledged(ss.log)
+            if st.checkbox("I read these and they match the standard", key="ack_matching", value=done,
+                           disabled=done) and not done:
+                ss.log = S.acknowledge_matching(ss.log, [c.clause for c in matching])
+                st.rerun()
+            if done:
+                st.caption(f"Acknowledged at {next(d['at'] for d in ss.log['decisions'] if d['kind'] == 'ack')} UTC.")
+    if not differing:
+        st.success("No clause differs from the public standard.")
+        return
+    st.write("Each card below differs from a public standard. Read both and record your call with a reason.")
 
     def render(c):
         st.markdown(f"**{md_escape(c.clause)}** " + (":orange-badge[differs from standard]" if c.differs
@@ -658,10 +740,12 @@ def step_clauses():
             st.markdown("**Your document**" + (f" · page {c.page}" if c.page else ""))
             st.markdown(blockquote(c.found_quote) if c.found_quote else "_Not stated in the document._")
         st.markdown(f"What changes: {md_escape(c.what_changes)}")
+        if c.cost:
+            st.info(c.cost)
 
-    decision_cards("clause", ss.clauses, lambda c: c.clause, render,
+    decision_cards("clause", differing, lambda c: c.clause, render,
                    lambda c: {"quote": c.found_quote, "page": c.page, "what_changes": c.what_changes,
-                              "standard_source": c.standard_source, "differs": c.differs})
+                              "standard_source": c.standard_source, "differs": c.differs, "cost": c.cost})
 
 
 # ---------------------------------------------------------------- step 6: report
@@ -712,8 +796,10 @@ def gate(step: int) -> str | None:
         3: None if ss.result else "The maths has to run first.",
         4: None if ss.conflicts is not None and len(S.decided(ss.log, "conflict")) >= len(ss.conflicts)
         else "Decide every conflict first.",
-        5: None if ss.clauses is not None and len(S.decided(ss.log, "clause")) >= len(ss.clauses)
-        else "Decide every clause first.",
+        5: None if ss.clauses is not None
+        and len(S.decided(ss.log, "clause")) >= sum(c.differs for c in ss.clauses)
+        and (S.acknowledged(ss.log) or all(c.differs for c in ss.clauses))
+        else "Decide every differing clause and tick the matching-clauses card first.",
     }.get(step)
 
 

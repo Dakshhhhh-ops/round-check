@@ -48,3 +48,19 @@ def test_no_advice_and_every_standard_has_a_source():
         assert s["source"].startswith("https://") and len(s["standard"]) < 300
     for d in compare(terms("term_sheet") + terms("safe")):
         assert "should" not in d.what_changes.lower()
+
+
+def test_cost_line_states_delta_at_each_exit_without_advice():
+    from roundcheck.clauses import cost_line, standard_swap
+    _, label = standard_swap("Participation")
+    line = cost_line(label, "Founder A", [(2e6, 0.0), (5e6, 600_000), (20e6, -1_000)], 1.25)
+    assert line.startswith("With the standard 1x non-participating preference, Founder A would receive the same at "
+                           "a EUR 2M exit, EUR 600,000 more at a EUR 5M exit and EUR 1,000 less at a EUR 20M exit")
+    assert "+1.25 pts" in line and "should" not in line.lower()
+
+
+def test_rights_only_clauses_have_no_cost_model():
+    from roundcheck.clauses import standard_swap
+    for c in ("Pro rata", "MFN", "Board composition", "Founder vesting"):
+        assert standard_swap(c) is None
+    assert standard_swap("Valuation cap / discount (existing SAFE)") == standard_swap("Valuation cap / discount")

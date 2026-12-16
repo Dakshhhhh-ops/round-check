@@ -1,55 +1,64 @@
 # Time-saved report
 
-This report covers one task: a founder checks a seed round before replying to the investor. The human baseline has **not been measured yet**. Below are the protocol and an empty results table. We will not fill it with estimates. The agent's own run time is measured.
+The task: a founder checks a seed round before replying to the investor. This page has three parts. (a) What was measured: the app's own compute time and a count of the founder's actions, both from a script. (b) The manual work the app replaces, counted from the code. (c) The human study protocol, which has **not been run (n=0)**. No human minutes appear anywhere on this page, because none have been measured.
 
-## The manual task today
+## (a) Measured: app compute and founder action count, not human time
 
-Inputs: a term sheet (3 pages), a SAFE summary (1 page), a financial model (XLSX), a deck (8 pages) and a cap table. These are the files in `sample/`.
+Command, run on 15 Dec 2026 on a Windows 11 laptop with Python 3.14.3:
 
-| # | Manual step | What the founder does by hand |
-|---|---|---|
-| 1 | Find the terms | Read the term sheet and SAFE. Write down the amount, pre-money, cap, discount, pool target, preference multiple, participation and its cap, anti-dilution, pro rata, MFN, board seats and vesting. |
-| 2 | Convert the SAFE | Work out SAFE ownership from the post-money cap, then the SAFE shares. |
-| 3 | Priced round and pool | Solve the option-pool top-up so the pool is 12 % of post-money, with the new shares inside the pre-money. Get the price per share and the investor shares. |
-| 4 | Ownership before and after | Build the before/after table for every holder. Compute their own dilution. |
-| 5 | Payout table | For exits of 5M, 10M, 20M, 50M and 100M: pay the 1x preference, share the rest with participation, stop participation at the 3x cap, and check whether converting pays the investor more. |
-| 6 | Runway | (cash + raise) / monthly burn. |
-| 7 | Deck vs model | Find each number in the deck (ARR, cash, burn, raise, runway, headcount) and the matching model cell. Recompute derived numbers (ARR from MRR, runway). Note every gap over 5 %. |
-| 8 | Term sheet vs standard | Find a public standard for each clause (YC SAFE, seed norms). Note each difference and what it changes. |
-| 9 | Write it up | A list of what to negotiate, what to ask a lawyer, and what to fix in the deck or model. |
+```
+python scripts/time_app_run.py --before
+```
 
-With Round Check, steps 1–8 are done by the app. The founder's remaining work is: lock three guesses, confirm or edit each extracted term against its quote, decide each conflict and each clause with a reason, and download the report.
+The script drives the real `app.py` with Streamlit's `AppTest` on the sample company in No-LLM mode. It goes from "Load the sample company" to the Report step: it locks three guesses, ticks every term card, decides every conflict and differing clause with a reason, and ticks the matching-clauses card. `--before` also drives the last committed `app.py` (`git show HEAD:app.py`) through the same flow on the same modules, so the two runs can be compared. `tests/test_app.py` uses the same driver.
 
-## Measurement protocol
+Output, quoted as printed:
+
+```
+python 3.14.3, sample company, No-LLM mode, 2026-12-15 02:34
+== before (git HEAD app.py)
+  wall time per step (s): files 3.20, guesses 0.42, terms 2.34, reveal 0.78, conflicts 1.85, clauses 2.95, report 0.23; total 11.76
+  founder actions: ticks 23, guesses typed 3, choices 15, reasons written 15, button clicks 18 (+6 Next) = 74 actions
+== after (working tree app.py)
+  wall time per step (s): files 1.17, guesses 0.46, terms 0.98, reveal 0.76, conflicts 1.72, clauses 2.11, report 0.30; total 7.50
+  founder actions: ticks 18, guesses typed 3, choices 9, reasons written 9, button clicks 12 (+6 Next) = 51 actions
+```
+
+How to read it:
+
+- **Wall time** is the time the app takes to run each step, including AppTest overhead. Nobody is reading or typing, so this is not the time a founder spends. Most of the "files" step is PDF parsing. That cost depends on machine load and on run order (the "before" run goes first), so this page does not claim the before/after time gap as a result.
+- **Founder actions** fell from 74 to 51 on the sample. The cuts:
+  - The 3 SAFE-only terms (valuation cap, discount, MFN) on a priced term sheet that does not state them now show as one "N/A for a priced round" line. Before, they were 3 cards with 2 ticks each: 6 ticks gone.
+  - The 6 clauses that match the public standard now share one acknowledgement tick, logged with a timestamp. Before, each needed a choice, a reason and a save: 6 choices, 6 reasons and 6 clicks gone, 1 tick added.
+  - Unchanged: 3 locked guesses, 17 term ticks, 5 conflicts and 4 differing clauses, each with a choice and a written reason.
+
+The pipeline without the UI is timed by `python scripts/eval_sample.py`. Its timing line on 15 Dec 2026 read `parse 2.748s, extract 0.014s, maths+reconcile+clauses 0.024s, total 2.786s`. With an LLM, extraction takes longer; see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+
+## (b) The manual task the app replaces
+
+Inputs: a term sheet (3 pages), an existing SAFE (1 page), a financial model (XLSX), a deck (8 pages) and a cap table (4 holders). These are the files in `sample/`. The counts below come from the code: `TERM_KEYS` in `roundcheck/types.py`, `SAFE_KEYS` and `EXITS` in `app.py`, `METRICS` in `roundcheck/reconcile.py`, and `STANDARDS` and `SWAPS` in `roundcheck/clauses.py`.
+
+| # | Manual step | What the founder does by hand | Size on the sample |
+|---|---|---|---|
+| 1 | Find the terms | Read both documents. Write down each term with its page. | 14 term-sheet keys + 6 SAFE keys = 20 look-ups |
+| 2 | Convert the SAFE | ownership = amount / post-money cap; shares = pre-round shares x own / (1 - own); cap price = cap / post total; compare with round price x (1 - discount). | 4 formulas |
+| 3 | Priced round and pool | f = raise / (pre + raise); new pool = (q x S - pool0 x (1 - f)) / (1 - f - q); price = pre / (S + new pool); investor shares = raise / price. | 4 formulas, solved in order |
+| 4 | Ownership before and after | Before and after % for every holder; own dilution in points. | 5 holders x 2 + 1 |
+| 5 | Payout table | At each exit of 2M, 5M, 10M, 20M and 50M: pay the preferences pari passu, share the rest with participation, stop at the 3x cap, and check whether each preferred holder converts. | 5 exits x 5 holders, with a convert check per preferred holder |
+| 6 | Runway | (cash + raise) / monthly burn. | 1 formula |
+| 7 | Deck vs model | Find each deck number and its model cell; derive ARR from MRR and runway from cash, raise and burn; flag gaps over 5 %; for runway, work out the burn the deck's months imply. | 7 metrics, 6 deck claims |
+| 8 | Term sheet vs standard | Find a public standard for each clause, note each difference, and re-run steps 3-5 with the standard term to see what the difference costs. | 10 clauses compared; 3 differing clauses re-priced at 5 exits each |
+| 9 | Write it up | What to negotiate, what to ask a lawyer, what to fix in the deck or model. | 1 document |
+
+With Round Check, the app does steps 1-8. The founder still does the parts that need judgment: lock 3 guesses, check every extracted term against its quote, decide each conflict and each differing clause with a reason, acknowledge the matching clauses once, and download the report.
+
+## (c) Human study protocol: not yet run, n=0
 
 - **People:** 3 participants who have read a term sheet before but have not seen the sample.
-- **Material:** the sample pack in `sample/` (term sheet, SAFE, model, deck, cap table). Same files for every participant.
-- **Manual run:** spreadsheet software and a PDF reader. No AI tools. The task is steps 1–9 above. Timed with a stopwatch from opening the files to a finished write-up.
-- **Agent run:** the same person, on a different day, using Round Check on the sample, from "Try the sample company" to downloading the report. Time spent reading cards and writing reasons counts.
-- **Order:** to limit learning effects, at least one participant does the agent run first.
-- **Errors found:** scored against `sample/gold.json`. It lists 5 planted deck-vs-model conflicts (ARR, headcount, cash, raise, runway), 1 non-conflict (burn), and the expected maths (price per share, pool shares, payouts at 5 exits, runway). We count planted conflicts found, false conflicts reported, and maths answers within 1 % of gold.
-- **Recorded per person:** minutes for the manual run, minutes for the agent run, conflicts found out of 5, false conflicts, maths answers correct out of 8 (price, pool shares, Founder A ownership after, 5 payouts → counted as 1 if all 5 are right, runway, dilution, SAFE shares, investor shares).
+- **Material:** the sample pack in `sample/`, the same for everyone.
+- **Manual run:** spreadsheet software and a PDF reader, no AI tools, steps 1-9 above, timed with a stopwatch from opening the files to a finished write-up.
+- **Agent run:** the same person on a different day, using Round Check on the sample, from "Try the sample company" to downloading the report. Reading cards and writing reasons count.
+- **Order:** at least one participant does the agent run first, to limit learning effects.
+- **Scoring:** against `sample/gold.json`: planted conflicts found (out of 5), false conflicts, and maths answers within 1 % of gold (out of 8).
 
-## Results
-
-| Participant | Manual time (min) | Agent time (min) | Conflicts found, manual (/5) | Conflicts found, agent (/5) | False conflicts, manual | False conflicts, agent | Maths correct, manual (/8) | Maths correct, agent (/8) |
-|---|---|---|---|---|---|---|---|---|
-| P1 | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured |
-| P2 | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured |
-| P3 | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured |
-| Median | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured | to be measured |
-
-## Measured: the agent's compute time
-
-The pipeline without an LLM, run on the sample pack: parse three PDFs and the XLSX, extract terms and claims with `use_llm=False`, then SAFE conversion, priced round, waterfall at 5 exits, runway, reconcile and clause compare. It was timed with `time.perf_counter` in `scripts/eval_sample.py` on a Windows 11 laptop with Python 3.14.
-
-| Stage | 4 runs, machine otherwise idle | 5 runs, machine busy with other jobs |
-|---|---|---|
-| Parse (pdfplumber + openpyxl) | 2.30 – 2.76 s | 4.6 – 53.5 s |
-| Extract (regex) | 0.007 – 0.012 s | 0.006 – 0.25 s |
-| Maths + reconcile + clause compare | 0.003 – 0.005 s | 0.003 – 0.16 s |
-| **Total** | **2.31 – 2.77 s** | **4.6 – 53.7 s** |
-
-The idle runs used the code before the regex fixes described in [EVAL.md](EVAL.md), and the busy runs used the code after them. Regex extraction is under 0.3 s in every run, so the fixes do not change the picture: PDF parsing takes nearly all the time, and it depends on machine load. Reproduce with `python scripts/eval_sample.py`; the second line of output is the timing.
-
-With an LLM, the extraction stage takes longer. The local Ollama run is in [AI_DISCLOSURE.md](AI_DISCLOSURE.md#measured-tokens). The founder's own review time (gates 1 and 2) is part of the human protocol above and has not been measured.
+**Results: none yet.** No participant has done either run, so there are no human times, no error counts and no time-saved figure. This page will report those only after real sessions have been run.

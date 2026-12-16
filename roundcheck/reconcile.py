@@ -56,6 +56,28 @@ def _model_value(metric: str, facts: list[Fact], terms: list[Term]) -> Optional[
     return (f.value, f.cell, f"{f.label or metric} {f.cell} = {_n(f.value)}") if f else None
 
 
+def _runway_context(c: Claim, claims: list[Claim], facts: list[Fact], terms: list[Term]) -> tuple[str, bool]:
+    """Deck-implied burn = (cash + raise) / deck months, using the deck's own cash and raise when it states them."""
+    burn = _fact(facts, "monthly_burn")
+    deck = {x.metric: x.value for x in claims if x.value is not None}
+    model_cash, model_raise = _fact(facts, "cash"), _model_value("raise_amount", facts, terms)
+    cash = deck.get("cash", model_cash.value if model_cash else None)
+    raised = deck.get("raise_amount", model_raise[0] if model_raise else None)
+    if not (burn and cash is not None and raised is not None and c.value):
+        return "", False
+    implied = (cash + raised) / c.value
+    why = []
+    if model_raise and abs(raised - model_raise[0]) > TOLERANCE * model_raise[0]:
+        why.append(f"the deck counts a raise of {_n(raised)}, the model side {_n(model_raise[0])} ({model_raise[1]})")
+    if abs(implied - burn.value) > TOLERANCE * burn.value:
+        why.append(f"the deck's months imply a burn of {_n(round(implied))} a month, the model uses {_n(burn.value)}")
+    text = (f"Deck-implied monthly burn: (cash {_n(cash)} + raise {_n(raised)}) / {_n(c.value)} months = "
+            f"{_n(round(implied))}; model burn {_n(burn.value)} ({burn.cell}).")
+    if why:
+        text += " Basis differs: " + "; ".join(why) + "."
+    return text, bool(why)
+
+
 def reconcile(claims: list[Claim], facts: list[Fact], terms: list[Term]) -> list[Conflict]:
     """One Conflict per deck claim that is more than 5 % away from the model/term value."""
     out = []
@@ -69,12 +91,13 @@ def reconcile(claims: list[Claim], facts: list[Fact], terms: list[Term]) -> list
         off = abs(c.value - value) / abs(value) if value else (0.0 if c.value == 0 else float("inf"))
         if off <= TOLERANCE:
             continue
+        context, basis = _runway_context(c, claims, facts, terms) if c.metric == "runway_months" else ("", False)
         out.append(Conflict(
             metric=c.metric, deck_value=c.value, model_value=value, deck_quote=c.quote, deck_page=c.page,
             model_cell=cell,
             explanation=f"Deck p.{c.page} says {_n(c.value)} (\"{c.quote}\"). Model: {maths}. "
                         f"Difference {off:.1%}.",
-            severity="high" if off > HIGH else "medium"))
+            severity="high" if off > HIGH else "medium", context=context, basis_differs=basis))
     return out
 
 

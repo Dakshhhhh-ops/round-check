@@ -110,3 +110,27 @@ def test_parse_cap_table_preference_defaults():
     assert cap[0].liq_pref_multiple == 2.0 and cap[0].participating
     with pytest.raises(ValueError, match="invested"):
         s.parse_cap_table("name,cls,shares\nFounder A,common,100\n")
+
+
+def test_duplicate_reason_refused_case_and_space_insensitive():
+    log = s.add_decision(s.new_log(), "clause", "Participation", "negotiate", "Cap is above our plan")
+    with pytest.raises(ValueError, match="already gave this exact reason for Participation"):
+        s.add_decision(log, "clause", "Option pool", "accept", "  cap IS above   our plan ")
+    assert s.validate_reason("A different reason here", log) is None
+
+
+def test_acknowledge_matching_is_logged_once_with_time():
+    log = s.acknowledge_matching(s.new_log(), ["Pro rata", "Founder vesting"], at="t1")
+    assert s.acknowledged(log) and s.decided(log, "clause") == set()
+    md = s.negotiate_markdown(log)
+    assert "Matches the public standard (acknowledged t1)" in md and "- Founder vesting" in md
+
+
+def test_negotiate_markdown_has_calibration_and_cost():
+    log = {**s.new_log(), "guesses": {"dilution_pts": 8, "payout_20m": 7.5e6, "runway_months": 18},
+           "maths": {"dilution_pts": 12.5, "payout_20m": 6.5e6, "runway_months": 31}}
+    log = s.add_decision(log, "clause", "Participation", "negotiate", "Cap is above our plan",
+                         {"cost": "With the standard 1x non-participating preference, Founder A would receive more"})
+    md = s.negotiate_markdown(log)
+    assert "## Calibration" in md and "gap -4.5" in md and "gap -13.0" in md
+    assert "Against the standard: With the standard 1x" in md

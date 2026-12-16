@@ -27,11 +27,20 @@ def new_log() -> dict:
     return {"created_at": now_iso(), "guesses": None, "terms": [], "maths": None, "decisions": []}
 
 
-def validate_reason(reason: str | None) -> str | None:
-    """Return an error message, or None when the reason is long enough."""
+def _norm(reason: str | None) -> str:
+    return " ".join((reason or "").lower().split())
+
+
+def validate_reason(reason: str | None, log: dict | None = None) -> str | None:
+    """Return an error message, or None when the reason is long enough and not a copy of a logged reason."""
     n = len((reason or "").strip())
     if n < MIN_REASON:
         return f"Write a reason of at least {MIN_REASON} characters ({n} so far)."
+    same = next((d for d in (log or {}).get("decisions", []) if d.get("reason") and _norm(d["reason"]) == _norm(reason)),
+                None)
+    if same:
+        return (f"You already gave this exact reason for {same['subject']}. "
+                "Write a reason about this item so the log shows why each call was made.")
     return None
 
 
@@ -55,7 +64,7 @@ def add_decision(log: dict, kind: str, subject: str, choice: str, reason: str,
     """Return a new log with one decision appended. Raises ValueError with a readable message."""
     if choice not in CHOICES.get(kind, {}):
         raise ValueError(f"Pick one of: {', '.join(CHOICES.get(kind, {}).values()) or 'nothing (unknown kind)'}.")
-    err = validate_reason(reason)
+    err = validate_reason(reason, log)
     if err:
         raise ValueError(err)
     extra = dict(extra or {})
@@ -66,6 +75,16 @@ def add_decision(log: dict, kind: str, subject: str, choice: str, reason: str,
     entry = {"kind": kind, "subject": subject, "choice": choice, "choice_label": CHOICES[kind][choice],
              "reason": reason.strip(), "at": at or now_iso(), **extra}
     return {**log, "decisions": [*log.get("decisions", []), entry]}
+
+
+def acknowledge_matching(log: dict, clauses: list[str], at: str | None = None) -> dict:
+    """One logged acknowledgement for every clause that matches its public standard (no reason needed)."""
+    entry = {"kind": "ack", "subject": "Matches the public standard", "clauses": list(clauses), "at": at or now_iso()}
+    return {**log, "decisions": [*log.get("decisions", []), entry]}
+
+
+def acknowledged(log: dict) -> bool:
+    return any(d["kind"] == "ack" for d in log.get("decisions", []))
 
 
 def decided(log: dict, kind: str) -> set[str]:
@@ -105,6 +124,16 @@ def negotiate_markdown(log: dict) -> str:
     ]
     out = ["# Round Check: negotiate list", "",
            f"Generated {now_iso()}. Your own decisions and reasons, recorded in Round Check.", ""]
+    if log.get("guesses") and log.get("maths"):
+        out += ["## Calibration: your guesses vs the maths", ""]
+        for r in guess_gaps(log["guesses"], log["maths"]):
+            if r["gap"] is None:
+                out.append(f"- {r['metric']}: guess {r['guess']:,.1f} {r['unit']}, maths not computed")
+                continue
+            rel = f" ({abs(r['gap_rel']):.0%} off)" if r["gap_rel"] is not None else ""
+            out.append(f"- {r['metric']}: guess {r['guess']:,.1f}, maths {r['maths']:,.1f} {r['unit']}, "
+                       f"gap {r['gap']:+,.1f}{rel}")
+        out.append("")
     for title, items in sections:
         out += [f"## {title}", ""]
         if not items:
@@ -114,12 +143,19 @@ def negotiate_markdown(log: dict) -> str:
             line = f"- **{d['subject']}** ({d['choice_label']}): {d['reason']}"
             if d.get("what_changes"):
                 line += f"  \n  Fact: {d['what_changes']}"
+            if d.get("cost"):
+                line += f"  \n  Against the standard: {d['cost']}"
+            if d.get("context"):
+                line += f"  \n  Context: {d['context']}"
             if d.get("quote"):
                 line += f"  \n  Quote: \"{d['quote']}\""
             if d.get("model_cell_to_fix"):
                 line += f"  \n  Model cell to fix: {d['model_cell_to_fix']}"
             out.append(line)
         out.append("")
+    for d in [d for d in ds if d["kind"] == "ack"]:
+        out += [f"## Matches the public standard (acknowledged {d['at']})", "",
+                *[f"- {c}" for c in d["clauses"]], ""]
     out += ["---", "Not legal or financial advice. Round Check shows facts and quotes; you decide.", ""]
     return "\n".join(out)
 

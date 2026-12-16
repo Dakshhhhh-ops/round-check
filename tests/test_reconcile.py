@@ -59,3 +59,12 @@ def test_deck_mrr_claim_checked_against_model_arr():
     from roundcheck.types import Claim, Fact
     out = reconcile([Claim("mrr", 50_000, "EUR", "MRR of €50k", 3)], [Fact("arr", 456_000, "EUR", "Summary!B5")], [])
     assert len(out) == 1 and abs(out[0].model_value - 38_000) < 1e-6
+
+
+def test_runway_conflict_shows_deck_implied_burn_and_basis():
+    # deck: (cash 1.2M + raise 2.5M) / 18 months = 205,556 a month vs model burn 100,000; raise 2.5M vs 2.0M.
+    runway = next(c for c in reconcile(CLAIMS, FACTS, TERMS) if c.metric == "runway_months")
+    assert runway.basis_differs
+    assert "205,556" in runway.context and "100,000 (Summary!B3)" in runway.context
+    assert "2,500,000" in runway.context and "Basis differs" in runway.context
+    assert all(not c.context for c in reconcile(CLAIMS, FACTS, TERMS) if c.metric != "runway_months")
