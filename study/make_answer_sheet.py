@@ -1,7 +1,7 @@
 """Build study/answer_sheet.xlsx (blank) from sample/gold.json.
 
 Run: python study/make_answer_sheet.py
-Tabs: P1, P2, P3 (one per participant), Summary (formulas), Key (hidden, gold answers).
+Tabs: P0 (the owner's own non-blind baseline), P1, P2, P3 (one per participant), Summary (formulas), Key (hidden, gold answers).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 HERE = Path(__file__).resolve().parent
 GOLD = json.loads((HERE.parent / "sample" / "gold.json").read_text(encoding="utf-8"))
 M = GOLD["maths"]
-PARTICIPANTS = ["P1", "P2", "P3"]
+PARTICIPANTS = ["P0", "P1", "P2", "P3"]  # P0 = the owner, who built the pack: not blind, kept out of mean/median
 LIMIT_MIN = 60
 
 DECK_ITEMS = [f"{c['metric']}: deck {c['deck_value']:,} vs model {c['model_value']:,} ({c['model_cell']})"
@@ -135,7 +135,7 @@ def build(path: Path) -> None:
         s.cell(r, 5, f'=IF(OR(C{r}="",D{r}=""),"",C{r}-D{r})')
         s.cell(r, 6, f"={ma}")
         s.cell(r, 7, f"={aa}")
-    lo, hi = 2, 1 + len(PARTICIPANTS)
+    lo, hi = 3, 1 + len(PARTICIPANTS)  # row 2 is P0, excluded from mean/median
     for k, fn in enumerate(("AVERAGE", "MEDIAN")):
         r = hi + 2 + k
         s.cell(r, 1, "Mean" if fn == "AVERAGE" else "Median").font = BOLD

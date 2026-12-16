@@ -13,7 +13,7 @@ Python 3.11+. Data shapes live in `roundcheck/types.py`. Do not change them; ask
 | Module | Owner | Public functions |
 |---|---|---|
 | `roundcheck/maths.py` | maths agent | `convert_post_money_safe(cap: list[Holder], amount, valuation_cap, discount=0.0, round_price=None) -> RoundResult`, `priced_round(cap, pre_money, amount, pool_post_pct, liq_pref_multiple=1.0, participating=False, participation_cap_multiple=None, investor_name="Investor 1") -> RoundResult`, `waterfall(cap: list[Holder], exit_value) -> dict[str, float]`, `waterfall_table(cap, exits: list[float]) -> list[dict]`, `runway_months(cash, net_raise, monthly_burn) -> float`, `dilution(before: dict, after: dict, holder) -> float` |
-| `roundcheck/llm.py` | extraction agent | `chat_json(system, user, schema_hint, purpose) -> (dict, CallLog)`. Provider chain: Groq → Gemini (OpenAI-compatible endpoint) → OpenRouter `:free` → Ollama local. Keys come from env/Streamlit secrets or a user-supplied key. `CALL_LOG: list[CallLog]` |
+| `roundcheck/llm.py` | extraction agent | `chat_json(system, user, schema_hint, purpose) -> (dict, CallLog)`. Provider chain: Groq → Gemini (OpenAI-compatible endpoint) → OpenRouter (2-3 `:free` models) → Ollama local (`qwen3:4b`, env `ROUNDCHECK_OLLAMA_MODEL`; skipped outside local-only unless a 1 s probe answers). Keys come from env/Streamlit secrets or a user-supplied key. On-disk answer cache off by default (eval scripts opt in). `CALL_LOG: list[CallLog]` |
 | `roundcheck/parse.py` | extraction agent | `pdf_pages(file) -> list[str]`, `docx_pages(file) -> list[str]`, `read_model(xlsx) -> list[Fact]` (label search for cash, burn, ARR/MRR, runway, headcount; returns cell refs) |
 | `roundcheck/extract.py` | extraction agent | `extract_terms(pages, use_llm=True) -> list[Term]` (LLM first, regex fallback; every quote must be a verbatim substring of its page or the term becomes not_found), `extract_claims(pages, use_llm=True) -> list[Claim]` (same quote rule) |
 | `roundcheck/reconcile.py` | data agent | `reconcile(claims: list[Claim], facts: list[Fact], terms: list[Term]) -> list[Conflict]`. Runway = (cash + net raise) / burn; compare deck runway, ARR/MRR (×12), raise amount, headcount. Tolerances: 5 % |
@@ -27,7 +27,7 @@ UI flow (`app.py`):
 2. **Confirm terms:** one card per term, with the quote, page and an editable value. Nothing runs until every term is confirmed.
 3. **Reveal:** guess vs maths side by side, ownership before and after, the payout table and chart across exits, runway bought, and the maths steps (`RoundResult.notes`).
 4. **Conflicts:** one card per deck-vs-model conflict. Choose "deck is right" (needs a model cell and reason), "model is right" or "fix both", with a reason. No resolve-all button.
-5. **Clauses:** one card per ClauseDiff. Choose accept, negotiate or ask a lawyer, with a reason (at least 10 characters).
+5. **Clauses:** one card per ClauseDiff that differs from the standard: choose accept, negotiate or ask a lawyer, with a reason (at least 10 characters). Clauses that match the standard get one logged acknowledgement for the whole group.
 6. **Report:** the negotiate list as markdown to download, a decision log as JSON, and the call and token log. "Not legal or financial advice" appears on every screen.
 
 Rules for all builders:

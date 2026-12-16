@@ -16,6 +16,7 @@ from openpyxl import load_workbook
 
 HERE = Path(__file__).resolve().parent
 LIMIT_MIN = 60
+OWNER = "P0"  # the owner's own run: he wrote the pack, so it is shown but kept out of mean/median
 BLOCKS = {"Manual": 9, "Round Check": 19}  # first question row of each condition block
 
 
@@ -68,7 +69,7 @@ def summarise(path: Path) -> tuple[list[dict], str]:
         if not name.startswith("P"):
             continue
         ws = wb[name]
-        rec = {"participant": name, "order": ws["B3"].value or ""}
+        rec = {"participant": name + (" (owner, not blind)" if name == OWNER else ""), "order": ws["B3"].value or ""}
         for cond, first in BLOCKS.items():
             rec[f"{cond} minutes"], rec[f"{cond} accuracy"] = block(ws, first, key)
         rows.append(rec)
@@ -76,23 +77,25 @@ def summarise(path: Path) -> tuple[list[dict], str]:
     cols = ["Manual minutes", "Round Check minutes", "Manual accuracy", "Round Check accuracy"]
     fmt = lambda v, c: "-" if v is None else (f"{v:.0%}" if "accuracy" in c else f"{v:.1f}")
     lines = ["# Time-saved study results", "",
-             f"Source: `{path.name}`. Minutes are capped at {LIMIT_MIN}. Accuracy = mean score over 6 questions.", "",
+             f"Source: `{path.name}`. Minutes are capped at {LIMIT_MIN}. Accuracy = mean score over 6 questions. "
+             f"Mean and median leave out {OWNER} (the owner, who wrote the pack).", "",
              "| Participant | Order | " + " | ".join(cols) + " |",
              "|---|---|" + "---:|" * len(cols)]
     for r in rows:
         lines.append(f"| {r['participant']} | {r['order']} | " + " | ".join(fmt(r[c], c) for c in cols) + " |")
+    blind = [r for r in rows if not r["participant"].startswith(OWNER)]
     for label, fn in (("Mean", statistics.mean), ("Median", statistics.median)):
         vals = []
         for c in cols:
-            xs = [r[c] for r in rows if r[c] is not None]
+            xs = [r[c] for r in blind if r[c] is not None]
             vals.append(fmt(fn(xs) if xs else None, c))
         lines.append(f"| **{label}** | | " + " | ".join(vals) + " |")
-    paired = [r["Manual minutes"] - r["Round Check minutes"] for r in rows
+    paired = [r["Manual minutes"] - r["Round Check minutes"] for r in blind
               if r["Manual minutes"] is not None and r["Round Check minutes"] is not None]
     if paired:
         lines += ["", f"Minutes saved per participant (manual - Round Check): "
                       f"{', '.join(f'{p:.1f}' for p in paired)}; mean {statistics.mean(paired):.1f}, "
-                      f"median {statistics.median(paired):.1f} (n = {len(paired)})."]
+                      f"median {statistics.median(paired):.1f} (n = {len(paired)}, owner excluded)."]
     return rows, "\n".join(lines) + "\n"
 
 

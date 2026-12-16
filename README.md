@@ -1,5 +1,13 @@
 # Round Check
 
+![Round Check: Founder A's payout at each exit on the synthetic sample, guess vs maths](docs/img/cover.png)
+
+**Try it:** [live app - link after deploy] · [demo video - link after upload] · no key needed (sample mode)
+
+- **Who:** pre-seed and seed founders, before they reply to a term sheet or SAFE.
+- **What:** your dilution, your payout at each exit value, the runway the round buys, where your deck disagrees with your model, and what each non-standard clause costs you in EUR.
+- **How:** free models only read the documents, with a word-for-word quote for every value; plain Python does every number; you lock your guesses first and decide every flag yourself, with a reason.
+
 Round Check reads your term sheet or SAFE, your financial model and your deck. It shows what the round does to your ownership, your payout and your runway, and where your own documents disagree. You make every decision.
 
 **Not legal or financial advice.** Round Check shows numbers, quotes and public standards. It does not tell you what to do.
@@ -19,7 +27,7 @@ Today a founder handles this with a hand-built spreadsheet, a manual read of the
 2. **It reads the documents.** It pulls text from the PDF or DOCX and labelled cells from the XLSX model. One LLM call per document extracts the terms and the deck claims. Each value comes with a quote, and the code checks that the quote appears word for word in the document. If it doesn't, the value is dropped.
 3. **You confirm every term.** Each term is shown on a card with its quote and page, and you can edit the value. Nothing is computed until every term is confirmed.
 4. **Code does the maths.** Plain Python, no LLM: SAFE conversion, the priced round with the option-pool top-up, payouts at five exit values after the liquidation preference, and runway. Your guesses are shown next to the results, with every step of the maths.
-5. **It lists the conflicts and the clause differences.** Deck claims more than 5 % away from the model are shown with the deck quote, the model cell and the arithmetic. Clauses that differ from a public standard are shown with the quote and the source link. For each one you pick an option and write a reason. There is no "resolve all" button.
+5. **It lists the conflicts and the clause differences.** Deck claims more than 5 % away from the model are shown with the deck quote, the model cell and the arithmetic. Clauses that differ from a public standard are shown with the quote, the source link and what the standard term would change for you in EUR at each exit. For each conflict and each differing clause you pick an option and write a reason. Clauses that match the standard get one logged acknowledgement. There is no "resolve all" button.
 6. **You get a report.** A negotiate list as markdown, a JSON decision log, and a log of every LLM call with its token counts.
 
 ## Quick start
@@ -33,11 +41,12 @@ streamlit run app.py
 
 - **Sample mode needs no key.** Choose "Try the sample company" to load Nordlys Robotics SAS, a synthetic French company. With no key and no local Ollama, extraction uses the regex fallback.
 - **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables or in `.streamlit/secrets.toml`, or paste your own free Groq key in the sidebar. Providers without a key are skipped.
-- **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:8b`, and turn on "local only (Ollama)". Your documents then never leave your machine.
+- **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and turn on "Local only (Ollama)". Your documents then never leave your machine. Another local model: set `ROUNDCHECK_OLLAMA_MODEL`.
 
 Run the tests and the sample evaluation:
 
 ```bash
+pip install -r requirements-dev.txt     # adds pytest
 python -m pytest -q
 python scripts/eval_sample.py           # regex only, no key, no network
 python scripts/eval_sample.py --local   # LLM extraction on local Ollama
@@ -47,13 +56,17 @@ Rebuild the sample files: `python sample/make_sample.py`.
 
 ## Docs
 
-- [Architecture](docs/ARCHITECTURE.md): diagram, which steps use an LLM, fallbacks
+- [Architecture](docs/ARCHITECTURE.md): diagram, which steps use an LLM, the provider chain, fallbacks
 - [AI disclosure](docs/AI_DISCLOSURE.md): every model and tool, its role, plan, calls and tokens per run
-- [Time saved](docs/TIME_SAVED.md): the manual baseline, the measurement protocol, the timed agent run
+- [Time saved](docs/TIME_SAVED.md): the manual baseline, what is measured so far, the study protocol
 - [Human judgment](docs/HUMAN_JUDGMENT.md): what the agent does, what you decide, and why
 - [Responsible AI](docs/RESPONSIBLE_AI.md): data, privacy, limitations, failure cases
-- [Evaluation](docs/EVAL.md): tests and scores against the sample's answer key
+- [Evaluation on the sample](docs/EVAL.md): tests and scores against the sample's answer key
+- [Held-out evaluation](docs/EVAL_HELDOUT.md): extraction on documents the rules were not tuned on
+- [Deploy](docs/DEPLOY.md): Streamlit Community Cloud, keyless fallback, Docker
+- [Devpost page](docs/DEVPOST.md): the submission text
 - [Module contract](docs/CONTRACT.md)
+- [Study kit](study/PROTOCOL.md): how the timed manual-vs-app study is run
 
 ## Libraries and sources
 
@@ -69,7 +82,8 @@ All libraries below existed before this project. We used no template or starter 
 | [pandas](https://pandas.pydata.org) | BSD-3-Clause | tables in the app |
 | [altair](https://altair-viz.github.io) | BSD-3-Clause | the payout chart |
 | [fpdf2](https://github.com/py-pdf/fpdf2) | LGPL-3.0 | writing the sample PDFs |
-| [pytest](https://pytest.org) | MIT | tests |
+| [pytest](https://pytest.org) | MIT | tests (`requirements-dev.txt` only) |
+| [playwright](https://playwright.dev/python/) | Apache-2.0 | rendering the PNGs in `docs/img/` (`make_images.py`); not an app dependency |
 
 The public standards in `roundcheck/clauses.py` are short paraphrases, not copied text. They come from:
 

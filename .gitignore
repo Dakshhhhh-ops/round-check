@@ -5,3 +5,5 @@ __pycache__/
 .venv/
 .pytest_cache/
 uploads/
+video/raw/
+*.mp4

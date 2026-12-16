@@ -1,0 +1,19 @@
+She guessed this seed round would cost her 8 points of ownership. The maths says 12.6. She guessed 18 months of runway. The round buys 31. Round Check shows a founder that gap before she signs, not after.
+
+Nordlys Robotics is a made-up company: a term sheet, an older SAFE, a financial model, a pitch deck and a cap table. This run uses no AI model at all, only regex, so it works with no key.
+
+Checkpoint one. Before any maths runs, she locks her guesses. 8 points of dilution. 7.5 million euros at a 20 million exit. 18 months of runway. Locked, and they cannot change.
+
+Checkpoint two. Every value read from the documents shows its exact quote and page. A quote that is not word for word in the file is dropped. She ticks all 20 cards herself. There is no approve-all button.
+
+Now the reveal. Dilution: she guessed 8 points, the maths says 12.6, because the old SAFE converts and the option pool grows inside the pre-money. Payout at a 20 million exit: she guessed 7.5 million, the waterfall gives 6.68 million. Runway: 31 months, not 18. Every step of the calculation is shown.
+
+Checkpoint three. Her deck says 18 months too, so the deck is checked against the model. 5 numbers disagree. The deck claims 600 thousand in ARR. The model gives 456 thousand. She decides each one, and every decision needs a reason.
+
+Checkpoint four. Each clause sits next to a public standard. 6 match, and she acknowledges them once. 4 differ, and each needs her call and a reason. Participation up to 3 times: she marks negotiate. Round Check never tells her what to do.
+
+She takes three things to her lawyer call: a negotiate list, her guesses against the maths, and a log of every decision and every AI call.
+
+Under the hood, a free model has one job: turn document text into fields, each with a quote. Groq first, then Gemini, OpenRouter free models, or a local model on Ollama. If none answers, regex takes over, as in this run. The maths and every check are plain Python, with 148 passing tests.
+
+Round Check. Free models only. Synthetic data. Not legal or financial advice.

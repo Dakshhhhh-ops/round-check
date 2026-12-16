@@ -14,7 +14,7 @@ Docs checked on 9 Dec 2026. Platform limits can change, so look again before 19 
 
 ## 1. Streamlit Community Cloud (main link)
 
-What it gives you, per the Streamlit docs: free hosting from a GitHub repo, 0.078 to 2 CPU cores, 690 MB to 2.7 GB RAM, and disk that is wiped on every restart. Round Check keeps uploads in memory and writes nothing to disk, so that's fine. Python defaults to 3.12. Community Cloud does **not** read `runtime.txt` or `.python-version`: you pick the version in a dropdown, and you can only change it later by deleting the app and deploying it again.
+What it gives you, per the Streamlit docs: free hosting from a GitHub repo, 0.078 to 2 CPU cores, 690 MB to 2.7 GB RAM, and disk that is wiped on every restart. Round Check keeps uploads in session memory and writes nothing to disk, so that's fine. The LLM answer cache in `roundcheck/llm.py` is off unless `ROUNDCHECK_CACHE=1` is set; **do not add that variable** to the hosted app, because cached answers contain document text. Python defaults to 3.12. Community Cloud does **not** read `runtime.txt` or `.python-version`: you pick the version in a dropdown, and you can only change it later by deleting the app and deploying it again.
 
 ### Get free keys first (optional, about 5 minutes)
 
@@ -26,7 +26,7 @@ All three have free tiers and need no card. Copy each key straight into the Secr
 | `GEMINI_API_KEY` | aistudio.google.com → Get API key → Create API key |
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys → Create Key (the app only calls `:free` models) |
 
-The app tries Groq, then Gemini, then OpenRouter, and skips any provider that has no key. One key is enough. Two or three keep the app going when one free tier hits its rate limit while several judges use it at once.
+The app tries Groq, then Gemini, then OpenRouter (2 or 3 `:free` models in turn, listed in `roundcheck/llm.py`), and skips any provider that has no key. Local Ollama comes last and is skipped on the hosted app, because its 1-second probe of `localhost:11434` gets no answer there. One key is enough. Two or three keep the app going when one free tier hits its rate limit while several judges use it at once. Whatever document a judge uploads goes to the providers you gave keys for; see [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md#privacy).
 
 ### Deploy, click by click
 
@@ -49,11 +49,11 @@ The app tries Groq, then Gemini, then OpenRouter, and skips any provider that ha
      ```
      (The template is `.streamlit/secrets.toml.example`.)
    - Click **Save**.
-7. Click **Deploy**. The first build takes a few minutes, because it installs `requirements.txt`.
+7. Click **Deploy**. The first build takes a few minutes, because it installs `requirements.txt` (app dependencies only; pytest lives in `requirements-dev.txt`).
 8. Smoke test in a private/incognito window, so you see what a judge sees:
    - Choose **Try the sample company** → **Load the sample company**. Values should appear with their sources.
    - Turn on **No-LLM mode** in the sidebar and load the sample again. It should be instant and need no key.
-9. Put the URL in the Devpost submission and the README.
+9. Put the URL in the Devpost submission (`docs/DEVPOST.md`, "Live app") and in the README's "Try it" line, replacing the "link after deploy" placeholder.
 
 **Changing keys later:** open your workspace → the app's **⋮** menu → **Settings** → **Secrets** → edit → **Save**. The app restarts with the new values. Don't redeploy just to rotate a key.
 
@@ -106,7 +106,7 @@ No judge ever needs a paid account:
 - **Bring your own key:** sidebar → **Free AI keys (optional)** → paste a free Groq, Gemini or OpenRouter key. It stays in that browser session's memory and is never saved or logged. A key pasted there is used before the host's secrets.
 - **Automatic fallback:** if the hosted keys are missing, rate-limited or rejected, the app moves on to the next provider. If none answers, it says so and keeps the regex (No-LLM) result, so the run still finishes.
 
-The **Local only (Ollama)** toggle only works when someone runs the app on their own machine with Ollama installed. On the hosted app there is no Ollama, so it falls back to the regex result and says so. That is expected.
+The **Local only (Ollama)** toggle only works when someone runs the app on their own machine with Ollama installed (`ollama pull qwen3:4b`; another model via `ROUNDCHECK_OLLAMA_MODEL`). In that mode no hosted provider is called. On the hosted app there is no Ollama, so it falls back to the regex result and says so. That is expected.
 
 ---
 
@@ -118,7 +118,7 @@ Python 3.11 or newer:
 git clone https://github.com/Dakshhhhh-ops/round-check
 cd round-check
 python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # app dependencies + pytest
 python -m pytest -q          # offline, no key needed
 streamlit run app.py         # http://localhost:8501
 ```
@@ -133,7 +133,7 @@ docker run --rm -p 8501:7860 -e GROQ_API_KEY=gsk_... round-check   # -e flags ar
 # open http://localhost:8501
 ```
 
-Keys are passed at run time with `-e` and are never baked into the image. `.dockerignore` keeps `.streamlit/secrets.toml` and `.env` out of the build.
+Keys are passed at run time with `-e` and are never baked into the image. `.dockerignore` keeps `.streamlit/secrets.toml` and `.env` out of the build. The image installs `requirements.txt` only, so it has no test dependencies, and no Ollama: in the container, extraction uses the hosted keys you pass, else regex.
 
 ### Hugging Face Spaces: not a free option any more
 

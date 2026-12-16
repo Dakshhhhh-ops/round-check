@@ -4,14 +4,16 @@
 
 ## Links
 
-- Demo video: [link placeholder]
-- Live app: [link placeholder]
+<!-- OWNER: replace the two placeholders below before submitting. -->
+- Demo video: [demo video - link after upload] (file: `video/round-check-demo.mp4`)
+- Live app: [live app - link after deploy] (steps in [docs/DEPLOY.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/DEPLOY.md)). No key needed: "Try the sample company" works in No-LLM mode.
 - Repo: https://github.com/Dakshhhhh-ops/round-check
 - Architecture diagram: [docs/ARCHITECTURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/ARCHITECTURE.md)
 - AI Disclosure: [docs/AI_DISCLOSURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/AI_DISCLOSURE.md)
 - Time-Saved Report: [docs/TIME_SAVED.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/TIME_SAVED.md)
 - Human Judgment: [docs/HUMAN_JUDGMENT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/HUMAN_JUDGMENT.md)
 - Responsible AI: [docs/RESPONSIBLE_AI.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/RESPONSIBLE_AI.md)
+- Evaluation: [docs/EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md) (sample) and [docs/EVAL_HELDOUT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL_HELDOUT.md) (held-out)
 
 ## Inspiration
 
@@ -26,52 +28,72 @@ Founders do this check by hand in a spreadsheet. We automated the reading and th
 1. You lock three guesses first: dilution, payout at a 20M exit, runway bought.
 2. It reads the term sheet or SAFE (PDF/DOCX), the model (XLSX) and the deck (PDF). Each term comes with a quote and page; a quote not found word for word is dropped.
 3. You confirm or edit every term before anything runs.
-4. Plain Python computes SAFE conversion, the priced round with pool top-up, payouts at five exits, and runway, next to your guesses.
-5. It lists deck claims more than 5 % off the model and clauses that differ from public standards (YC, CRV, Mercury, Brad Feld). You decide each one with a reason. No resolve-all button.
+4. Plain Python computes SAFE conversion, the priced round with pool top-up, payouts at five exits (2, 5, 10, 20 and 50M), and runway, next to your guesses.
+5. It lists deck claims more than 5 % off the model, and clauses that differ from public standards (YC, CRV, Mercury, Brad Feld). For each differing clause it shows what the standard term would change for you in EUR at each exit. You decide each conflict and each differing clause with a reason. Clauses that match the standard get one logged acknowledgement. No resolve-all button.
 6. You download a negotiate list, a JSON decision log and a token log.
 
-On the synthetic sample (Nordlys Robotics SAS), Founder A goes from 45 % to 32.4 % and runway from 11 to 31 months. The deck claims €600k ARR; the model's MRR × 12 gives €456k. It gives no advice, and every screen says so.
+On the synthetic sample (Nordlys Robotics SAS), Founder A goes from 45 % to 32.4 % and runway from 11 to 31 months. At a 20M exit Founder A gets EUR 6.68M; the demo guess was EUR 7.5M. The deck claims €600k ARR; the model's MRR × 12 gives €456k. It gives no advice, and every screen says so.
 
 ## How we built it
 
-Streamlit over six small Python modules. The LLM only turns document text into JSON fields with quotes, one call per document, trying Groq, Gemini, OpenRouter free models, then local Ollama (qwen3:8b), then regex. Maths, reconciliation and clause comparison are pure code. We scored everything against a synthetic company with five planted conflicts and an answer key (`sample/gold.json`).
+Streamlit over six small Python modules. The LLM only turns document text into JSON fields with quotes. Maths, reconciliation and clause comparison are pure code. We scored everything against a synthetic company with five planted conflicts and an answer key (`sample/gold.json`), then against held-out documents the rules were never tuned on.
+
+**Provider chain** (`roundcheck/llm.py`): Groq (`openai/gpt-oss-20b`), then Gemini (`gemini-2.5-flash-lite`), then OpenRouter (3 `:free` models in turn), then local Ollama (`qwen3:4b`), then regex. A provider with no key is skipped. A 429 or 5xx moves to the next entry, and the call log records what it fell back from. Outside local-only mode, Ollama is tried only if a 1-second probe answers, so a hosted app never hangs on it. "Local only" sends text to Ollama and nowhere else. The on-disk answer cache is off in the app; only the eval scripts opt in.
+
+**Repair loop** (`roundcheck/extract.py`): every LLM value passes a gate. The quote must be on the page word for word, and a number must appear in its quote. Keys that fail the gate, and keys the maths needs but nobody found, go back to the model in one second-look call, with only the pages that mention them. Its answers pass the same gate. One round, then stop: whatever is still missing comes from regex or shows as "not found" for the founder to type in.
 
 ## Challenges we ran into
 
-Regex is free but brittle: it read the SAFE cap as 250,000 (the next line's purchase amount), missed participation, and flagged a false burn conflict. The maths refused to run rather than print a wrong table. That is why the confirm step exists.
+Regex is free but brittle. On the sample, the first run read the SAFE cap as 250,000 (the next line's purchase amount) and missed participation. The maths refused to run rather than print a wrong table. That is why the confirm step exists.
 
-Local qwen3:8b timed out on its cold first call (180 s) and returned `SAFE_post` instead of `safe_post`, which isn't validated yet.
+The regex rules were then fixed against the sample, so a good sample score proves little. We wrote held-out documents (below), and the first run there showed the gaps.
 
-Our maths and our answer key disagree at the 5M exit (2,648,078 vs 2,681,818) over the converted SAFE's preference. The app states its assumption.
+Local qwen3:8b on a 6 GB laptop GPU took about 4 minutes per term sheet, and timed out or dropped the connection on several held-out documents ([EVAL_HELDOUT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL_HELDOUT.md)). We switched the default to qwen3:4b, added the Ollama probe and put the hosted free models first.
 
 ## Accomplishments that we're proud of
 
-- 82 tests pass (1 live LLM test skipped by default).
-- With local qwen3:8b: 11/11 term-sheet terms, 6/6 deck claims, 5/5 planted conflicts, 0 false ones, using 5,501 tokens over 3 calls.
-- With no key and no network: the regex path runs in 2.3 to 2.8 s and finds 4 of 5 conflicts.
-- Every failure above is written up in [EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md).
+- 148 tests pass, 1 live LLM test skipped by default (`python -m pytest -q`, 15 Dec 2026).
+- No key, no network, regex only, on the sample (`python scripts/eval_sample.py`): 17/17 terms, 6/6 deck claims (plus 1 extra, TAM, which is not compared), 5/5 planted conflicts, 0 false conflicts, 5/5 maths checks against gold, in 5.2 s, almost all of it PDF parsing (15 Dec 2026). These rules were fixed against this sample, so see the held-out numbers below.
+- With local qwen3:8b on the sample (9 Dec, [EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md)): 11/11 term-sheet terms, 6/6 deck claims, 5/5 planted conflicts, 0 false ones, using 5,501 tokens over 3 calls.
+- Every failure is written up in EVAL.md and EVAL_HELDOUT.md.
+
+### Held-out extraction (documents the rules were not tuned on)
+
+Regex only (`python scripts/eval_heldout.py --regex`, scored per key against the gold files in `eval/`):
+
+| Run | Terms correct | Precision | Recall | Notes |
+|---|---|---|---|---|
+| Set 1, first run (8 docs) | 39 / 57 | 0.929 | 0.684 | 0 invented keys; French BSA AIR 5/5; messy table 1/9 |
+| Set 1 after fixes (fitted, not held out) | 57 / 57 | 1.0 | 1.0 | rules tuned on these same documents |
+| Set 2, first run (6 docs + 2 decks, written after the fixes; `--set 2`) | 25 / 44 | 0.893 | 0.568 | 0 invented keys; deck claims 6 / 10 (precision 1.0, recall 0.6); from `eval/results_heldout2_first_run.json` |
+
+The fitted row only shows that the misses are fixed. The first-run rows are the honest generalisation numbers.
+
+## How it compares
+
+Round maths is not new. Cap-table tools and spreadsheet templates model a round once you type the terms in, and open-source round calculators exist (dansemler/term-sheet-analyzer, spillpoint). Closing.WTF ([Devpost](https://devpost.com/software/closing-wtf)) flags off-market clauses with citations, for mortgage closing documents. Steelman ([GitHub](https://github.com/aaditkedia/steelman)) reads a founder's deck and asks mock-partner questions. Analysts have deck-consistency tools too (Macabacus Deck Check, UpSlide, Model ML AutoCheck; we saw these in search results only and did not test them). What we did not find in one tool: the term sheet, the founder's own model and the deck read together, with the deck reconciled against the model; extraction where every value carries a quote checked word for word; a guess locked before the maths, to calibrate the founder's instinct; and the cost of each non-standard clause in EUR at each exit. Source: our research notes (`idea_research.md` and panel notes, 9 Dec 2026), not a market study.
 
 ## What we learned
 
-A quote check catches invented quotes but not wrong labels on real quotes. A locked guess costs three input boxes, and it gives the founder something to compare the maths against. A clear refusal (scanned PDF, pre-money SAFE, amount above the cap) is better than a confident wrong table.
+A quote check catches invented quotes but not wrong labels on real quotes. A locked guess costs three input boxes, and it gives the founder something to compare the maths against. A clear refusal (scanned PDF, amount above the cap) is better than a confident wrong table, and an approximation is fine only when it says so (a pre-money SAFE is computed with an effective post-money cap and labelled approximate).
 
 ## What's next
 
-- Run the timed study in TIME_SAVED.md with 3 participants. Manual time and agent time are [to be measured].
-- Validate text labels against allowed values.
-- Pre-money SAFE conversion and whole-share rounding.
+- Run the timed study in TIME_SAVED.md: the owner's own baseline, then 2-3 friends (kit in `study/`).
+- Run the LLM path over both held-out sets with a hosted free model and publish the numbers.
+- Exact pre-money SAFE conversion and whole-share rounding.
 - European standards next to the US ones, since our sample is a French SAS.
 
 ## How it maps to the judging criteria
 
 | Criterion | Where to look |
 |---|---|
-| Business value and time saved (25 %) | Replaces a 9-step manual check (TIME_SAVED.md). Compute 2.3 to 2.8 s; founder time saved [to be measured]. |
-| Human judgment by design (20 %) | Locked guesses, a confirm gate on every term, a choice and reason on every conflict and clause, no resolve-all (HUMAN_JUDGMENT.md). |
-| Agent design and reliability (20 %) | LLM only extracts; verbatim quote check; 4 providers plus regex; refuse paths; 82 tests; answer key (ARCHITECTURE.md, EVAL.md). |
-| Frugality and accessibility (15 %) | Free tiers or local Ollama only, about 5,500 tokens and 3 calls per run, sample mode with no key, plain-text version of the diagram. |
+| Business value and time saved (25 %) | Replaces a 9-step manual check ([TIME_SAVED.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/TIME_SAVED.md)). Measured so far: the app's compute on the sample takes 5.2 s with no key (`python scripts/eval_sample.py`, 15 Dec 2026; parse 5.21 s, extract 0.02 s, maths + reconcile + clauses 0.007 s). The founder's own review time and the manual baseline are not measured yet; the study kit is in `study/`, and no time-saved number is claimed until it runs. On the sample, the clause cost lines show that for Founder A a standard non-participating preference, instead of 1x participating with a 3x cap, would pay EUR 737,118 more at a 10M exit and EUR 693,758 more at 20M, and a 10 % pool instead of 12 % would add 0.95 ownership points (computed with `roundcheck.maths` in the app's call order). These are computed differences on synthetic numbers, not money anyone has saved. |
+| Human judgment by design (20 %) | Locked guesses, a confirm gate on every term, a choice and reason on every conflict and differing clause, one logged acknowledgement for matching clauses, no resolve-all ([HUMAN_JUDGMENT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/HUMAN_JUDGMENT.md)). |
+| Agent design and reliability (20 %) | LLM only extracts; verbatim quote check; one repair round; free provider chain (6 entries) plus regex; refuse paths; 148 tests; answer key and held-out sets ([ARCHITECTURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/ARCHITECTURE.md), [EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md), [EVAL_HELDOUT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL_HELDOUT.md)). |
+| Frugality and accessibility (15 %) | Free tiers or local Ollama only, 3 extraction calls per sample run (5,501 tokens measured with local qwen3:8b), sample mode with no key, plain-text version of the diagram. |
 | UX (10 %) | Steps in a fixed order, quote and page on every card, guess vs maths side by side, payout chart across five exits. |
-| Docs and responsible AI (10 %) | Synthetic data only, in-memory processing, local-only mode, listed limitations and failure cases (RESPONSIBLE_AI.md, AI_DISCLOSURE.md). |
+| Docs and responsible AI (10 %) | Synthetic data only, in-memory processing with no LLM cache in the app, local-only mode, listed limitations and failure cases ([RESPONSIBLE_AI.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/RESPONSIBLE_AI.md), [AI_DISCLOSURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/AI_DISCLOSURE.md)). |
 
 ## Built with
 

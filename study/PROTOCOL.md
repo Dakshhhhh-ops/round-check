@@ -1,6 +1,19 @@
 # Timed study protocol: manual check vs Round Check
 
-One facilitator, three student volunteers, one at a time. About 45 to 75 minutes per person (up to 90 if the manual run hits its 60-minute limit). Results go in `study/answer_sheet.xlsx`, then `python study/summarise.py` writes `study/results.md`. Do not fill the sheet with estimates. If a session does not happen, its row stays empty.
+Two parts: the owner's own run (tab P0, n = 1, not blind) and two or three friends (tabs P1 to P3), one at a time. About 45 to 75 minutes per person (up to 90 if the manual run hits its 60-minute limit). Results go in `study/answer_sheet.xlsx`, then `python study/summarise.py` writes `study/results.md`, which goes into `docs/TIME_SAVED.md` (see "After the session"). Do not fill the sheet with estimates. If a session does not happen, its row stays empty and the docs say so.
+
+## Part 1: the owner's own baseline (P0, n = 1)
+
+The owner can do this alone today, with no volunteer. It is a lower bound for the manual time, because he built the pack and knows the answers' shape. It is reported as "owner, not blind" and is never averaged with P1 to P3 (`summarise.py` leaves P0 out of mean and median).
+
+1. Open the P0 tab. B2: "owner, self" + date. B3: `manual-first`. B4: yes. B5: "owner; built the sample pack; not blind".
+2. Condition M first: the sample pack, a spreadsheet, a PDF reader, Appendix A and B, no AI tools, no `gold.json`, no app. Type each answer and its end time in the Manual block as described under Timing. Stop at 60 minutes.
+3. Then condition R: the app on the sample, same six questions, same timing rules, Round Check block.
+4. Run `python study/summarise.py` and check that the P0 row shows minutes and accuracy.
+
+## Part 2: two or three friends (P1 to P3)
+
+Everything below applies. Send `RECRUIT.md` as the message. Two friends is enough to report; three is the plan. Use only the tabs of the people who actually took part.
 
 ## Before the session
 
@@ -66,6 +79,7 @@ There is only one synthetic pack. `sample/make_sample.py` hard-codes every numbe
 
 So every participant does both conditions on the same pack, and the order alternates:
 
+- P0 (the owner) is always manual first.
 - Roll a die for P1: 1 to 3 = manual first, 4 to 6 = Round Check first. P2 gets the other order. P3 gets the same order as P1.
 - Write the order in B3 (`manual-first` or `agent-first`). `summarise.py` prints it next to each row.
 
@@ -73,13 +87,14 @@ What this does to the numbers, stated in the report:
 
 - **Manual first, then Round Check.** The participant already knows what to look for, so the Round Check time is shorter than a cold run. This favours Round Check.
 - **Round Check first, then manual.** The participant may remember the answers, so the manual time and accuracy are better than a cold run. This works against Round Check.
-- With three people the two effects cannot be separated from person-to-person differences. Report each row with its order and do not claim statistical significance. n = 3 is a pilot.
+- With two or three people the two effects cannot be separated from person-to-person differences. Report each row with its order and do not claim statistical significance. n = 2 or 3 is a pilot, and P0 is an anecdote.
 
 ## After the session
 
 1. Save the sheet. Run `python study/summarise.py` → prints the table and writes `study/results.md`.
 2. Check B5 notes before quoting any number. A session with facilitator help or an app crash is reported with that note, not dropped quietly.
-3. Do not edit `docs/TIME_SAVED.md` from this folder. Hand `results.md` to whoever owns that file.
+3. Copy the table from `study/results.md` into the human-study results section of `docs/TIME_SAVED.md`, word for word, with the date and "P0 = owner, not blind". Do not round or restate the numbers. If only P0 ran, say "n = 1, owner only" there.
+4. Only after that, quote a minutes-saved number in `docs/DEVPOST.md` or the video, and name `study/results.md` as its source.
 
 ---
 

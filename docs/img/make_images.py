@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 PRIMARY, BG, SECOND, TEXT = "#2F5D8A", "#FAFAF7", "#EEF1F4", "#1F2933"
 MUTED, LINE = "#52606D", "#C9D3DD"
 LLM_FILL, LLM_EDGE, LLM_TEXT = "#FFF4E2", "#C27A0E", "#8A5300"
+DEMO_GUESS_20M = 7.5e6  # demo guesses: 8 pts dilution / EUR 7.5M at 20M / 18 months
 FONT = "'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif"
 
 
@@ -114,7 +115,7 @@ def architecture() -> str:
                                        "back as JSON with a quote and page."], 21))
     b.append(t(x3 + 24, top + 190, "Free models, first one that answers:", 21, TEXT, 600))
     chain = [("Groq", "openai/gpt-oss-20b"), ("Gemini", "gemini-2.5-flash-lite"),
-             ("OpenRouter", "google/gemma-4-31b-it:free"), ("Ollama, local", "qwen3:8b")]
+             ("OpenRouter", "google/gemma-4-31b-it:free"), ("Ollama, local", "qwen3:4b")]
     for i, (prov, model) in enumerate(chain):
         y = top + 226 + i * 37
         b.append(f'<circle cx="{x3 + 38}" cy="{y - 7}" r="13" fill="{LLM_EDGE}"/>' + t(x3 + 38, y - 1, str(i + 1), 16, "#fff", 700, "middle"))
@@ -181,13 +182,19 @@ def architecture() -> str:
 
 # ------------------------------------------------------------------ cover / thumbnail
 def sample_payouts():
+    """Founder A's payouts on the sample, in the app's call order (app.py: cap-only pass, then one re-run
+    with that round price so the SAFE discount is tested)."""
     from roundcheck import maths
     from roundcheck.types import Holder
     cap = [Holder("Founder A", "common", 4.5e6), Holder("Founder B", "common", 4.5e6), Holder("ESOP", "pool", 1e6)]
-    safe = maths.convert_post_money_safe(cap, 250_000, 6e6, 0.2, investor_name="Angel 1")
-    rnd = maths.priced_round(safe.post, 8e6, 2e6, 0.12, 1.0, True, 3.0)
-    exits = [2e6, 5e6, 10e6, 20e6, 50e6]
-    return exits, [row["Founder A"] for row in maths.waterfall_table(rnd.post, exits)]
+    safes = [("Angel 1", 250_000, 6e6, 0.2)]
+
+    def run(price):
+        return maths.priced_round(maths.convert_post_money_safes(cap, safes, price).post, 8e6, 2e6, 0.12, 1.0, True, 3.0)
+
+    rnd = run(run(None).price_per_share)
+    exits = [2e6, 5e6, 10e6, 20e6, 50e6]  # app.py EXITS
+    return exits, [row["Founder A"] for row in maths.waterfall_table(rnd.post, exits)], rnd.ownership_after["Founder A"]
 
 
 def chart(x, y, w, h, s, exits, pays, guess):
@@ -231,14 +238,14 @@ def gap_panel(x, y, w, s, guess, maths):
 
 
 def cover(w, h, exits, pays) -> str:
-    guess = 0.45 * 20e6  # Founder A's pre-round 45% of a EUR 20M exit: the naive guess
+    guess = DEMO_GUESS_20M  # the demo guess locked at gate 1 (video and app walkthrough)
     if w >= 1000:
         b = [t(90, 150, "Round Check", 104, TEXT, 800),
              t(94, 222, "See what this round really buys you before you sign.", 42, PRIMARY, 600),
              t(94, 276, "Guess first. Then the maths: dilution, payout at each exit, runway.", 26, MUTED),
              rect(90, 330, w - 180, h - 420, "#fff", LINE, 2, 22),
              t(130, 390, "Founder A's payout at each exit value", 28, TEXT, 700),
-             t(130, 426, "After a 1x participating preference and a 12% pool top-up", 21, MUTED),
+             t(130, 426, "After a 1x participating preference with a 3x cap and a 12% pool top-up", 21, MUTED),
              chart(140, 470, 760, 340, 1.0, exits, pays, guess),
              f'<line x1="960" y1="370" x2="960" y2="870" stroke="{LINE}" stroke-width="2"/>',
              gap_panel(1010, 410, 350, 1.0, guess, pays[3]),
@@ -272,8 +279,10 @@ def render(pairs):
 
 
 if __name__ == "__main__":
-    exits, pays = sample_payouts()
+    exits, pays, own_a = sample_payouts()
     assert pays[0] == 0 and abs(pays[3] - 6_677_419) < 1, pays  # matches sample/gold.json founder_a_at_20m
+    assert abs(own_a - 0.324332) < 1e-6, own_a  # gold.json founder_a_after_round
+    print("Founder A payouts:", {f"{e / 1e6:g}M": round(v) for e, v in zip(exits, pays)}, f"ownership {own_a:.4%}")
     arch = architecture()
     (HERE / "architecture.svg").write_text(arch, encoding="utf-8")
     render([(arch, HERE / "architecture.png", (1920, 1080)),

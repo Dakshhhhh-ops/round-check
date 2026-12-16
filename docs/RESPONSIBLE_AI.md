@@ -8,10 +8,12 @@
 
 ## Privacy
 
-- **In memory.** Uploaded files are processed in the Streamlit session. The app writes nothing to disk. The founder downloads the report and the logs; when the session ends, the app's copy is gone.
-- **Hosted free tiers.** With a key set, document text is sent to Groq, Google Gemini or OpenRouter. Free tiers can log prompts and, under some providers' terms, use them to improve models. Term sheets are confidential. Read each provider's terms before uploading real documents.
-- **Local mode.** "Local only (Ollama)" skips every hosted provider. Text goes only to `localhost:11434`. With no keys and no Ollama, extraction runs on regex and nothing leaves the machine.
-- **Keys.** Keys come from environment variables, Streamlit secrets or the sidebar. They are sent only to the matching provider and are never written to `CALL_LOG` or the decision log.
+- **In memory, nothing written to disk.** Uploaded files, extracted terms, guesses and decisions live in the Streamlit session state. The app writes no file. The founder downloads the report and the logs; when the session ends, the app's copy is gone.
+- **No LLM answer cache in the app.** `roundcheck/llm.py` has an on-disk answer cache, but it is **off by default** (`chat_json(use_cache=None)` reads `ROUNDCHECK_CACHE`, which is unset). Only the eval scripts turn it on, with their `--cache` flag. `ROUNDCHECK_NO_CACHE=1` always turns it off. Whoever hosts the app should not set `ROUNDCHECK_CACHE=1`, because cached answers contain document text.
+- **Hosted mode (default).** The document text (cut at 40,000 characters) goes to the first provider in this chain that has a key and answers: Groq, then Google Gemini, then OpenRouter (2 or 3 `:free` models in turn), then local Ollama. A provider with no key is skipped, so text only reaches providers whose key the host or the founder supplied. On a 429 or 5xx the same text goes to the next entry, so one document can reach more than one provider; the call log shows each attempt. Ollama is tried only if a 1-second probe of `localhost:11434` answers, so on a hosted server it is skipped. Free tiers can log prompts and, under some providers' terms, use them to improve models. Term sheets are confidential. Read each provider's terms before uploading real documents.
+- **Local-only mode.** "Local only (Ollama)" skips every hosted provider. Text goes only to `localhost:11434` (default model `qwen3:4b`, set with `ROUNDCHECK_OLLAMA_MODEL`). If Ollama does not answer, extraction falls back to regex and nothing leaves the machine.
+- **No key, no Ollama.** Extraction runs on regex only. No network call is made.
+- **Keys.** Keys come from environment variables, Streamlit secrets or the sidebar. They are sent only to the matching provider and are never written to the call log, the decision log or any file.
 
 ## Not legal or financial advice
 
@@ -25,14 +27,14 @@ The app helps a founder read their own documents. It does not replace a lawyer o
 
 ## Known limitations
 
-- **Pre-money SAFEs are not converted.** The maths engine handles post-money SAFEs (YC's current form) and priced rounds. Extraction can label a document `safe_pre`, but there is no pre-money SAFE conversion.
+- **Pre-money SAFEs are approximate.** The maths engine converts post-money SAFEs (YC's current form) exactly. A pre-money SAFE is calculated as a post-money SAFE with an effective post-money cap, and the app labels the result "approximate" in its assumptions list. It is not refused, and it is not exact.
 - **Shares are not rounded to whole shares.** All share counts are floats. On a real cap table, results can be a few shares off.
 - **No OCR.** A scanned PDF with no text layer is refused with a message. Upload a text PDF or a DOCX.
 - **40,000-character cut.** Text sent to the LLM is cut at 40,000 characters to fit free-tier context. Terms past that point fall back to regex or show as not found.
-- **Text values are not quote-checked.** For numbers, the value must appear in its quote. For the text terms (`instrument`, `anti_dilution`), only the quote is checked. The LLM's label is not. On the sample, the local model returned `SAFE_post` instead of `safe_post` ([EVAL.md](EVAL.md)).
-- **Local mode is slow and has a small context.** On a laptop, qwen3:8b took 161 s for the term sheet once warm. The first, cold call took more than the 180 s timeout and fell back to regex. Ollama's default context window was 4,096 tokens in our run. A long term sheet can be cut there even though the app's own limit is 40,000 characters.
+- **Text labels are normalised, not proven.** For numbers, the value must appear in its quote. For the text terms (`instrument`, `anti_dilution`), the label is mapped onto the allowed values (`SAFE_post` becomes `safe_post`; anything else is unusable), and the quote must be verbatim. Whether the quote really supports the label is left to the founder at gate 1.
+- **Local mode is slow and has a small context.** On our laptop (6 GB GPU), the earlier default qwen3:8b took 161 s for the sample term sheet once warm, and a cold call ran past the timeout and fell back to regex ([EVAL.md](EVAL.md), [EVAL_HELDOUT.md](EVAL_HELDOUT.md)). The default is now the smaller `qwen3:4b`, with a 240 s timeout in local-only mode. Ollama's default context window was 4,096 tokens in our run. A long term sheet can be cut there even though the app's own limit is 40,000 characters.
 - **Label search in XLSX can bind the wrong row.** `read_model` takes the first cell whose text matches a label such as "cash" or "burn", then the rightmost number on that row. A note, a "Cash (previous year)" row, or a second sheet can be picked up first. The app shows the cell reference for each fact so the founder can check it.
-- **The regex fallback is weaker than the LLM.** On the sample deck it misses the cash figure ("€1.2M in the bank") and reads "Gross margin 61%" as the burn, which creates a false conflict. Earlier versions also misread the SAFE cap, the participation clause and the board seats. See [EVAL.md](EVAL.md). The founder sees every term at gate 1 and every conflict at gate 2 for this reason.
+- **The regex fallback is brittle.** On the sample it now scores 17/17 terms and 5/5 conflicts, but its rules were fixed against the sample. On held-out documents it scored 39/57 terms on the first run (messy table 1/9), see [EVAL_HELDOUT.md](EVAL_HELDOUT.md). The founder sees every term at gate 1 and every conflict at gate 2 for this reason.
 - **The waterfall is simple.** Preferences are pari passu and non-cumulative. Unallocated pool shares get nothing. There are no dividends, no stacked series seniority and no escrow or earn-out.
 
 ## Bias and failure cases
@@ -41,6 +43,6 @@ The app helps a founder read their own documents. It does not replace a lawyer o
 - **The model can miss a term.** A missed term is shown as not found, with no quote. The app never fills it with a guess. The founder can type it in at gate 1, and that term is then marked `source="founder"`.
 - **The model can invent a quote.** An invented quote does not pass the word-for-word check and is dropped.
 - **The model can attach a wrong number to a real quote.** If the number is not in the quote, regex re-reads the quote. If that fails, the term is not found.
-- **Regex can match the wrong sentence.** A regex value comes with its matched text as the quote. On the sample, the false burn claim comes with the quote "burn / Gross margin 61%", so the mistake is visible on the card.
+- **Regex can match the wrong sentence.** A regex value comes with its matched text as the quote, so a wrong match is visible on the card. On held-out `safe2`, "Most Favored Nation: not applicable" was read as MFN = yes in the first run; the quote was too short to show the negation ([EVAL_HELDOUT.md](EVAL_HELDOUT.md)).
 - **Deck claims in images are not read.** Only the PDF text layer is read. A chart or a screenshot of a number is invisible to the app, so a conflict there is not found.
 - **Tolerance is fixed at 5 %.** A 4 % gap is not flagged. Over 20 % is marked high.

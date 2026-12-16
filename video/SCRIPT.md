@@ -1,0 +1,35 @@
+# Round Check: demo film script
+
+**Runtime: 2:45 target** (hard limit 3:00, rule: "showing a complete run of the agent, including the human checkpoint").
+379 spoken words in 165 s, about 138 wpm. Every beat runs between 108 and 153 wpm.
+The product is on screen by 0:14. The human checkpoints appear at 0:24-0:42 (guesses locked), 0:42-0:58 (term confirmation) and 1:22-1:56 (conflict and clause decisions).
+`NARRATION.txt` holds the same text with no table, for TTS.
+
+## Number sources
+- Story: CRV, https://www.crv.com/content/liquidation-preference (Trados: $60M sale against a $57.9M preference, common shareholders got nothing).
+- Sample: `sample/gold.json`, computed by `roundcheck/maths.py`. Founder A goes from 45 % to 32.43 %, a dilution of 12.57 points, shown in the app as 12.6. Her payout at a €20M exit is €6,677,419. Runway with the round is 31.0 months. The deck says ARR is €600k, the model has €456k. **Check each one against the captured frame before recording the voice.**
+- `[measured value]`: not filled until it is measured. Calls and tokens come from the app's AI call log on a run with a key (docs/AI_DISCLOSURE.md). The hand time and the Round Check time come from the timed study in docs/TIME_SAVED.md. Never estimate these.
+
+## Beats
+
+| # | Time | Beat | Narration (spoken, final wording) | Picture |
+|---|---|---|---|---|
+| 1 | 0:00-0:12 | Cold open: real stakes | Trados sold for sixty million dollars. Its investors held fifty-seven point nine million in liquidation preference. The common shareholders, the people who built it, were left with nothing. | Kinetic type: a "$60M sale" bar. A "$57.9M preference" fills it from the left. What's left reads "Common: $0". Source line on screen. |
+| 2 | 0:12-0:24 | What it is | Nobody signs that on purpose. The maths hides across a term sheet, a model and a deck. Round Check shows a founder what a round really buys, before they sign. | The three sample documents slide in and stack. The "Round Check" wordmark dissolves into the live app (Files step). |
+| 3 | 0:24-0:42 | The founder's moment + guesses locked (checkpoint 1) | Founder A, Nordlys Robotics. A made-up company, a real situation: a seed term sheet, and a lawyer call tomorrow. First, she writes down her guesses. Eight points of dilution. Seven and a half million at a twenty million exit. Eighteen months of runway. Locked. | No-LLM toggle on, sample loads, the three guesses are typed one by one, then the "Guesses locked at ... UTC" banner. |
+| 4 | 0:42-0:58 | Term confirmation with quotes (checkpoint 2) | Then the term sheet is read. Every value comes with its exact quote and page. A quote that is not word for word in the PDF is thrown out. She checks every card. There is no approve-all button. | Term card: quote, page, editable value. Zoom to an orange "not found" badge. Progress fills to "N of N terms reviewed" (term sheet + existing SAFE cards; take N from the capture). The confirm button unlocks. |
+| 5 | 0:58-1:22 | **The guess-before-reveal gap (key moment)** | The reveal. She guessed eight points of dilution. The maths says twelve point six: the SAFE converts, and the option pool grows inside the pre-money. At a twenty million exit, she guessed seven and a half million. After the preference and participation, she gets six point seven. And the round buys thirty-one months, not eighteen. | Three guess-vs-maths cards. Push in on each gap as it is spoken. Payout chart across five exits. Runway line "(cash + round) / burn = 31.0 months". |
+| 6 | 1:22-1:42 | Deck vs model conflict cards (checkpoint 3) | Eighteen months is also what her deck says. So the deck is checked against the model. Five numbers disagree. The deck claims six hundred thousand in ARR. The model's MRR times twelve gives four hundred fifty-six thousand. She decides each one, with a reason. | ARR card: deck quote "ARR of €600k" (p.4) against model cell Summary!B5. "Model is right" is picked, a reason typed, saved. The other four cards follow, sped up 3x with a label. |
+| 7 | 1:42-1:56 | Clause cards (checkpoint 4) | Then each clause sits next to a public standard, both quoted. Participation up to three times: she marks negotiate. Board seats: ask a lawyer. Round Check never says what to do. She decides. | Participation card: the public standard with its source link beside the document quote, plus "What changes". Negotiate and a reason. Then the Board card with "Ask a lawyer". |
+| 8 | 1:56-2:06 | Report | What she takes to the call: a negotiate list, her guesses against the maths, and every AI call, counted. | Report: the guesses-vs-maths table, the negotiate list preview, the two download buttons, the AI calls section. |
+| 9 | 2:06-2:26 | Under the hood (one slide) | Under the hood, a free model does one job: it turns document text into fields, each with a quote. Groq first, then Gemini, OpenRouter, or a local model on Ollama. If none answers, regex takes over, as in this run. The maths and every check are plain Python, with unit tests. | One architecture slide. Slabs light up as they are named: Extract (LLM, free) > Quote check (code) > Founder confirms > Maths · Deck check · Clauses (code) > Founder decides > Report. A fallback strip reads Groq > Gemini > OpenRouter :free > Ollama > regex. Footnote: "84 tests passed (docs/EVAL.md)". Re-read that number at render. |
+| 10 | 2:26-2:36 | Measured numbers | One run: [measured value] AI calls. By hand, this check takes [measured value]. With Round Check, [measured value]. | Proof card: "By hand [measured value]" and "Round Check [measured value]" in the same frame, footnote "n = 3, timed, method in docs/TIME_SAVED.md". Tile: calls [measured value], tokens [measured value] per run. |
+| 11 | 2:36-2:45 | Close (callback) | Trados' founders learned what their round bought at the sale. Founder A learned it the night before she signed. | The "$0" bar from beat 1 returns beside Founder A's payout bar from the app. End card "Round Check", app URL and repo URL, held 4 s. No credits. |
+
+## Edit notes
+- **Provenance labels** stay on screen during app footage: "Synthetic sample company", "No-LLM mode (regex), no key", "sped up 3x" on the fast card passes.
+- **Beat 5 is the key moment.** Hold each gap about 2 s. Dilution (36 % off) and runway (42 % off) are highlighted orange by the app. The payout gap is 12 % off and shows grey. The narration states it plainly and does not call it a big miss.
+- Beat 9 says "as in this run". That is only true for the No-LLM take. If you cut in an LLM take, say "if none answers, regex takes over" without the last three words.
+- **Beat 10 must not air with placeholders.** If the timing study is not done by the render, cut beat 10, give its 10 s to beat 5, and show only the calls-per-run figure from a real call log.
+- No model-name pill over No-LLM footage, because no model ran. Providers appear only on the architecture slide.
+- Every screen carries "Not legal or financial advice". Keep the app footer visible or put it in the lower third.
