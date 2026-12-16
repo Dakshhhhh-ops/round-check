@@ -2,7 +2,7 @@
 
 ![Round Check: Founder A's payout at each exit on the synthetic sample, guess vs maths](docs/img/cover.png)
 
-**Try it:** [live app - link after deploy] · [demo video - link after upload] · no key needed (sample mode)
+**Try it:** [live app - link after deploy] · [demo video - link after upload] · runs with no key (sample mode)
 
 - **Who:** pre-seed and seed founders, before they reply to a term sheet or SAFE.
 - **What:** your dilution, your payout at each exit value, the runway the round buys, where your deck disagrees with your model, and what each non-standard clause costs you in EUR.

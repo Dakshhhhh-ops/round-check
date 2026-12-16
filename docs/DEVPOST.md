@@ -2,6 +2,8 @@
 
 **Tagline:** Round Check reads your term sheet, model and deck. You guess your dilution and payout first, code does the maths, and you decide every flag yourself, with a reason.
 
+**Who it is for:** a pre-seed or seed founder who has a term sheet or SAFE in hand and must reply to the investor within the next 7 days.
+
 ## Links
 
 <!-- OWNER: replace the two placeholders below before submitting. -->

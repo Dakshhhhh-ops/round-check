@@ -21,12 +21,30 @@ def checks(f, step):
     if step == "terms":
         assert any(i.startswith("N/A for a priced round") for i in f.infos)
         assert not any(c.key in ("rv_valuation_cap", "rv_discount", "rv_mfn") for c in at.checkbox)
+        assert any(m.value == "**Step 3 of 7: confirm terms**" for m in at.markdown)
+        groups = ss["log"]["term_group_ticks"]
+        assert {(g["document"], g["group"]) for g in groups} == {
+            ("term_sheet.pdf", "Price and amount"), ("term_sheet.pdf", "Preference"),
+            ("term_sheet.pdf", "Governance and rights"), ("safe.pdf", "Price and amount")}
+        by = {(t["document"], t["key"]): t["checked_by"] for t in ss["log"]["terms"]}
+        assert by["term_sheet.pdf", "pre_money_valuation"] == "group tick: Price and amount"
+        assert by["term_sheet.pdf", "participating"] == "own tick"  # keyword-read yes/no keeps its own tick
+        assert by["term_sheet.pdf", "mfn"] == "n/a for a priced round"
     if step == "reveal":
         r = ss["result"]
         assert r["dilution_pts"] == pytest.approx(G["priced_round"]["founder_a_dilution_pp"] * 100, abs=1e-3)
         assert r["payout_20m"] == pytest.approx(G["waterfall"]["founder_a_at_20m"], abs=0.01)
         assert r["runway_months"] == pytest.approx(G["runway"]["with_round_months"])
         assert not at.error
+        gaps = {g["metric"]: g for g in ss["log"]["guess_gaps"]}
+        assert gaps["dilution_pts"]["gap"] == pytest.approx(8.0 - r["dilution_pts"])
+        assert gaps["dilution_pts"]["main_driver"] == "the option-pool top-up"
+        assert gaps["payout_20m"]["main_driver"] == "the liquidation preference and participation"
+        assert gaps["runway_months"]["main_driver"] == "the cash already in the bank"
+        for g in gaps.values():  # the terms' moves add up to the maths: attribution comes from compute()
+            start = r["before"]["Founder A"] * 20e6 if g["metric"] == "payout_20m" else 0.0
+            assert start + sum(p["moves"] for p in g["terms"]) == pytest.approx(g["maths"])
+        assert len([m for m in at.markdown if m.value.startswith("Most of the gap:")]) == 3
     if step == "conflicts":
         log = ss["log"]
         assert {d["subject"] for d in log["decisions"] if d["kind"] == "conflict"} == {
@@ -51,6 +69,20 @@ def checks(f, step):
         assert not at.exception and not at.error
         downloads = at.get("download_button")
         assert len(downloads) == 2
+        assert any(m.value == "**Step 7 of 7: report**" for m in at.markdown)
+        summary = next(m.value for m in at.markdown if m.value.startswith("Deck vs model conflicts"))
+        assert "conflicts: **5**" in summary and "standard: **4**" in summary
+        assert "3 costed clauses" in summary and "Not costed" in summary and "MFN" in summary
+        costs = ss["clause_cost20"]
+        assert f"€{abs(sum(costs.values())):,.0f}" in summary
+        assert [m.value for m in at.metric][-3:] == ["12.6 pts", "€6,677,419", "31.0 months"]
+        decisions = next(d.value for d in at.dataframe if "Your choice" in d.value.columns)
+        logged = [d for d in ss["log"]["decisions"] if d["kind"] in ("conflict", "clause")]
+        assert len(decisions) == len(logged) == 9
+        assert list(decisions["Reason"]) == [d["reason"] for d in logged]
+        assert list(decisions["At (UTC)"]) == [d["at"] for d in logged]
+        assert any(c.value.startswith("This session: 0 AI calls · 0 tokens · provider: none · €0")
+                   for c in at.sidebar.caption)
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +92,8 @@ def flow():
 
 def test_full_flow_matches_gold_and_renders_report(flow):
     assert flow.actions["choices"] == 9 and flow.actions["reasons"] == 9
-    assert flow.actions["ticks"] == 18  # 17 term cards + 1 acknowledgement for the matching clauses
+    # 4 group ticks + 7 own ticks (keyword-read yes/no and category values) + 1 matching-clauses acknowledgement
+    assert flow.actions["ticks"] == 12
 
 
 class _Stop(Exception):
@@ -114,3 +147,76 @@ def test_whatif_agent_on_the_report_step(flow):
     md = next(m.value for m in at.markdown if "Counter-proposals to raise" in m.value)
     assert "Round Check maths:" in md
     assert not at.exception
+
+
+def _to_terms_step(f, step):
+    """checks() hook: stop after the guesses are locked and open the Confirm terms step."""
+    if step != "guesses":
+        return False
+    f.next()
+    return True
+
+
+def test_group_tick_and_edited_value_needs_its_own_tick():
+    def on_terms(f, step):
+        if not _to_terms_step(f, step):
+            return
+        at = f.at
+        captions = [c.value for c in at.caption]
+        for word in ("Liquidation preference:", "Participation:", "Pool top-up:", "MFN (most favoured nation):",
+                     "Pro rata:"):  # one plain-English line, once, under the first card that shows the term
+            assert len([c for c in captions if c.startswith(word)]) == 1, word
+        assert "rv_investment_amount" not in [c.key for c in at.checkbox]  # clean value: covered by the group
+        at.number_input(key="t_investment_amount").set_value(2_100_000.0)
+        f.run()
+        assert "rv_investment_amount" in [c.key for c in at.checkbox]  # edited: own tick now
+        group = at.checkbox(key="grp_0")
+        assert group.label.startswith("I checked these 2 values")  # pre-money and pool left in the group
+        for c in list(at.checkbox):
+            if c.key != "rv_investment_amount":
+                at.checkbox(key=c.key).check()
+        f.run()
+        confirm = next(b for b in at.button if b.label.startswith("Confirm all reviewed terms"))
+        assert confirm.disabled  # no approve-all: the edited value's own tick is still missing
+        at.checkbox(key="rv_investment_amount").check()
+        f.run().click("Confirm all reviewed terms")
+        terms = {(t["document"], t["key"]): t for t in at.session_state["log"]["terms"]}
+        edited = terms["term_sheet.pdf", "investment_amount"]
+        assert edited["status"] == "edited" and edited["checked_by"] == "own tick"
+        groups = at.session_state["log"]["term_group_ticks"]
+        price = next(g for g in groups if g["document"] == "term_sheet.pdf" and g["group"] == "Price and amount")
+        assert price["terms"] == ["pre_money_valuation", "option_pool_post_pct"]
+        raise _Stop
+
+    with pytest.raises(_Stop):
+        drive(ROOT / "app.py", checks=on_terms)
+
+
+def test_missing_terms_warning_on_confirm_step():
+    from roundcheck.types import Term
+
+    def on_terms(f, step):
+        if not _to_terms_step(f, step):
+            return
+        assert not any("seems to state" in w.value for w in f.at.warning)
+        ss = f.at.session_state
+        ss["terms"] = [Term(t.key, None, status="not_found", source="regex")
+                       if t.key == "pre_money_valuation" else t for t in ss["terms"]]
+        f.run()
+        warning = next(w.value for w in f.at.warning if "seems to state" in w.value)
+        assert "not found, please check" in warning and "Pre-money valuation" in warning
+        raise _Stop
+
+    with pytest.raises(_Stop):
+        drive(ROOT / "app.py", checks=on_terms)
+
+
+def test_cold_start_with_no_key_at_all(monkeypatch):
+    """First load with no API key and the default settings: no error, the meter reads 0 calls and EUR 0."""
+    for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    assert not at.exception and not at.error
+    assert any(m.value == "**Step 1 of 7: files**" for m in at.markdown)
+    assert any(c.value == "This session: 0 AI calls · 0 tokens · provider: none · €0" for c in at.sidebar.caption)

@@ -44,6 +44,31 @@ FILE_LABELS = {"term": "Term sheet", "safe": "Existing SAFE", "model": "Financia
                "cap": "Cap table"}
 METRIC_LABELS = {"cash": "Cash", "monthly_burn": "Monthly burn", "arr": "ARR", "mrr": "MRR",
                  "runway_months": "Runway", "headcount": "Headcount", "raise_amount": "Raise amount"}
+# One plain-English line, shown under a finance term the first time it appears on a screen
+GLOSSARY = {
+    "liq_pref_multiple": "Liquidation preference: in a sale, the investor gets this multiple of its money back "
+                         "before founders and staff get anything.",
+    "participating": "Participation: after taking its preference, a participating investor also shares in what is "
+                     "left, as if it held ordinary shares too.",
+    "option_pool_post_pct": "Pool top-up: options for future hires are created before the new money comes in, so "
+                            "only the existing holders are diluted by them.",
+    "mfn": "MFN (most favoured nation): if the company later gives another investor better terms, this holder can "
+           "take them too.",
+    "pro_rata": "Pro rata: the investor's right to buy enough shares in later rounds to keep its percentage.",
+}
+CLAUSE_KEYS = {"Liquidation preference": "liq_pref_multiple", "Participation": "participating",
+               "Option pool": "option_pool_post_pct", "MFN": "mfn", "Pro rata": "pro_rata"}
+# Related terms ticked together when every quote verified cleanly (see term_cards)
+TERM_GROUPS = {
+    "Price and amount": ("instrument", "investment_amount", "valuation_cap", "discount", "pre_money_valuation",
+                         "option_pool_post_pct"),
+    "Preference": ("liq_pref_multiple", "participating", "participation_cap_multiple"),
+    "Governance and rights": ("anti_dilution", "pro_rata", "mfn", "board_seats_investor", "founder_vesting_months"),
+}
+# What the maths needs per instrument (fallback when extract.expected_missing is not there)
+NEEDED = {"priced": ("investment_amount", "pre_money_valuation", "option_pool_post_pct", "liq_pref_multiple"),
+          "safe": ("investment_amount", "valuation_cap")}
+EXPLAINED: set[str] = set()  # the script re-runs on every interaction, so this resets per screen
 
 st.set_page_config(page_title="Round Check", page_icon=":material/fact_check:", layout="centered")
 ss = st.session_state
@@ -76,6 +101,12 @@ def blockquote(text: str) -> str:
     return "\n".join("> " + md_escape(line) for line in (text or "").splitlines() or [""])
 
 
+def explain(key: str | None):
+    if key in GLOSSARY and key not in EXPLAINED:
+        EXPLAINED.add(key)
+        st.caption(GLOSSARY[key])
+
+
 def note(msg: str):
     if msg not in ss.notices:
         ss.notices.append(msg)
@@ -89,7 +120,7 @@ def init():
 # safe_doc_*: the optional existing-SAFE document; calls: this session's AI call log
 DEFAULTS = {"step": 0, "log": S.new_log, "docs": None, "terms": None, "confirmed": None, "safe_doc_terms": None,
             "safe_doc_confirmed": None, "result": None, "conflicts": None, "clauses": None, "notices": list,
-            "safe_caps": dict, "calls": list, "wi_plan": None, "wi_rows": None, "wi_n": 0}
+            "safe_caps": dict, "calls": list, "wi_plan": None, "wi_rows": None, "wi_n": 0, "clause_cost20": dict}
 
 
 def reset_all():
@@ -297,31 +328,75 @@ def _same(a, b) -> bool:
     return a == b
 
 
-def term_cards(terms: list[Term], p: str) -> tuple[dict, int]:
-    values, done, na = {}, 0, []
-    for t in terms:
-        found = t.status != "not_found" and t.quote
-        if t.key in SAFE_ONLY and not found and values.get("instrument", (None,))[0] == "priced":
-            values[t.key] = (None, True)  # a SAFE-only term the document does not state: nothing to check
-            done += 1
-            na.append(TERM_LABELS[t.key])
+def clean(t: Term) -> bool:
+    """Quote verified and the value read from it. A yes/no or category that regex inferred from a keyword is
+    low confidence (a negation nearby can flip it), so it keeps its own tick."""
+    low = t.source == "regex" and (t.key in BOOL_KEYS or t.key in CHOICE_OPTS)
+    return t.status == "found" and bool(t.quote) and t.value is not None and not low
+
+
+def term_cards(terms: list[Term], p: str) -> tuple[dict, int, dict]:
+    """Cards grouped by related terms. Clean, unedited values share one tick per group; edited, low-confidence
+    and not-found values keep their own tick. Returns (values, terms reviewed, {group: keys its tick covered})."""
+    values, done, na, ticks = {}, 0, [], {}
+    for gi, (gname, keys) in enumerate(TERM_GROUPS.items()):
+        ts = [t for t in terms if t.key in keys]
+        if not ts:
             continue
+        grouped = []
         with st.container(border=True):
-            badge = (f":green-badge[found · page {t.page}]" if found else ":orange-badge[not found]")
-            st.markdown(f"**{TERM_LABELS.get(t.key, t.key)}** {badge}")
-            if found:
-                st.markdown(blockquote(t.quote))
-                st.caption(f"Page {t.page} · read by {t.source}")
-            val = term_input(t, p)
-            absent = (not found) and st.checkbox("Not in this document", key=f"{p}nd_{t.key}")
-            ok = st.checkbox("I checked this value", key=f"{p}rv_{t.key}")
-            if ok and val is None and not absent:
-                st.caption(":orange[Type a value or tick \"Not in this document\".]")
-            values[t.key] = (val, absent)
-            done += ok and (val is not None or absent)
+            st.markdown(f"#### {gname}")
+            for t in ts:
+                found = t.status != "not_found" and t.quote
+                if t.key in SAFE_ONLY and not found and values.get("instrument", (None,))[0] == "priced":
+                    values[t.key] = (None, True)  # a SAFE-only term a priced document does not state
+                    done += 1
+                    na.append(TERM_LABELS[t.key])
+                    continue
+                with st.container(border=True):
+                    badge = (f":green-badge[found · page {t.page}]" if found else ":orange-badge[not found]")
+                    st.markdown(f"**{TERM_LABELS.get(t.key, t.key)}** {badge}")
+                    explain(t.key)
+                    if found:
+                        st.markdown(blockquote(t.quote))
+                        st.caption(f"Page {t.page} · read by {t.source}")
+                    val = term_input(t, p)
+                    if clean(t) and _same(val, t.value):
+                        grouped.append(t.key)
+                        values[t.key] = (val, False)
+                        continue
+                    if clean(t):
+                        st.caption("You changed this value, so it needs its own tick.")
+                    elif found:
+                        st.caption("Read from a keyword, not a number in the quote: check it on its own.")
+                    absent = (not found) and st.checkbox("Not in this document", key=f"{p}nd_{t.key}")
+                    ok = st.checkbox("I checked this value", key=f"{p}rv_{t.key}")
+                    if ok and val is None and not absent:
+                        st.caption(":orange[Type a value or tick \"Not in this document\".]")
+                    values[t.key] = (val, absent)
+                    done += ok and (val is not None or absent)
+            if grouped:
+                names = ", ".join(TERM_LABELS[k] for k in grouped)
+                if st.checkbox(f"I checked these {len(grouped)} values against their quotes: {names}",
+                               key=f"{p}grp_{gi}"):
+                    done += len(grouped)
+                    ticks[gname] = grouped
     if na:
         st.info(f"N/A for a priced round (not in this document): {', '.join(na)}.")
-    return values, done
+    return values, done, ticks
+
+
+def missing_terms(terms: list[Term]) -> list[str]:
+    """Keys the document seems to state but extraction did not find."""
+    inst = next((t.value for t in terms if t.key == "instrument"), None)
+    fn = getattr(mod("extract"), "expected_missing", None)
+    if fn:
+        try:
+            return list(fn(terms, inst))
+        except Exception:  # the check is advisory: fall back to the maths' own needs
+            logging.exception("expected_missing failed")
+    need = NEEDED["safe" if str(inst or "").startswith("safe") else "priced"]
+    return [t.key for t in terms if t.status == "not_found" and t.key in need]
 
 
 def confirm(terms: list[Term], values: dict) -> list[Term]:
@@ -365,32 +440,49 @@ def step_terms():
             if has_safe:
                 ss.safe_doc_terms = read_terms(ss.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
         st.rerun()
-    st.write("Each value below was read from your document. Compare it with the quote, fix it if needed, and tick "
-             "the box. Values marked *not found* need a value or \"Not in this document\".")
+    st.write("Each value below was read from your document. Compare it with the quote and fix it if needed. "
+             "Values whose quote checked out cleanly share one tick per group; changed, keyword-read and *not "
+             "found* values have their own tick. *Not found* needs a value or \"Not in this document\".")
+    missing = missing_terms(ss.terms) + (missing_terms(ss.safe_doc_terms) if has_safe else [])
+    if missing:
+        n = len(missing)
+        st.warning(f"{n} term{'s' if n != 1 else ''} the document seems to state {'were' if n != 1 else 'was'} "
+                   f"not found, please check {'them' if n != 1 else 'it'}: "
+                   + ", ".join(dict.fromkeys(TERM_LABELS.get(k, k) for k in missing)) + ".")
     st.subheader(f"From the term sheet ({files['term']})")
-    values, done = term_cards(ss.terms, "")
-    total = len(ss.terms)
+    values, done, ticks = term_cards(ss.terms, "")
+    total, all_ticks = len(ss.terms), {files["term"]: ticks}
     if has_safe:
         st.subheader(f"From the existing SAFE ({files['safe']})")
         st.caption("This SAFE converts in the round. Its cap and discount are used when the cap table has none.")
-        safe_values, safe_done = term_cards(ss.safe_doc_terms, "safe_")
+        safe_values, safe_done, all_ticks[files["safe"]] = term_cards(ss.safe_doc_terms, "safe_")
         done, total = done + safe_done, total + len(ss.safe_doc_terms)
     st.progress(done / total, text=f"{done} of {total} terms reviewed")
     if st.button("Confirm all reviewed terms", type="primary", disabled=done < total):
         ss.confirmed = confirm(ss.terms, values)
         ss.safe_doc_confirmed = confirm(ss.safe_doc_terms, safe_values) if has_safe else None
-        ss.log = {**ss.log, "terms": [{**asdict(t), "document": name, "confirmed_at": S.now_iso()}
-                                      for name, ts in ((files["term"], ss.confirmed),
-                                                       (files.get("safe"), ss.safe_doc_confirmed or []))
-                                      for t in ts]}
+        at = S.now_iso()
+        by = {(doc, k): f"group tick: {g}" for doc, gs in all_ticks.items() for g, ks in gs.items() for k in ks}
+        na = {(files["term"], k): "n/a for a priced round" for k in SAFE_ONLY
+              if values[k] == (None, True) and not ss.get(f"nd_{k}")}
+        by = {**na, **by}
+        ss.log = {**ss.log,
+                  "terms": [{**asdict(t), "document": name, "confirmed_at": at,
+                             "checked_by": by.get((name, t.key), "own tick")}
+                            for name, ts in ((files["term"], ss.confirmed),
+                                             (files.get("safe"), ss.safe_doc_confirmed or []))
+                            for t in ts],
+                  "term_group_ticks": [{"document": doc, "group": g, "terms": ks, "at": at}
+                                       for doc, gs in all_ticks.items() for g, ks in gs.items()]}
         st.rerun()
     if done < total:
-        st.caption("The confirm button unlocks when every card is ticked. There is no approve-all.")
+        st.caption("The confirm button unlocks when every group and card is ticked. There is no approve-all.")
 
 
 # ---------------------------------------------------------------- step 3: reveal
-def compute(over: dict | None = None, safe_over: dict | None = None) -> dict:
-    """The round maths on the confirmed terms. over / safe_over replace term values (clause counterfactuals)."""
+def compute(over: dict | None = None, safe_over: dict | None = None, drop_safes: bool = False) -> dict:
+    """The round maths on the confirmed terms. over / safe_over replace term values (clause counterfactuals).
+    drop_safes leaves out the earlier SAFEs that convert in this round (guess-gap attribution only)."""
     maths = mod("maths")
     t = {**{x.key: x.value for x in ss.confirmed}, **(over or {})}
     cap, assumptions = list(ss.docs["cap"]), []
@@ -407,7 +499,7 @@ def compute(over: dict | None = None, safe_over: dict | None = None) -> dict:
                            "and type the value from your document.")
 
     # Earlier SAFEs in the cap table with no shares yet convert together in this round
-    pending = [h for h in cap if h.cls == "safe" and h.shares <= 0]
+    pending = [] if drop_safes else [h for h in cap if h.cls == "safe" and h.shares <= 0]
     base = [h for h in cap if not (h.cls == "safe" and h.shares <= 0)]
     doc = {**{x.key: x.value for x in ss.safe_doc_confirmed or []}, **(safe_over or {})}
     earlier = []
@@ -487,7 +579,27 @@ def far_off(rel) -> bool:
     return rel is not None and round(rel, 2) >= 0.2  # same rounding as the "% off" label
 
 
-def show_gap(col, label, guess, actual, fmt):
+def driver_paths(r: dict, runway: float | None, cash, burn) -> dict:
+    """For each guessed metric: (start value, [(term, value after adding that term)]), headline term first.
+    Every value comes from compute() with the later terms neutralised; no LLM is involved."""
+    no_pref = {"liq_pref_multiple": 0.0, "participating": False, "participation_cap_multiple": None}
+    if r["instrument"] == "priced":
+        layers = [("the new investor's stake", compute({**no_pref, "option_pool_post_pct": 0.0}, drop_safes=True)),
+                  ("the earlier SAFE converting", compute({**no_pref, "option_pool_post_pct": 0.0})),
+                  ("the option-pool top-up", compute(no_pref)),
+                  ("the liquidation preference and participation", r)]
+    else:
+        layers = [("the new SAFE", compute(drop_safes=True)), ("the earlier SAFE converting", r)]
+    own0 = r["before"].get(r["holder"], 0.0)
+    out = {"dilution_pts": (0.0, [(n, x["dilution_pts"]) for n, x in layers]),
+           "payout_20m": (own0 * 20e6, [(n, x["payout_20m"]) for n, x in layers])}
+    if runway is not None:
+        out["runway_months"] = (0.0, [("the new money from this round", r["amount"] / burn),
+                                      ("the cash already in the bank", runway)])
+    return out
+
+
+def show_gap(col, label, guess, actual, fmt, why: dict | None = None):
     with col.container(border=True):
         st.markdown(f"**{label}**")
         st.markdown(f"Your guess: {fmt(guess)}")
@@ -498,8 +610,15 @@ def show_gap(col, label, guess, actual, fmt):
         if abs(guess - actual) < 1e-9:
             st.markdown(":green-background[Guess matches the maths]")
             return
-        text = f"Guess {fmt(abs(guess - actual))} too {'high' if guess > actual else 'low'} ({rel:.0%} off)"
+        text = f"Gap: guess {fmt(abs(guess - actual))} too {'high' if guess > actual else 'low'} ({rel:.0%} off)"
         st.markdown(f":orange-background[**{text}**]" if far_off(rel) else f":gray-background[{text}]")
+        if why and why["driver"]:
+            st.markdown(f"Most of the gap: **{why['driver']}** ({fmt(why['share'])} of it).")
+            explain(next((k for w, k in (("pool", "option_pool_post_pct"), ("preference", "liq_pref_multiple"))
+                          if w in why["driver"]), None))
+        elif why:
+            st.caption("No single term in this round explains the gap: your guess is past what every term "
+                       "together does.")
 
 
 def step_reveal():
@@ -530,8 +649,23 @@ def step_reveal():
             ("Runway after the round", g["runway_months"], runway, lambda x: f"{x:.1f} months")]
     far = sum(far_off(off_by(gu, ac)) for _, gu, ac, _ in gaps)
     st.subheader(f"{far} of {len(gaps)} guesses are 20 % or more away from the maths")
-    for col, (label, guess, actual, fmt) in zip(st.columns(3), gaps):
-        show_gap(col, label, guess, actual, fmt)
+    try:
+        paths = driver_paths(r, runway, cash, burn)
+    except (ValueError, Friendly):  # attribution is extra: the reveal still shows without it
+        logging.exception("Guess-gap attribution failed")
+        paths = {}
+    whys, gap_log = [], []
+    for key, (label, guess, actual, fmt) in zip(("dilution_pts", "payout_20m", "runway_months"), gaps):
+        why = S.gap_driver(guess, *paths[key]) if key in paths and actual is not None else None
+        whys.append(why)
+        gap_log.append({"metric": key, "guess": guess, "maths": actual,
+                        "gap": None if actual is None else guess - actual,
+                        "main_driver": why and why["driver"], "driver_share": why and why["share"],
+                        "terms": why and why["parts"]})
+    for col, (label, guess, actual, fmt), why in zip(st.columns(3), gaps, whys):
+        show_gap(col, label, guess, actual, fmt, why)
+    st.caption("The main driver is computed by adding the terms one at a time (headline term first) and taking "
+               "the term whose step covers most of the distance between your guess and the maths.")
     for a in r["assumptions"]:
         st.info(a)
 
@@ -585,7 +719,7 @@ def step_reveal():
         "payout_20m": r["payout_20m"], "runway_months": runway, "price_per_share": res.price_per_share,
         "new_pool_shares": res.new_pool_shares, "ownership_before": before,
         "ownership_after": res.ownership_after, "waterfall": r["table"], "assumptions": r["assumptions"],
-        "notes": res.notes}}
+        "notes": res.notes}, "guess_gaps": gap_log}
 
 
 # ---------------------------------------------------------------- steps 4-5: decision cards
@@ -693,6 +827,8 @@ def clause_cost(c) -> str:
         logging.exception("Clause cost for %s could not be computed", c.clause)
         return ""
     deltas = [(x["exit"], y.get(holder, 0.0) - x.get(holder, 0.0)) for x, y in zip(t0, t1)]
+    if not scenario:  # the down-round scenario is not this round: kept out of the report's 20M total
+        ss.clause_cost20[c.clause] = dict(deltas).get(20e6)
     return cl.cost_line(label, holder, deltas, (own1.get(holder, 0.0) - own0.get(holder, 0.0)) * 100, scenario)
 
 
@@ -700,6 +836,7 @@ def step_clauses():
     st.header("Clauses vs public standards")
     if ss.clauses is None:
         compare = mod("clauses").compare
+        ss.clause_cost20 = {}
         ss.clauses = [replace(c, cost=clause_cost(c)) for c in
                       compare(ss.confirmed) + [replace(c, clause=f"{c.clause} (existing SAFE)")
                                                for c in compare(ss.safe_doc_confirmed or [])]]
@@ -715,6 +852,7 @@ def step_clauses():
             for c in matching:
                 st.markdown(f"- **{md_escape(c.clause)}**" + (f" (page {c.page})" if c.page else "")
                             + f": {md_escape(c.what_changes)}")
+                explain(CLAUSE_KEYS.get(c.clause.replace(" (existing SAFE)", "")))
             done = S.acknowledged(ss.log)
             if st.checkbox("I read these and they match the standard", key="ack_matching", value=done,
                            disabled=done) and not done:
@@ -730,6 +868,7 @@ def step_clauses():
     def render(c):
         st.markdown(f"**{md_escape(c.clause)}** " + (":orange-badge[differs from standard]" if c.differs
                                                      else ":green-badge[matches standard]"))
+        explain(CLAUSE_KEYS.get(c.clause.replace(" (existing SAFE)", "")))
         a, b = st.columns(2)
         with a:
             st.markdown("**Public standard**")
@@ -812,8 +951,31 @@ def step_whatif():
 
 
 # ---------------------------------------------------------------- step 6: report
+def report_summary():
+    """One screen on top of the report. Plain elements: a bordered container here kept stale children in AppTest."""
+    m, holder = ss.log.get("maths") or {}, ss.log["guesses"]["holder"]
+    st.subheader(f"Summary for {md_escape(holder)}")
+    c = st.columns(3)
+    c[0].metric("Dilution", "not computed" if m.get("dilution_pts") is None else f"{m['dilution_pts']:.1f} pts")
+    c[1].metric("Payout at a €20M exit", eur(m.get("payout_20m")))
+    c[2].metric("Runway", "not computed" if m.get("runway_months") is None else f"{m['runway_months']:.1f} months")
+    differing = [c.clause for c in ss.clauses or [] if c.differs]
+    costed = {k: ss.clause_cost20[k] for k in differing if ss.clause_cost20.get(k) is not None}
+    total = sum(costed.values())
+    lines = [f"Deck vs model conflicts: **{len(ss.conflicts or [])}**.",
+             f"Clauses that differ from the public standard: **{len(differing)}**."]
+    if costed:
+        amt = ("the same" if abs(total) < 0.5 else f"€{abs(total):,.0f} {'more' if total > 0 else 'less'}")
+        lines.append(f"With the standard terms instead, {md_escape(holder)} would receive **{amt}** at a €20M exit "
+                     f"(sum over {len(costed)} costed clause{'s' if len(costed) != 1 else ''}).")
+    if missing := [k for k in differing if k not in costed]:
+        lines.append(f"Not costed in this total: {md_escape(', '.join(missing))}.")
+    st.markdown("  \n".join(lines))
+
+
 def step_report():
     st.header("Report")
+    report_summary()
     step_whatif()
     st.subheader("Your guesses vs the maths")
     m = ss.log.get("maths") or {}
@@ -825,6 +987,18 @@ def step_report():
                                for r in rows]),
                  hide_index=True, width="stretch",
                  column_config={c: st.column_config.NumberColumn(format="localized") for c in ("Your guess", "Maths", "Gap")})
+    drivers = [g for g in ss.log.get("guess_gaps") or [] if g.get("main_driver")]
+    if drivers:
+        st.caption("Main driver of each gap: " + "; ".join(
+            f"{dict(dilution_pts='dilution', payout_20m='payout at €20M', runway_months='runway')[g['metric']]}: "
+            f"{g['main_driver']}" for g in drivers) + ".")
+
+    st.subheader("Your decisions")
+    rows = S.decisions_table(ss.log)
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    else:
+        st.caption("No conflicts or differing clauses needed a decision.")
 
     st.subheader("Negotiate list")
     md = S.negotiate_markdown(ss.log)
@@ -879,6 +1053,11 @@ def sidebar():
             st.caption("Kept in this browser session's memory only; never saved or logged.")
             for p, label in (("groq", "Groq API key"), ("gemini", "Gemini API key"), ("openrouter", "OpenRouter API key")):
                 st.text_input(label, type="password", key=f"key_{p}", disabled=bool(ss.get("no_llm") or ss.get("local_only")))
+        calls = ss.get("calls") or []
+        used = sorted({c.provider for c in calls if c.ok}) or ["none"]
+        st.caption(f"This session: {len(calls)} AI call{'s' if len(calls) != 1 else ''} · "
+                   f"{sum(c.prompt_tokens + c.completion_tokens for c in calls):,} tokens · "
+                   f"provider: {', '.join(used)} · €0")
         st.divider()
         if st.button("Start over"):
             reset_all()
@@ -891,6 +1070,7 @@ def main():
     sidebar()
     step = ss.step
     st.title("Round Check")
+    st.markdown(f"**Step {step + 1} of {len(STEPS)}: {STEPS[step].lower()}**")
     st.progress(step / (len(STEPS) - 1),
                 text=" › ".join(f"**{s}**" if i == step else s for i, s in enumerate(STEPS)))
     for n in ss.notices:

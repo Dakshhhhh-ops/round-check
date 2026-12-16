@@ -4,33 +4,34 @@ The task: a founder checks a seed round before replying to the investor. This pa
 
 ## (a) Measured: app compute and founder action count, not human time
 
-Command, run on 15 Dec 2026 on a Windows 11 laptop with Python 3.14.3:
+Command, run on 16 Dec 2026 on a Windows 11 laptop with Python 3.14.3:
 
 ```
 python scripts/time_app_run.py --before
 ```
 
-The script drives the real `app.py` with Streamlit's `AppTest` on the sample company in No-LLM mode. It goes from "Load the sample company" to the Report step: it locks three guesses, ticks every term card, decides every conflict and differing clause with a reason, and ticks the matching-clauses card. `--before` also drives the last committed `app.py` (`git show HEAD:app.py`) through the same flow on the same modules, so the two runs can be compared. `tests/test_app.py` uses the same driver.
+The script drives the real `app.py` with Streamlit's `AppTest` on the sample company in No-LLM mode. It goes from "Load the sample company" to the Report step: it locks three guesses, ticks every term group and term card, decides every conflict and differing clause with a reason, and ticks the matching-clauses card. `--before` also drives the last committed `app.py` (`git show HEAD:app.py`) through the same flow on the same modules, so the two runs can be compared. `tests/test_app.py` uses the same driver.
 
 Output, quoted as printed:
 
 ```
-python 3.14.3, sample company, No-LLM mode, 2026-12-15 02:34
+python 3.14.3, sample company, No-LLM mode, 2026-12-16 21:48
 == before (git HEAD app.py)
-  wall time per step (s): files 3.20, guesses 0.42, terms 2.34, reveal 0.78, conflicts 1.85, clauses 2.95, report 0.23; total 11.76
-  founder actions: ticks 23, guesses typed 3, choices 15, reasons written 15, button clicks 18 (+6 Next) = 74 actions
-== after (working tree app.py)
-  wall time per step (s): files 1.17, guesses 0.46, terms 0.98, reveal 0.76, conflicts 1.72, clauses 2.11, report 0.30; total 7.50
+  wall time per step (s): files 1.35, guesses 0.32, terms 0.79, reveal 0.46, conflicts 1.05, clauses 1.06, report 0.18; total 5.21
   founder actions: ticks 18, guesses typed 3, choices 9, reasons written 9, button clicks 12 (+6 Next) = 51 actions
+== after (working tree app.py)
+  wall time per step (s): files 0.81, guesses 0.39, terms 0.73, reveal 0.43, conflicts 1.31, clauses 1.34, report 0.22; total 5.23
+  founder actions: ticks 12, guesses typed 3, choices 9, reasons written 9, button clicks 12 (+6 Next) = 45 actions
 ```
 
 How to read it:
 
-- **Wall time** is the time the app takes to run each step, including AppTest overhead. Nobody is reading or typing, so this is not the time a founder spends. Most of the "files" step is PDF parsing. That cost depends on machine load and on run order (the "before" run goes first), so this page does not claim the before/after time gap as a result.
-- **Founder actions** fell from 74 to 51 on the sample. The cuts:
-  - The 3 SAFE-only terms (valuation cap, discount, MFN) on a priced term sheet that does not state them now show as one "N/A for a priced round" line. Before, they were 3 cards with 2 ticks each: 6 ticks gone.
-  - The 6 clauses that match the public standard now share one acknowledgement tick, logged with a timestamp. Before, each needed a choice, a reason and a save: 6 choices, 6 reasons and 6 clicks gone, 1 tick added.
-  - Unchanged: 3 locked guesses, 17 term ticks, 5 conflicts and 4 differing clauses, each with a choice and a written reason.
+- **Wall time** is the time the app takes to run each step, including AppTest overhead. Nobody is reading or typing, so this is not the time a founder spends. It depends on machine load and run order, so this page does not claim a before/after time gap as a result.
+- **Founder actions** fell from 51 to 45 on the sample. The cut is all in the term ticks, 18 to 12:
+  - Term cards are now grouped (price and amount, preference, governance and rights). Values whose quote checked out cleanly and that the founder has not changed share one tick per group. On the sample that is 4 group ticks covering 10 values, where there were 10 card ticks.
+  - Yes/no and category values that regex read from a keyword (instrument, participation, anti-dilution, pro rata, MFN on the SAFE) keep their own tick: 7 ticks, as before. So does any value the founder edits, and any value that was not found.
+  - Unchanged: 3 locked guesses, 1 matching-clauses acknowledgement, 5 conflicts and 4 differing clauses, each with a choice and a written reason. No checkpoint was removed and there is still no approve-all.
+- An earlier change, measured the same way on 15 Dec 2026, took the count from 74 to 51 (6 ticks on SAFE-only cards that do not apply to a priced round, and a choice, a reason and a save for each of the 6 clauses that already match the standard).
 
 The pipeline without the UI is timed by `python scripts/eval_sample.py`. Its timing line on 15 Dec 2026 read `parse 2.748s, extract 0.014s, maths+reconcile+clauses 0.024s, total 2.786s`. With an LLM, extraction takes longer; see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 

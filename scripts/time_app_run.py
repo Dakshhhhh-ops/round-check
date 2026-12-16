@@ -28,7 +28,7 @@ st_logger.set_log_level("error")  # hide the "missing ScriptRunContext" bare-mod
 
 # Non-widget session keys carried over when the AppTest is re-created (stale widget ids after a confirm).
 CARRY = ("step", "log", "docs", "terms", "confirmed", "safe_doc_terms", "safe_doc_confirmed", "result", "conflicts",
-         "clauses", "notices", "safe_caps", "calls", "unchecked", "no_llm")
+         "clauses", "notices", "safe_caps", "calls", "unchecked", "no_llm", "clause_cost20")
 
 
 class Flow:
@@ -111,7 +111,8 @@ def drive(app: Path, guesses=(8.0, 7.5e6, 18.0), timeout: int = 120, checks=None
     def terms():
         f.next()
         boxes = [c.key for c in f.at.checkbox]
-        for key in [k for k in boxes if "nd_" in k] + [k for k in boxes if "rv_" in k]:  # "Not in" first
+        # "Not in" first, then own ticks and one tick per group of clean values
+        for key in [k for k in boxes if "nd_" in k] + [k for k in boxes if "rv_" in k or "grp_" in k]:
             f.at.checkbox(key=key).check()
             f.actions["ticks"] += 1
         f.run()

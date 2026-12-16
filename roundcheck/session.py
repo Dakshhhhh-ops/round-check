@@ -114,6 +114,32 @@ def guess_gaps(guesses: dict, maths: dict) -> list[dict]:
     return rows
 
 
+def gap_driver(guess: float, start: float, steps: list[tuple[str, float]]) -> dict:
+    """Which term explains most of the gap between a guess and the maths.
+
+    steps: (term, value after adding that term) in order from start; the last value is the maths. Each term's
+    share of the gap is the part of its move that lies between the guess and the maths. The term with the
+    largest share is the main driver (None when no term's move lies between them)."""
+    final = steps[-1][1] if steps else start
+    lo, hi = sorted((guess, final))
+    parts, prev = [], start
+    for term, v in steps:
+        a, b = sorted((prev, v))
+        parts.append({"term": term, "moves": v - prev, "share_of_gap": max(0.0, min(b, hi) - max(a, lo))})
+        prev = v
+    best = max(parts, key=lambda p: p["share_of_gap"], default=None)
+    if not best or best["share_of_gap"] <= 1e-9:
+        return {"driver": None, "share": 0.0, "parts": parts}
+    return {"driver": best["term"], "share": best["share_of_gap"], "parts": parts}
+
+
+def decisions_table(log: dict) -> list[dict]:
+    """Every conflict and differing-clause decision: item, the founder's choice, reason and timestamp."""
+    kinds = {"conflict": "Deck vs model", "clause": "Clause"}
+    return [{"Type": kinds[d["kind"]], "Item": d["subject"], "Your choice": d["choice_label"], "Reason": d["reason"],
+             "At (UTC)": d["at"]} for d in log.get("decisions", []) if d["kind"] in kinds]
+
+
 def negotiate_markdown(log: dict) -> str:
     """Markdown list of what the founder marked to negotiate, ask about, or fix. States facts and their own reasons."""
     ds = log.get("decisions", [])

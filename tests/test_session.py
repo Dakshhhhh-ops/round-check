@@ -134,3 +134,27 @@ def test_negotiate_markdown_has_calibration_and_cost():
     md = s.negotiate_markdown(log)
     assert "## Calibration" in md and "gap -4.5" in md and "gap -13.0" in md
     assert "Against the standard: With the standard 1x" in md
+
+
+def test_gap_driver_names_the_term_between_guess_and_maths():
+    # runway: raise gives 20 months, cash 11 more; a guess of 18 misses mostly the cash
+    out = s.gap_driver(18.0, 0.0, [("the raise", 20.0), ("the cash", 31.0)])
+    assert out["driver"] == "the cash" and out["share"] == pytest.approx(11.0)
+    assert [p["share_of_gap"] for p in out["parts"]] == pytest.approx([2.0, 11.0])
+    # payout path goes down from the no-round value; guess above the start: every step is inside the gap
+    out = s.gap_driver(10.0, 9.0, [("stake", 7.5), ("pool", 7.0), ("pref", 6.0)])
+    assert out["driver"] == "stake" and out["share"] == pytest.approx(1.5)
+    # guess beyond the maths on the far side: no term explains it
+    assert s.gap_driver(20.0, 0.0, [("stake", 9.0), ("pool", 12.0)])["driver"] is None
+    assert s.gap_driver(5.0, 5.0, [])["driver"] is None
+
+
+def test_decisions_table_lists_conflicts_and_clauses_only():
+    log = s.add_decision(s.new_log(), "conflict", "ARR", "model_right", "Model has the audited ARR",
+                         at="2026-12-09T10:00:00+00:00")
+    log = s.add_decision(log, "clause", "Participation", "negotiate", "Uncapped is above our plan")
+    log = s.add_decision(log, "whatif", "No participation", "propose", "Lead with this one in the call")
+    log = s.acknowledge_matching(log, ["Pro rata"])
+    rows = s.decisions_table(log)
+    assert [r["Item"] for r in rows] == ["ARR", "Participation"]
+    assert rows[0]["Your choice"] == "Model is right" and rows[0]["At (UTC)"] == "2026-12-09T10:00:00+00:00"
