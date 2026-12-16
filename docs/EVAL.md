@@ -106,4 +106,4 @@ On the SAFE, the LLM returned `instrument = "SAFE_post"` instead of `"safe_post"
 
 - On the sample, regex alone now gets 17/17 terms, 6/6 claims and 5/5 conflicts with none false. This is fitted: the rules were written against this sample.
 - The free hosted model (OpenRouter `nvidia/nemotron-3.5-super-vl:free`) matched that in 3 calls and about 16 s per document. Local qwen3:4b needed 4 calls and about 145 s per document, and missed one SAFE term.
-- Every number here comes from one synthetic company. For generalisation, read the held-out set 2 numbers in [EVAL_HELDOUT.md](EVAL_HELDOUT.md): regex reaches 0.568 recall on terms there.
+- Every number here comes from one synthetic company. For generalisation, read the held-out set 2 numbers in [EVAL_HELDOUT.md](EVAL_HELDOUT.md): regex reaches 0.568 recall on terms there, and the hosted free LLM chain plus regex reaches 0.727 (32 / 44 terms, 10 / 10 deck claims).

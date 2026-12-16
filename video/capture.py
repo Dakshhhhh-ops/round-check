@@ -177,11 +177,19 @@ def run(page, mark):
                 if page.get_by_text("All decided.").count():
                     break
                 c.wait_for()
-            head = c.inner_text().split("\n", 1)[0]
+            try:
+                head = c.inner_text(timeout=5000).split("\n", 1)[0]
+            except PWError:
+                if page.get_by_text("All decided.").count():
+                    break  # the last save's rerun removed the card we were holding
+                raise
             choice, reason = next((v for k, v in calls.items() if k.lower() in head.lower()), default)
+            opt = c.get_by_text(choice, exact=True)
+            if not opt.count() and page.get_by_text("All decided.").count():
+                break  # stale card from before the last save's rerun
             c.evaluate("e => e.scrollIntoView({block: 'start', behavior: 'smooth'})")  # show the card header first
             page.wait_for_timeout(2200)  # let the viewer read both sides
-            click(c.get_by_text(choice, exact=True), 300)
+            click(opt, 300)
             type_into(c.locator('textarea[aria-label^="Your reason"]').first, reason, delay=25)
             click(c.get_by_role("button", name="Save this decision"), 900)
             print("decided", head.encode("ascii", "replace").decode(), "->", choice)

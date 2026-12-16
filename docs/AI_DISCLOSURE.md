@@ -8,8 +8,8 @@ Round Check uses an LLM for one job only: turning document text into structured 
 |---|---|---|---|---|---|
 | 1 | Groq | `openai/gpt-oss-20b` (open-weight) | free tier, own key (`GROQ_API_KEY` or sidebar) | first choice for extraction | yes, to Groq |
 | 2 | Google Gemini (OpenAI-compatible endpoint) | `gemini-2.5-flash-lite` | free tier, own key (`GEMINI_API_KEY`) | fallback if Groq is missing, rate-limited or failing | yes, to Google |
-| 3 | OpenRouter | `google/gemma-4-31b-it:free` (open-weight) | free model, own key (`OPENROUTER_API_KEY`) | second fallback | yes, to OpenRouter and its upstream host |
-| 4 | Ollama (local) | `qwen3:8b` (open-weight) | free, runs on your machine | last fallback; the only provider in "local only" mode | no |
+| 3-5 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, then `meta/muse-ember-1.1:free`, then `google/gemma-4-31b-it:free` | free models, own key (`OPENROUTER_API_KEY`) | next fallbacks, tried in that order | yes, to OpenRouter and its upstream host |
+| 6 | Ollama (local) | `qwen3:4b` (open-weight; change with `ROUNDCHECK_OLLAMA_MODEL`) | free, runs on your machine | last fallback, tried only if a 1 s probe of `127.0.0.1:11434` answers; the only provider in "local only" mode | no |
 | — | none | regex patterns in `roundcheck/extract.py` | n/a | used when no provider answers | no |
 
 All calls use `temperature: 0` and JSON mode. A provider without a key is skipped. No paid model is used at runtime, and none is needed. The sample mode works with no key at all.
@@ -18,16 +18,16 @@ Other runtime tools, none of them AI: pdfplumber, python-docx and openpyxl for r
 
 ## Calls per run
 
-`extract.py` contains two `chat_json` calls:
+`extract.py` makes these `chat_json` calls:
 
-- `extract_terms`: 1 call per term sheet or SAFE.
+- `extract_terms`: 1 call per term sheet or SAFE, plus at most 1 repair call (`repair_terms`). The repair call re-asks only for keys whose quote failed the word-for-word check, or that the maths needs and nobody found, and only sends the pages that matter. Its answers pass the same quote check. One round, whatever it returns.
 - `extract_claims`: 1 call per deck.
 
-The sample pack (term sheet + SAFE + deck) therefore needs **3 successful calls**. Each provider gets at most one JSON-repair retry, so the worst case is 2 attempts × 4 providers × 3 documents = 24 attempts before falling back to regex. Every attempt, successful or not, is listed in the app's call log with its token counts.
+The sample pack (term sheet + SAFE + deck) needs **3 successful calls**, or up to 5 if both term documents need a repair round. Each provider gets at most one JSON-repair retry, and a provider that rate-limits or fails passes the call to the next one in the table. Every attempt, successful or not, is listed in the app's call log with its token counts.
 
 ## Measured tokens
 
-Measured on 9 December 2026 on the sample pack, with local Ollama `qwen3:8b` (Q4_K_M) and `local_only=True`, on a Windows 11 laptop. Token counts are the `usage` fields Ollama returns, read from `llm.CALL_LOG`. Command: `python scripts/eval_sample.py --local`.
+This section is a dated record from older code (default model then `qwen3:8b`, no repair round). Measured on 9 December 2026 on the sample pack, with local Ollama `qwen3:8b` (Q4_K_M) and `local_only=True`, on a Windows 11 laptop. Token counts are the `usage` fields Ollama returns, read from `llm.CALL_LOG`. Command: `python scripts/eval_sample.py --local`.
 
 | Call | Text sent (chars) | Prompt tokens | Completion tokens | Wall time | Result |
 |---|---|---|---|---|---|

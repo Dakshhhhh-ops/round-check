@@ -69,7 +69,17 @@ Regex only (`python scripts/eval_heldout.py --regex`, scored per key against the
 
 The fitted row only shows that the misses are fixed. The first-run rows are the honest generalisation numbers.
 
+Same set 2 with the free hosted model chain plus regex fill (`python scripts/eval_heldout.py --set 2 --hosted`, 15 Dec, `eval/results_heldout2_hosted_2026-12-15.json`):
+
+| Run | Terms correct | Precision | Recall | Deck claims | Notes |
+|---|---|---|---|---|---|
+| Set 2, hosted free LLM + regex | 32 / 44 | 0.914 | 0.727 | 10 / 10 | 12 calls, all answered; 4 were repair calls; 21 s per document; the quote check rejected 12 LLM values (2 quotes not word for word, 10 values not in their quote) |
+
+The regex score on set 2 was the same before and after the code changes made between the two runs (25 / 44 both times), so set 2 was not used to tune the rules. The LLM adds 7 terms and 4 deck claims over regex alone. The board-seat count is still the weakest key (1 of 3).
+
 ## How it compares
+
+**Why not Carta or a spreadsheet?** A cap-table tool such as Carta, or a spreadsheet, does the round maths well once the terms are typed in. Round Check does the steps around that maths: it reads the terms out of the documents and shows the quote for each one, it checks the deck against the model, and it prices each non-standard clause in EUR at each exit. It also makes the founder commit to a guess before showing the answer. It is a check to run before replying to the investor, not a cap-table system of record.
 
 Round maths is not new. Cap-table tools and spreadsheet templates model a round once you type the terms in, and open-source round calculators exist (dansemler/term-sheet-analyzer, spillpoint). Closing.WTF ([Devpost](https://devpost.com/software/closing-wtf)) flags off-market clauses with citations, for mortgage closing documents. Steelman ([GitHub](https://github.com/aaditkedia/steelman)) reads a founder's deck and asks mock-partner questions. Analysts have deck-consistency tools too (Macabacus Deck Check, UpSlide, Model ML AutoCheck; we saw these in search results only and did not test them). What we did not find in one tool: the term sheet, the founder's own model and the deck read together, with the deck reconciled against the model; extraction where every value carries a quote checked word for word; a guess locked before the maths, to calibrate the founder's instinct; and the cost of each non-standard clause in EUR at each exit. Source: our research notes (`idea_research.md` and panel notes, 9 Dec 2026), not a market study.
 
