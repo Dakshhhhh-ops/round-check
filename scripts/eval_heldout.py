@@ -1,18 +1,23 @@
-"""Score extraction on the HELD-OUT set (eval/heldout_gold.json), which the extractor was never tuned on.
+"""Score extraction on a HELD-OUT set the extractor was not written against.
 
-python eval/make_heldout.py               # build the PDFs + gold once
-python scripts/eval_heldout.py            # regex-only mode, then LLM mode on local Ollama (qwen3:8b, slow)
-python scripts/eval_heldout.py --regex    # regex-only mode only (no network)
-python scripts/eval_heldout.py --llm --ollama-timeout=900   # LLM mode only, longer per-call timeout than the app's
+python eval/make_heldout.py                          # build set 1 (8 docs + 3 decks) once
+python eval/make_heldout2.py                         # build set 2 (6 docs + 2 decks) once; never tune on it
+python scripts/eval_heldout.py                       # set 1, regex only (no network)
+python scripts/eval_heldout.py --set 2 --regex       # set 2, regex only
+python scripts/eval_heldout.py --hosted              # LLM on the hosted free chain (Groq/Gemini/OpenRouter :free), then Ollama if up
+python scripts/eval_heldout.py --llm --ollama-timeout 900   # LLM on local Ollama only
 
-Writes eval/results.json (each mode run replaces only its own entry).
+Writes eval/results_<set>_<mode>_<date>.json (or --out). Never writes eval/results.json, which holds the
+committed first run of set 1, and never overwrites an existing *first_run* file.
 Per key: precision = correct / extracted, recall = correct / in gold, value accuracy = correct / (extracted and in gold).
 """
 from __future__ import annotations
 
+import argparse
 import datetime
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -108,8 +113,8 @@ def per_key(rows: list[dict]) -> dict:
 
 
 def run(mode: str, gold: dict) -> dict:
-    use_llm = mode == "llm"
-    kw = {"use_llm": True, "local_only": True} if use_llm else {"use_llm": False}
+    use_llm = mode != "regex"
+    kw = {"use_llm": True, "local_only": mode == "llm"} if use_llm else {"use_llm": False}
     raw = {}
     real_chat = extract.chat_json
 
@@ -117,9 +122,10 @@ def run(mode: str, gold: dict) -> dict:
         try:
             data, log = real_chat(*a, **k)
         except llm.LLMUnavailable as e:
-            raw["error"] = str(e)[:300]
+            raw["repair_error" if "data" in raw else "error"] = str(e)[:300]
             raise
-        raw["data"] = data
+        raw.setdefault("data", data)  # audit the first reply; a repair_terms reply must not overwrite it
+        raw["repairs"] = raw.get("repairs", 0) + (k.get("purpose") == "repair_terms")
         return data, log
 
     extract.chat_json = spy
@@ -143,55 +149,80 @@ def run(mode: str, gold: dict) -> dict:
                 entry["calls"] = [{"provider": c.provider, "model": c.model, "ok": c.ok, "prompt_tokens": c.prompt_tokens,
                                    "completion_tokens": c.completion_tokens, "error": c.error[:200]} for c in calls]
                 entry["llm_error"] = raw.get("error", "")
+                entry["repair_calls"] = raw.get("repairs", 0)
                 entry["quote_audit"] = audit_llm(d["kind"], raw["data"], pages) if "data" in raw else None
             docs.append(entry)
             print(f"[{mode}] {doc_id}: {entry['correct']}/{entry['gold']} correct, {entry['seconds']}s"
                   + (f", {len(calls)} call(s), llm_error={entry['llm_error'][:80]!r}" if use_llm else ""), flush=True)
     finally:
         extract.chat_json = real_chat
-    out = {"mode": "regex only (use_llm=False)" if not use_llm else f"LLM on local Ollama {llm.OLLAMA_MODEL} + regex fill",
+    label = {"regex": "regex only (use_llm=False)",
+             "llm": f"LLM on local Ollama {llm.OLLAMA_MODEL} only (local_only=True) + regex fill",
+             "hosted": "LLM on the free chain (local_only=False): " + llm.provider_chain_label() + " + regex fill"}
+    out = {"mode": label[mode],
            "terms": per_key(term_rows), "claims": per_key(claim_rows), "docs": docs,
            "seconds_total": round(sum(x["seconds"] for x in docs), 1),
            # extract.py changes while the team works: pin which version these numbers belong to
            "measured_at": datetime.datetime.now().isoformat(timespec="seconds"),
            "extract_py_sha256": hashlib.sha256((ROOT / "roundcheck" / "extract.py").read_bytes()).hexdigest()[:12]}
     if use_llm:
-        out["ollama_timeout_s"] = llm.TIMEOUT.get("ollama", llm.DEFAULT_TIMEOUT)
+        out["ollama_timeout_s"] = llm.ollama_timeout(mode == "llm")
         calls = [c for x in docs for c in x["calls"]]
         audits = [x["quote_audit"] for x in docs if x["quote_audit"]]
         out["llm"] = {"calls": len(calls), "calls_ok": sum(c["ok"] for c in calls),
                       "prompt_tokens": sum(c["prompt_tokens"] for c in calls),
                       "completion_tokens": sum(c["completion_tokens"] for c in calls),
                       "docs_where_llm_failed": [x["doc"] for x in docs if x["llm_error"]],
+                      "repair_calls": sum(x["repair_calls"] for x in docs),
+                      "seconds_per_doc": round(sum(x["seconds"] for x in docs) / max(1, len(docs)), 1),
                       "llm_items_with_value": sum(a["items"] for a in audits),
                       "rejected_quote_not_verbatim": sum(len(a["quote_not_verbatim"]) for a in audits),
                       "rejected_value_not_in_quote": sum(len(a["value_not_in_quote"]) for a in audits)}
     return out
 
 
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Score extraction on a held-out set. Default: set 1, regex only.")
+    m = ap.add_mutually_exclusive_group()
+    m.add_argument("--regex", dest="mode", action="store_const", const="regex", help="regex only, no network (default)")
+    m.add_argument("--llm", dest="mode", action="store_const", const="llm", help="LLM on local Ollama only")
+    m.add_argument("--hosted", dest="mode", action="store_const", const="hosted",
+                   help="LLM on the hosted free chain (local_only=False)")
+    ap.add_argument("--set", choices=("1", "2"), default="1", help="held-out set 1 (heldout_gold.json) or 2 (heldout2_gold.json)")
+    ap.add_argument("--ollama-timeout", type=int, help="seconds per Ollama call (overrides the default)")
+    ap.add_argument("--cache", action="store_true", help="opt in to the on-disk LLM answer cache (off by default)")
+    ap.add_argument("--out", help="result file (default eval/results_<set>_<mode>_<date>.json)")
+    ap.set_defaults(mode="regex")
+    return ap.parse_args(argv)  # unknown flags exit with usage before anything is written
+
+
 def main(argv: list[str]) -> int:
-    gold_path = EVAL / "heldout_gold.json"
+    args = parse_args(argv)
+    tag = "heldout" if args.set == "1" else "heldout2"
+    gold_path = EVAL / f"{tag}_gold.json"
     if not gold_path.exists():
-        print("eval/heldout_gold.json missing: run python eval/make_heldout.py first")
+        print(f"{gold_path.name} missing: run python eval/make_{tag}.py first")
         return 1
+    out = Path(args.out) if args.out else EVAL / f"results_{tag}_{args.mode}_{datetime.date.today().isoformat()}.json"
+    if out.resolve() == (EVAL / "results.json").resolve() or ("first_run" in out.name and out.exists()):
+        print(f"refusing to overwrite {out}: it is a committed first-run record")
+        return 2
+    if args.ollama_timeout:
+        os.environ["ROUNDCHECK_OLLAMA_TIMEOUT"] = str(args.ollama_timeout)
+    if args.cache:
+        os.environ["ROUNDCHECK_CACHE"] = "1"
     gold = json.loads(gold_path.read_text(encoding="utf-8"))
-    res_path = EVAL / "results.json"
-    results = json.loads(res_path.read_text(encoding="utf-8")) if res_path.exists() else {}
-    for a in argv:  # the app uses llm.TIMEOUT; a slow laptop GPU can need more for one whole document
-        if a.startswith("--ollama-timeout="):
-            llm.TIMEOUT["ollama"] = int(a.split("=", 1)[1])
-    modes = ["regex"] if "--regex" in argv else ["llm"] if "--llm" in argv else ["regex", "llm"]
-    for mode in modes:
-        r = run(mode, gold)
-        results[mode] = r
-        res_path.write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
-        for part in ("terms", "claims"):
-            t = r[part]["total"]
-            print(f"[{mode}] {part}: precision {t['precision']}, recall {t['recall']}, value accuracy "
-                  f"{t['value_accuracy']} ({t['correct']} correct / {t['gold']} gold / {t['extracted']} extracted)")
-        if "llm" in r:
-            print(f"[{mode}] llm: {r['llm']}")
-    print(f"saved {res_path}")
+    r = run(args.mode, gold)
+    r["set"] = tag
+    r["command"] = "python scripts/eval_heldout.py " + " ".join(argv)
+    out.write_text(json.dumps(r, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    for part in ("terms", "claims"):
+        t = r[part]["total"]
+        print(f"[{args.mode}] {part}: precision {t['precision']}, recall {t['recall']}, value accuracy "
+              f"{t['value_accuracy']} ({t['correct']} correct / {t['gold']} gold / {t['extracted']} extracted)")
+    if "llm" in r:
+        print(f"[{args.mode}] llm: {r['llm']}")
+    print(f"saved {out}")
     return 0
 
 

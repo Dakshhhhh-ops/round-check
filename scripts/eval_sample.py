@@ -1,12 +1,19 @@
 """Score the pipeline on the synthetic sample against sample/gold.json and time it.
 
-python scripts/eval_sample.py            # regex only, no network, no key
-python scripts/eval_sample.py --local    # LLM extraction on local Ollama (qwen3:8b); prints the call/token log
+python scripts/eval_sample.py                 # regex only, no network, no key (= --regex)
+python scripts/eval_sample.py --llm           # LLM on local Ollama only (ROUNDCHECK_OLLAMA_MODEL, default qwen3:4b)
+python scripts/eval_sample.py --hosted        # LLM on the hosted free chain (local_only=False), Ollama last if up
+Options: --ollama-timeout N, --cache (opt in to the on-disk answer cache), --out FILE.
+Writes a summary to eval/results_sample_<mode>_<date>.json (or --out). The sample is the tuning set:
+its regex numbers are fitted, not a generalisation measure.
 """
 from __future__ import annotations
 
+import argparse
 import csv
+import datetime
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -61,8 +68,30 @@ def run_maths(sv: dict, tv: dict, facts):
     return rnd, table, runway
 
 
-def main(local: bool) -> int:
-    kw = {"use_llm": local, "local_only": True} if local else {"use_llm": False}
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Score the pipeline on sample/ against sample/gold.json. Default: regex only.")
+    m = ap.add_mutually_exclusive_group()
+    m.add_argument("--regex", dest="mode", action="store_const", const="regex", help="regex only, no network (default)")
+    m.add_argument("--llm", "--local", dest="mode", action="store_const", const="llm", help="LLM on local Ollama only")
+    m.add_argument("--hosted", dest="mode", action="store_const", const="hosted",
+                   help="LLM on the hosted free chain (local_only=False)")
+    ap.add_argument("--ollama-timeout", type=int, help="seconds per Ollama call in --llm mode")
+    ap.add_argument("--cache", action="store_true", help="opt in to the on-disk LLM answer cache (off by default)")
+    ap.add_argument("--out", help="summary file (default eval/results_sample_<mode>_<date>.json)")
+    ap.set_defaults(mode="regex")
+    return ap.parse_args(argv)  # unknown flags exit with usage before anything runs
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    if args.ollama_timeout:
+        os.environ["ROUNDCHECK_OLLAMA_TIMEOUT"] = str(args.ollama_timeout)
+    if args.cache:
+        os.environ["ROUNDCHECK_CACHE"] = "1"
+    local = args.mode != "regex"  # name kept from the old --local flag: "LLM in use"
+    kw = {"use_llm": True, "local_only": args.mode == "llm"} if local else {"use_llm": False}
+    summary = {"command": "python scripts/eval_sample.py " + " ".join(argv), "mode": args.mode,
+               "measured_at": datetime.datetime.now().isoformat(timespec="seconds")}
     t0 = time.perf_counter()
     ts_pages, safe_pages, deck_pages = (pdf_pages(SAMPLE / n) for n in ("term_sheet.pdf", "safe.pdf", "deck.pdf"))
     facts = read_model(SAMPLE / "model.xlsx")
@@ -81,7 +110,11 @@ def main(local: bool) -> int:
     diffs = compare(ts_terms) + compare(safe_terms)
     t3 = time.perf_counter()
 
-    print(f"mode: {'LLM on local Ollama ' + llm.OLLAMA_MODEL if local else 'regex only (use_llm=False)'}")
+    summary["mode_label"] = {"regex": "regex only (use_llm=False)", "llm": f"LLM on local Ollama {llm.OLLAMA_MODEL} only",
+                             "hosted": "LLM on the free chain: " + llm.provider_chain_label()}[args.mode]
+    summary["seconds"] = {"parse": round(t1 - t0, 3), "extract": round(t2 - t1, 3), "rest": round(t3 - t2, 3),
+                          "total": round(t3 - t0, 3)}
+    print(f"mode: {summary['mode_label']}")
     print(f"time: parse {t1 - t0:.3f}s, extract {t2 - t1:.3f}s, maths+reconcile+clauses {t3 - t2:.3f}s, "
           f"total {t3 - t0:.3f}s")
 
@@ -91,9 +124,11 @@ def main(local: bool) -> int:
         total_ok, total = total_ok + len(c), total + len(GOLD["terms"][name])
         print(f"terms {name}: {len(c)}/{len(GOLD['terms'][name])} correct; wrong {w}; missed {m}; extra {s}")
     print(f"terms overall: {total_ok}/{total} correct")
+    summary["terms_correct"], summary["terms_gold"] = total_ok, total
 
     gold_claims = {(c["metric"], c["value"]) for c in GOLD["claims"]}
     got_claims = {(c.metric, c.value) for c in claims}
+    summary["claims_correct"], summary["claims_gold"] = len(gold_claims & got_claims), len(gold_claims)
     print(f"deck claims: {len(gold_claims & got_claims)}/{len(gold_claims)} correct; "
           f"extra {sorted(got_claims - gold_claims)}")
 
@@ -101,6 +136,7 @@ def main(local: bool) -> int:
     hits = [c for c in conflicts if c.metric in planted and same(c.model_value, planted[c.metric]["model_value"])
             and c.severity == planted[c.metric]["severity"]]
     false_pos = [c.metric for c in conflicts if c.metric not in planted]
+    summary["conflicts_found"], summary["conflicts_planted"] = len(hits), len(planted)
     print(f"conflicts: {len(hits)}/{len(planted)} planted found (value and severity match); "
           f"false positives {false_pos}")
 
@@ -128,8 +164,15 @@ def main(local: bool) -> int:
         print(f"  total: {len(llm.CALL_LOG)} calls ({len(ok)} ok), "
               f"{sum(c.prompt_tokens for c in llm.CALL_LOG)} prompt + "
               f"{sum(c.completion_tokens for c in llm.CALL_LOG)} completion tokens")
+        summary["calls"] = [{"provider": c.provider, "model": c.model, "purpose": c.purpose, "ok": c.ok,
+                             "prompt_tokens": c.prompt_tokens, "completion_tokens": c.completion_tokens,
+                             "error": c.error[:200]} for c in llm.CALL_LOG]
+        summary["seconds_per_doc"] = round((t2 - t1) / 3, 1)  # 3 documents: term sheet, SAFE, deck
+    out = Path(args.out) if args.out else ROOT / "eval" / f"results_sample_{args.mode}_{datetime.date.today().isoformat()}.json"
+    out.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"saved {out}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main("--local" in sys.argv))
+    sys.exit(main(sys.argv[1:]))

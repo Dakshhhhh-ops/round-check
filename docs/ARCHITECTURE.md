@@ -22,7 +22,10 @@ flowchart TD
     P1 --> X[extract.extract_terms / extract_claims<br/>LLM: one JSON call per document]
     X --> Q{Quote found word for word<br/>on a page? Value in quote?}
     Q -- yes --> T[Term / Claim with quote + page]
-    Q -- no --> R[regex re-reads the quote<br/>or the term is not_found]
+    Q -- no --> RP[ONE repair call per document<br/>purpose repair_terms, only failed or<br/>maths-critical keys, relevant pages]
+    RP --> Q2{Same quote + value check}
+    Q2 -- yes --> T
+    Q2 -- no --> R[regex re-reads the quote<br/>or the term is not_found]
     R --> T
 
     G0 --> G1
@@ -51,7 +54,7 @@ Plain-text version for screen readers: inputs are parsed into page text and mode
 | Lock guesses | `app.py`, `session.lock_guesses` | No | stores three numbers with a timestamp |
 | Read PDF / DOCX | `parse.pdf_pages`, `parse.docx_pages` | No | pdfplumber, python-docx |
 | Read model | `parse.read_model` | No | openpyxl label search; returns cell refs like `Summary!B2` |
-| Extract terms | `extract.extract_terms` | **Yes**, 1 call per term sheet or SAFE | JSON with value, quote, page per term |
+| Extract terms | `extract.extract_terms` | **Yes**, 1 call per term sheet or SAFE, plus at most 1 repair call | JSON with value, quote, page per term |
 | Extract deck claims | `extract.extract_claims` | **Yes**, 1 call per deck | JSON with metric, value, quote, page |
 | Quote and value check | `extract._locate`, `_check_term`, `_check_claim` | No | substring check, number-in-quote check |
 | Maths | `maths.py` | No | closed-form formulas; steps written to `RoundResult.notes` |
@@ -63,9 +66,22 @@ The LLM only turns document text into structured fields. It never computes a num
 
 ## Errors and fallbacks
 
-**Provider chain** (`llm.chat_json`). Providers are tried in this order: Groq, then Gemini, then OpenRouter (`:free` model), then local Ollama. A hosted provider without a key is skipped. An HTTP error, a 429 rate limit or a timeout moves to the next provider. An answer that is not valid JSON gets one repair retry on the same provider. Every attempt goes into `CALL_LOG` with provider, model, purpose, token counts, `ok` and the error text. Keys are never logged. "Local only" skips every hosted provider. If all providers fail, `LLMUnavailable` is raised.
+**Provider chain** (`llm.chat_json`). Providers are tried in this order: Groq, then Gemini, then OpenRouter, then local Ollama. OpenRouter is a list of three `:free` models (`llm.OPENROUTER_MODELS`), tried in order. A hosted provider without a key is skipped. An HTTP error, a 429 rate limit or a timeout moves to the next entry. A 401/403 skips that provider's remaining models, because the key is bad for all of them. An answer that is not valid JSON gets one repair retry on the same model. Every attempt goes into `CALL_LOG` with provider, model, purpose, token counts, `ok` and the error text. When an answer comes after failures, its entry's `error` field says what it fell back from, for example `fell back after openrouter:nvidia/...:free 429`. Keys are never logged. "Local only" skips every hosted provider. If all providers fail, `LLMUnavailable` is raised.
 
-**Regex fallback** (`extract.py`). If `LLMUnavailable` is raised, or the LLM leaves a term out, regex patterns fill the gap. Regex terms carry `source="regex"` and their own verbatim quote.
+**Ollama probe and timeouts.** Outside local-only mode, Ollama is the last fallback. Before calling it, `llm.ollama_up()` sends `GET http://127.0.0.1:11434/api/version` with a 1 s timeout, and Ollama is skipped if that fails. The skip is logged as an `ollama` entry ("no connection"), so the app can say Ollama is not running. The probe uses `127.0.0.1`, not `localhost`, because on the dev laptop `localhost` tried IPv6 `::1` first and hung. It uses `/api/version` and not `/api/tags` because `/api/tags` took 0.9–5 s on a running but idle server (measured with curl on 15 Dec 2026), and `/api/version` took 0.005 s. The Ollama call timeout is 60 s when Ollama is a fallback behind hosted providers, and 240 s in local-only mode. `ROUNDCHECK_OLLAMA_TIMEOUT` overrides the local-only value. The model is `ROUNDCHECK_OLLAMA_MODEL`, default `qwen3:4b`.
+
+**Repair round** (`extract._repair_terms`). After the first `extract_terms` call, every answer goes through the quote and value check. Keys that need a second look are collected:
+- the quote is not on any page word for word
+- the value cannot be read from the quote, or the quote reads a different value
+- a key the maths needs is missing after LLM + regex. For a priced round that is `investment_amount` and `pre_money_valuation`. For a SAFE it is `investment_amount` and `valuation_cap`.
+
+If any key is flagged, one more call is sent (purpose `repair_terms`). It carries the reason for each key and only the pages the model cited, or that contain a keyword for the missing key; all pages if none match. Its answers pass the same `_accept_term` gate, so a repaired value needs a verbatim quote too. **Stop condition:** at most one repair call per document, whatever it returns. If the repair call fails, the first answers are kept and a warning is added. Deck claims have no repair round.
+
+**Cache policy.** The on-disk answer cache is off by default, because a cached answer is document text written to disk. It is on only with `use_cache=True` or `ROUNDCHECK_CACHE=1` (the eval scripts' `--cache` flag). `ROUNDCHECK_NO_CACHE=1` always turns it off. Entries go to `ROUNDCHECK_CACHE_DIR`, default `<tmp>/roundcheck-llm-cache`. A test checks that a default `chat_json` call writes no file.
+
+**Regex fallback** (`extract.py`). If `LLMUnavailable` is raised, or the LLM leaves a term out, regex patterns fill the gap. Regex terms carry `source="regex"` and their own verbatim quote. That quote is the whole line holding the match, cut to its sentence, so the founder can see context such as "not applicable" next to "MFN". It is still a slice of the page text.
+
+**Warnings.** `extract_terms` and `extract_claims` accept `warnings=[]` and append notes (text cut, no LLM answered, repair call failed). They still write `extract.LAST_WARNINGS` for older callers.
 
 **Quote check.** An LLM quote that is not on any page (after whitespace is normalised) is dropped. A numeric value that does not appear in its own quote is re-read from the quote by regex. If that also fails, the term becomes `not_found`. For deck claims, a metric whose LLM quote was verified but whose value failed the check is not refilled by regex, so a bad value is not swapped for a different guess.
 

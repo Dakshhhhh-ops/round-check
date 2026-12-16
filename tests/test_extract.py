@@ -355,3 +355,77 @@ def test_table_shorthand():
 def test_team_of_headcount():
     c = {x.metric: x for x in extract_claims(["We are a team of 11 engineers and operators."], use_llm=False)}
     assert c["headcount"].value == 11
+
+
+# ---------- bounded repair round, quote widening, warnings kwarg ----------
+
+def _stub(monkeypatch, replies):
+    calls = []
+
+    def chat(**kw):
+        calls.append(kw)
+        return replies[min(len(calls), len(replies)) - 1], None
+    monkeypatch.setattr(extract, "chat_json", chat)
+    return calls
+
+
+def test_repair_fires_once_and_fixes_rejected_quote(monkeypatch):
+    first = {"terms": [{"key": "valuation_cap", "value": 8_000_000, "quote": "Cap of $8M", "page": 1},  # not verbatim
+                       {"key": "instrument", "value": "safe_post", "quote": 'The "Post-Money Valuation Cap"', "page": 1}]}
+    second = {"terms": [{"key": "valuation_cap", "value": 8_000_000,
+                         "quote": 'The "Post-Money Valuation Cap" is $8,000,000.', "page": 1}]}
+    calls = _stub(monkeypatch, [first, second])
+    t = by_key(extract_terms([SAFE]))
+    assert [c["purpose"] for c in calls] == ["extract_terms", "repair_terms"]
+    assert "valuation_cap" in calls[1]["user"] and "word for word" in calls[1]["user"]
+    assert t["valuation_cap"].value == 8_000_000 and t["valuation_cap"].source == "llm"
+
+
+def test_repair_capped_at_one_call_and_still_verified(monkeypatch):
+    bad = {"terms": [{"key": "valuation_cap", "value": 9_000_000, "quote": "Cap: $9,000,000", "page": 1}]}  # never verbatim
+    calls = _stub(monkeypatch, [bad, bad, bad])
+    t = by_key(extract_terms([SAFE]))
+    assert len(calls) == 2  # first + exactly one repair, even though the repair answer failed again
+    assert t["valuation_cap"].value == 8_000_000 and t["valuation_cap"].source == "regex"  # hallucination never accepted
+
+
+def test_repair_asks_for_missing_maths_key_with_relevant_pages_only(monkeypatch):
+    pages = ["Series A Preferred Shares. Notes.", "Unrelated: office address.", "Pre-money valuation to be agreed."]
+    calls = _stub(monkeypatch, [{"terms": [{"key": "instrument", "value": "priced",
+                                            "quote": "Series A Preferred Shares", "page": 1}]}, {"terms": []}])
+    extract_terms(pages)
+    assert [c["purpose"] for c in calls] == ["extract_terms", "repair_terms"]
+    assert "=== PAGE 3 ===" in calls[1]["user"] and "=== PAGE 2 ===" not in calls[1]["user"]
+    assert "investment_amount" in calls[1]["user"] and "pre_money_valuation" in calls[1]["user"]
+
+
+def test_no_repair_when_everything_verified(monkeypatch):
+    ok = {"terms": [{"key": "investment_amount", "value": 500_000, "quote": 'Angel 1 of $500,000 (the "Purchase Amount")', "page": 1},
+                    {"key": "valuation_cap", "value": 8_000_000, "quote": 'Valuation Cap" is $8,000,000', "page": 1}]}
+    calls = _stub(monkeypatch, [ok])
+    extract_terms([SAFE])
+    assert len(calls) == 1
+
+
+def test_regex_quote_widened_to_sentence_and_verbatim():
+    page = "Intro line.\nSide letter: the MFN clause is not applicable to this SAFE. Other text here."
+    t = by_key(extract_terms([page], use_llm=False))
+    assert t["mfn"].value is False
+    assert t["mfn"].quote == "Side letter: the MFN clause is not applicable to this SAFE."
+    for term in t.values():
+        if term.status == "found":
+            assert extract._locate(term.quote, term.page, [page]) == term.page and len(term.quote) >= 8
+    c = {x.metric: x for x in extract_claims(DECK, use_llm=False)}
+    assert c["arr"].quote == "€1.2M ARR, 14 FTEs."
+    assert "Monthly burn: €100k." == c["monthly_burn"].quote
+
+
+def test_warnings_kwarg_gets_a_copy(monkeypatch):
+    def boom(**kw):
+        raise LLMUnavailable("none")
+    monkeypatch.setattr(extract, "chat_json", boom)
+    mine = []
+    extract_terms([SAFE], warnings=mine)
+    extract_claims(DECK, warnings=mine)
+    assert [w.split(":")[0] for w in mine] == ["Term sheet", "Deck"]
+    assert all(w in extract.LAST_WARNINGS for w in mine)

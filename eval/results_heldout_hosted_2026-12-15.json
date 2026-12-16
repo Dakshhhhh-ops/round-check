@@ -1,0 +1,500 @@
+{
+  "mode": "LLM on the free chain (local_only=False): groq:openai/gpt-oss-20b -> gemini:gemini-2.5-flash-lite -> openrouter:nvidia/nemotron-3.5-super-vl:free -> openrouter:meta/muse-ember-1.1:free -> openrouter:google/gemma-4-31b-it:free -> ollama:qwen3:4b + regex fill",
+  "terms": {
+    "per_key": {
+      "anti_dilution": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "board_seats_investor": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "discount": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "founder_vesting_months": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "instrument": {
+        "gold": 8,
+        "extracted": 8,
+        "both": 8,
+        "correct": 8,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "investment_amount": {
+        "gold": 8,
+        "extracted": 8,
+        "both": 8,
+        "correct": 8,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "liq_pref_multiple": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "mfn": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "option_pool_post_pct": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "participating": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pre_money_valuation": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pro_rata": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "valuation_cap": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 57,
+      "extracted": 57,
+      "both": 57,
+      "correct": 57,
+      "precision": 1.0,
+      "recall": 1.0,
+      "value_accuracy": 1.0
+    }
+  },
+  "claims": {
+    "per_key": {
+      "arr": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "headcount": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "monthly_burn": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "raise_amount": {
+        "gold": 1,
+        "extracted": 2,
+        "both": 1,
+        "correct": 1,
+        "precision": 0.5,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "runway_months": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 11,
+      "extracted": 12,
+      "both": 11,
+      "correct": 11,
+      "precision": 0.917,
+      "recall": 1.0,
+      "value_accuracy": 1.0
+    }
+  },
+  "docs": [
+    {
+      "doc": "ts1_priced_1x_nonpart",
+      "kind": "terms",
+      "seconds": 52.06,
+      "correct": 10,
+      "gold": 10,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 776,
+          "completion_tokens": 7086,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 10,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "ts2_priced_2x_participating_uncapped",
+      "kind": "terms",
+      "seconds": 110.1,
+      "correct": 10,
+      "gold": 10,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 670,
+          "completion_tokens": 4078,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 656,
+          "completion_tokens": 7307,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 7,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "ts3_priced_full_ratchet_2_seats",
+      "kind": "terms",
+      "seconds": 13.37,
+      "correct": 10,
+      "gold": 10,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 674,
+          "completion_tokens": 1944,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 10,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "safe1_post_money_cap_only",
+      "kind": "terms",
+      "seconds": 20.92,
+      "correct": 4,
+      "gold": 4,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 635,
+          "completion_tokens": 3146,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 4,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "safe2_discount_only",
+      "kind": "terms",
+      "seconds": 30.97,
+      "correct": 4,
+      "gold": 4,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 564,
+          "completion_tokens": 2707,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 546,
+          "completion_tokens": 676,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 0,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "safe3_pre_money_cap_mfn",
+      "kind": "terms",
+      "seconds": 20.86,
+      "correct": 5,
+      "gold": 5,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 599,
+          "completion_tokens": 2731,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 5,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "bsa_air_french",
+      "kind": "terms",
+      "seconds": 23.65,
+      "correct": 5,
+      "gold": 5,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 617,
+          "completion_tokens": 2299,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 5,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "messy_table_seed",
+      "kind": "terms",
+      "seconds": 16.95,
+      "correct": 9,
+      "gold": 9,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 634,
+          "completion_tokens": 2100,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 9,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "deckA_brightfern",
+      "kind": "claims",
+      "seconds": 7.0,
+      "correct": 4,
+      "gold": 4,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 352,
+          "completion_tokens": 778,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 4,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "deckB_tidewater",
+      "kind": "claims",
+      "seconds": 7.53,
+      "correct": 4,
+      "gold": 4,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 342,
+          "completion_tokens": 961,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 4,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "deckC_kestrel",
+      "kind": "claims",
+      "seconds": 9.86,
+      "correct": 3,
+      "gold": 3,
+      "errors": [
+        {
+          "key": "raise_amount",
+          "gold": null,
+          "evidence": "",
+          "got": 5000000.0,
+          "quote": "EUR 5,000,000 to scale to 3 new markets",
+          "correct": false,
+          "extra": true,
+          "doc": "deckC_kestrel"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "ok": true,
+          "prompt_tokens": 345,
+          "completion_tokens": 1006,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "quote_audit": {
+        "items": 4,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    }
+  ],
+  "seconds_total": 313.3,
+  "measured_at": "2026-12-15T02:35:25",
+  "extract_py_sha256": "f23693700ada",
+  "ollama_timeout_s": 60,
+  "llm": {
+    "calls": 13,
+    "calls_ok": 13,
+    "prompt_tokens": 7410,
+    "completion_tokens": 36819,
+    "docs_where_llm_failed": [],
+    "llm_items_with_value": 62,
+    "rejected_quote_not_verbatim": 0,
+    "rejected_value_not_in_quote": 0
+  },
+  "set": "heldout",
+  "command": "python scripts/eval_heldout.py --hosted"
+}

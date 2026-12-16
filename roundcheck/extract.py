@@ -26,7 +26,13 @@ FRENCH_HINT = ("The document may be in French. BSA AIR is the French SAFE: instr
                "acquisition progressive = vesting; pool d'options / BSPCE = option pool. French numbers: "
                "'1 500 000 €' = 1500000, '1,5 M€' = 1500000, '250 k€' = 250000, '20 %' = 0.2.")
 # Shown by the UI next to the Term/Claim cards: text cut before the LLM call, LLM unavailable, ...
+# Kept for compatibility; new callers pass warnings=[] to extract_terms / extract_claims instead.
 LAST_WARNINGS: list[str] = []
+REQUIRED_FOR_MATHS = {"priced": ("investment_amount", "pre_money_valuation"),
+                      "safe_post": ("investment_amount", "valuation_cap"), "safe_pre": ("investment_amount", "valuation_cap")}
+# Pages worth re-sending for a key the first pass missed (shortcut: keyword pick, all pages if none match).
+REPAIR_HINTS = {"investment_amount": r"amount|invest|raise|round|ticket|check|proceeds|financing|montant|souscription|lev[ée]e",
+                "pre_money_valuation": r"pre[- ]?money|valuation|valori[sz]ation", "valuation_cap": r"\bcap\b|plafond|valuation|valorisation"}
 
 
 def norm(s: str) -> str:
@@ -183,16 +189,34 @@ def _claim_num(metric: str, text) -> float | None:
     return None if v is None or (metric not in CLAIM_UNITS and v < 1000) else v
 
 
-def _warn(label: str, msg: str) -> None:
+def _warn(label: str, msg: str, warnings: list | None = None) -> None:
     LAST_WARNINGS.append(f"{label}: {msg}")
+    if warnings is not None:
+        warnings.append(f"{label}: {msg}")
 
 
-def _pages_text(pages: list[str], label: str = "Document") -> str:
-    text = "\n\n".join(f"=== PAGE {i} ===\n{p}" for i, p in enumerate(pages, 1))
+def _pages_text(pages: list[str], label: str = "Document", warnings: list | None = None,
+                only: list[int] | None = None) -> str:
+    """only: 1-based page numbers to send (the repair round); page markers keep the original numbers."""
+    text = "\n\n".join(f"=== PAGE {i} ===\n{p}" for i, p in enumerate(pages, 1) if not only or i in only)
     if len(text) > MAX_CHARS:
         _warn(label, f"text cut to the first {MAX_CHARS:,} of {len(text):,} characters for the LLM; "
-                     "the regex check still read every page.")
+                     "the regex check still read every page.", warnings)
     return text[:MAX_CHARS]
+
+
+def _context(m) -> str:
+    """The line holding a regex match, trimmed to its sentence, so the founder sees context and negations.
+    Still verbatim: a slice of the page text that contains the whole match."""
+    text, a, b = m.string, m.start(), m.end()
+    line_start = text.rfind("\n", 0, a) + 1
+    line_end = text.find("\n", b)
+    line_end = len(text) if line_end < 0 else line_end
+    cuts = [x.end() for x in re.finditer(r"[.;!?]\s", text[line_start:a])]  # last sentence end before the match
+    start = line_start + (cuts[-1] if cuts else 0)
+    tail = re.search(r"[.;!?](?=\s|$)", text[b:line_end])  # first sentence end after it
+    end = b + tail.end() if tail else line_end
+    return text[start:end].strip()
 
 
 def _locate(quote: str, page, pages: list[str]) -> int | None:
@@ -268,7 +292,7 @@ def regex_terms(pages: list[str]) -> dict[str, Term]:
             hit = next(((no, m) for no, p in enumerate(pages, 1) for m in [rx.search(p)] if m and fn(m) is not None), None)
             if hit:
                 no, m = hit
-                found[key] = Term(key, fn(m), quote=m.group(0).strip(), page=no, source="regex")
+                found[key] = Term(key, fn(m), quote=_context(m), page=no, source="regex")
                 break
     return found
 
@@ -277,38 +301,97 @@ def _reset_warnings(label: str) -> None:
     LAST_WARNINGS[:] = [w for w in LAST_WARNINGS if not w.startswith(label + ":")]
 
 
-def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None = None, **llm_kwargs) -> list[Term]:
+TERMS_SYSTEM = ("You read a startup financing document (term sheet or SAFE) and extract terms. "
+                "For each key, copy a short quote (under 200 characters) exactly as written in the document, "
+                "with its page number. If a key is absent, use value null and quote \"\". "
+                "Value rules: money as a number; percentages as fractions (20% -> 0.2); "
+                "instrument is safe_post, safe_pre or priced; anti_dilution is broad_weighted, full_ratchet or none; "
+                "participating, pro_rata, mfn are true/false; liq_pref_multiple 1x -> 1.0. " + FRENCH_HINT)
+TERMS_SCHEMA = '{"terms": [{"key": str, "value": number|string|bool|null, "quote": str, "page": int}]}'
+
+
+def _accept_term(item, pages: list[str]) -> tuple[str | None, Term | None, str]:
+    """(key, Term or None, why it needs a second look or ""). The one gate every LLM answer goes through:
+    the quote must be on a page verbatim and the value must be readable from that quote."""
+    key = item.get("key") if isinstance(item, dict) else None
+    if key not in TERM_KEYS:
+        return None, None, ""
+    raw = item.get("value")
+    value = _coerce(key, raw)
+    if value is None:  # the model says absent: nothing to verify
+        return key, None, ""
+    page = _locate(item.get("quote", ""), item.get("page"), pages)
+    if not page:
+        return key, None, f"your quote {str(item.get('quote', ''))[:120]!r} is not in the document word for word"
+    quote = norm(item["quote"])
+    checked = _check_term(key, value, quote)
+    if checked is None:
+        return key, Term(key, None, status="not_found", source="llm"), \
+            f"the value {raw!r} cannot be read from your quote {quote[:120]!r}"
+    why = "" if checked == value else f"you gave {raw!r} but your quote {quote[:120]!r} reads {checked!r}"
+    return key, Term(key, checked, quote=quote, page=page, source="llm"), why
+
+
+def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None = None,
+                  warnings: list | None = None, **llm_kwargs) -> list[Term]:
     """One Term per TERM_KEYS entry. LLM quotes not found verbatim are dropped (regex fills those); values the quote
-    does not support are re-read from the quote or become not_found. Notes for the UI go to LAST_WARNINGS."""
+    does not support are re-read from the quote or become not_found. Then ONE repair call (purpose repair_terms)
+    re-asks only for keys that failed verification or that the maths needs and nobody found; its answers pass the
+    same gate. Notes for the UI go to `warnings` (if given) and LAST_WARNINGS."""
     terms: dict[str, Term] = {}
     _reset_warnings("Term sheet")
     if use_llm:
         try:
-            data, _ = chat_json(
-                system=("You read a startup financing document (term sheet or SAFE) and extract terms. "
-                        "For each key, copy a short quote (under 200 characters) exactly as written in the document, "
-                        "with its page number. If a key is absent, use value null and quote \"\". "
-                        "Value rules: money as a number; percentages as fractions (20% -> 0.2); "
-                        "instrument is safe_post, safe_pre or priced; anti_dilution is broad_weighted, full_ratchet or none; "
-                        "participating, pro_rata, mfn are true/false; liq_pref_multiple 1x -> 1.0. " + FRENCH_HINT),
-                user=f"Keys: {', '.join(TERM_KEYS)}\n\n{_pages_text(pages, 'Term sheet')}",
-                schema_hint='{"terms": [{"key": str, "value": number|string|bool|null, "quote": str, "page": int}]}',
-                purpose="extract_terms", call_log=call_log, **llm_kwargs)
-            for item in data.get("terms") or []:
-                key = item.get("key") if isinstance(item, dict) else None
-                if key not in TERM_KEYS or key in terms:
-                    continue
-                page = _locate(item.get("quote", ""), item.get("page"), pages)
-                value = _coerce(key, item.get("value"))
-                if page and value is not None:  # quote verified verbatim; now check the value against it
-                    quote = norm(item["quote"])
-                    value = _check_term(key, value, quote)
-                    terms[key] = (Term(key, value, quote=quote, page=page, source="llm") if value is not None
-                                  else Term(key, None, status="not_found", source="llm"))
+            data, _ = chat_json(system=TERMS_SYSTEM, user=f"Keys: {', '.join(TERM_KEYS)}\n\n{_pages_text(pages, 'Term sheet', warnings)}",
+                                schema_hint=TERMS_SCHEMA, purpose="extract_terms", call_log=call_log, **llm_kwargs)
         except LLMUnavailable as e:
-            _warn("Term sheet", f"no LLM answered, so every value comes from the regex reader ({e}).")
+            data = None
+            _warn("Term sheet", f"no LLM answered, so every value comes from the regex reader ({e}).", warnings)
+        if data is not None:
+            redo, cited = {}, set()
+            for item in data.get("terms") or []:
+                key, term, why = _accept_term(item, pages)
+                if not key or key in terms:  # first verified answer per key wins
+                    continue
+                if term:
+                    terms[key] = term
+                redo.pop(key, None)
+                if why:
+                    redo[key] = why
+                    if str(item.get("page")).isdigit():
+                        cited.add(int(item["page"]))
+            _repair_terms(pages, terms, redo, cited, call_log, warnings, llm_kwargs)
     regex = regex_terms(pages)
     return [terms.get(k) or regex.get(k) or Term(k, None, status="not_found", source="regex") for k in TERM_KEYS]
+
+
+def _repair_terms(pages, terms, redo: dict, cited: set, call_log, warnings, llm_kwargs) -> None:
+    """At most one extra call per document; stop condition = one round, whatever it returns."""
+    regex = regex_terms(pages)
+    have = lambda k: (terms.get(k) and terms[k].value is not None) or k in regex  # noqa: E731
+    inst = (terms.get("instrument") or regex.get("instrument") or Term("instrument", None)).value
+    for k in REQUIRED_FOR_MATHS.get(inst, ("investment_amount",)):
+        if not have(k) and k not in redo:
+            redo[k] = "the maths needs this value and it was not found"
+            cited |= {i for i, p in enumerate(pages, 1) if re.search(REPAIR_HINTS[k], p, re.I)}
+    if not redo:
+        return
+    only = sorted(p for p in cited if 1 <= p <= len(pages)) or None
+    asks = "\n".join(f"- {k}: {why}" for k, why in redo.items())
+    try:
+        data, _ = chat_json(system=TERMS_SYSTEM,
+                            user=(f"Second look. Answer ONLY these keys. Copy each quote character for character "
+                                  f"from the page text below; use null if the document does not state it.\n{asks}\n\n"
+                                  + _pages_text(pages, "Term sheet", warnings, only=only)),
+                            schema_hint=TERMS_SCHEMA, purpose="repair_terms", call_log=call_log, **llm_kwargs)
+    except LLMUnavailable as e:
+        _warn("Term sheet", f"the second-look call failed, first answers kept ({str(e)[:120]}).", warnings)
+        return
+    done = set()
+    for item in data.get("terms") or []:
+        key, term, why = _accept_term(item, pages)
+        if key in redo and key not in done and term and term.value is not None:
+            terms[key], done = term, done | {key}
 
 
 def regex_claims(pages: list[str]) -> list[Claim]:
@@ -320,12 +403,13 @@ def regex_claims(pages: list[str]) -> list[Claim]:
                 v = _claim_num(metric, m.group(g)) if m else None
                 if v is not None:
                     unit = CLAIM_UNITS.get(metric, "USD" if "$" in m.group(0) else "EUR")
-                    claims.append(Claim(metric, v, unit, quote=m.group(0).strip(), page=no))
+                    claims.append(Claim(metric, v, unit, quote=_context(m), page=no))
                     break  # one claim per metric per page
     return claims
 
 
-def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None = None, **llm_kwargs) -> list[Claim]:
+def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None = None,
+                   warnings: list | None = None, **llm_kwargs) -> list[Claim]:
     """Deck metrics with verbatim quotes. Unverified LLM quotes are dropped; regex adds metrics the LLM missed."""
     claims: list[Claim] = []
     checked: set[str] = set()
@@ -339,7 +423,7 @@ def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None
                         "Unit is EUR, USD, months or people. Skip metrics that are not stated. The deck may be in "
                         "French: 'mois de runway' = runway_months, 'effectif' = headcount, 'levée de' = raise_amount, "
                         "'trésorerie' = cash; '1,5 M€' = 1500000, '250 k€' = 250000."),
-                user=_pages_text(pages, "Deck"),
+                user=_pages_text(pages, "Deck", warnings),
                 schema_hint='{"claims": [{"metric": str, "value": number, "unit": str, "quote": str, "page": int}]}',
                 purpose="extract_claims", call_log=call_log, **llm_kwargs)
             for item in data.get("claims") or []:
@@ -354,7 +438,7 @@ def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None
                         unit = item.get("unit") or CLAIM_UNITS.get(item["metric"], "EUR")
                         claims.append(Claim(item["metric"], value, str(unit), quote=quote, page=page))
         except LLMUnavailable as e:
-            _warn("Deck", f"no LLM answered, so every claim comes from the regex reader ({e}).")
+            _warn("Deck", f"no LLM answered, so every claim comes from the regex reader ({e}).", warnings)
     have = {c.metric for c in claims} | checked
     return claims + [c for c in regex_claims(pages) if c.metric not in have]
 

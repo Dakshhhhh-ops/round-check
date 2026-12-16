@@ -1,0 +1,18 @@
+{
+  "command": "python scripts/eval_sample.py ",
+  "mode": "regex",
+  "measured_at": "2026-12-15T02:36:20",
+  "mode_label": "regex only (use_llm=False)",
+  "seconds": {
+    "parse": 2.045,
+    "extract": 0.011,
+    "rest": 0.004,
+    "total": 2.06
+  },
+  "terms_correct": 17,
+  "terms_gold": 17,
+  "claims_correct": 6,
+  "claims_gold": 6,
+  "conflicts_found": 5,
+  "conflicts_planted": 5
+}

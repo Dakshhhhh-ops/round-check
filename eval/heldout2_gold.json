@@ -1,0 +1,276 @@
+{
+  "h2_nvca_series_seed": {
+    "file": "docs2/h2_nvca_series_seed.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series Seed Preferred Stock"
+      ],
+      "investment_amount": [
+        2000000,
+        "An aggregate of $2,000,000"
+      ],
+      "pre_money_valuation": [
+        8000000,
+        "pre-money valuation of $8,000,000"
+      ],
+      "option_pool_post_pct": [
+        0.1,
+        "represents 10% of the fully-diluted post-closing capitalization"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "One times the Original Purchase Price"
+      ],
+      "participating": [
+        false,
+        "with the balance of any proceeds paid to Common"
+      ],
+      "anti_dilution": [
+        "broad_weighted",
+        "broad-based weighted average adjustment"
+      ],
+      "pro_rata": [
+        true,
+        "participate on a pro rata basis"
+      ],
+      "board_seats_investor": [
+        1,
+        "one of whom shall be elected by holders of a majority of the Series Seed"
+      ],
+      "founder_vesting_months": [
+        48,
+        "lapses monthly over a total of 48 months"
+      ]
+    }
+  },
+  "h2_yc_post_money_safe": {
+    "file": "docs2/h2_yc_post_money_safe.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_post",
+        "Post-Money Valuation Cap"
+      ],
+      "investment_amount": [
+        300000,
+        "of $300,000 (the \"Purchase Amount\")"
+      ],
+      "valuation_cap": [
+        15000000,
+        "The \"Post-Money Valuation Cap\" is $15,000,000."
+      ]
+    }
+  },
+  "h2_uk_letter_negations": {
+    "file": "docs2/h2_uk_letter_negations.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "new A Ordinary Shares"
+      ],
+      "investment_amount": [
+        2200000,
+        "a total of GBP 2,200,000"
+      ],
+      "pre_money_valuation": [
+        9000000,
+        "pre-money valuation of GBP 9,000,000"
+      ],
+      "option_pool_post_pct": [
+        0.125,
+        "equals 12.5% on a fully-diluted post-Completion basis"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "1x, non-participating liquidation preference"
+      ],
+      "participating": [
+        false,
+        "non-participating"
+      ],
+      "anti_dilution": [
+        "none",
+        "no anti-dilution protection of any kind"
+      ],
+      "board_seats_investor": [
+        0,
+        "will not take a seat on the board"
+      ],
+      "founder_vesting_months": [
+        36,
+        "leaver provisions over 3 years"
+      ]
+    }
+  },
+  "h2_bsa_air_post_money": {
+    "file": "docs2/h2_bsa_air_post_money.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_post",
+        "3,5 M€ post-money"
+      ],
+      "investment_amount": [
+        250000,
+        "prix de souscription global de 250 000 euros"
+      ],
+      "valuation_cap": [
+        3500000,
+        "Valorisation maximale retenue : 3,5 M€"
+      ],
+      "discount": [
+        0.2,
+        "Taux de décote applicable : 20 %"
+      ],
+      "mfn": [
+        false,
+        "(nation la plus favorisée) : non applicable"
+      ]
+    }
+  },
+  "h2_two_column_table": {
+    "file": "docs2/h2_two_column_table.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series A preferred"
+      ],
+      "investment_amount": [
+        4000000,
+        "USD 4,000,000"
+      ],
+      "pre_money_valuation": [
+        16000000,
+        "USD 16,000,000"
+      ],
+      "option_pool_post_pct": [
+        0.1,
+        "Option pool (post-money) 10%"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "1x, participating, capped at 3x"
+      ],
+      "participating": [
+        true,
+        "1x, participating, capped at 3x"
+      ],
+      "participation_cap_multiple": [
+        3.0,
+        "capped at 3x"
+      ],
+      "anti_dilution": [
+        "full_ratchet",
+        "Full ratchet"
+      ],
+      "board_seats_investor": [
+        2,
+        "Investor board seats 2"
+      ],
+      "pro_rata": [
+        true,
+        "Pro rata Yes"
+      ],
+      "founder_vesting_months": [
+        36,
+        "Founder vesting 36 months"
+      ]
+    }
+  },
+  "h2_messy_versioned_table": {
+    "file": "docs2/h2_messy_versioned_table.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_post",
+        "post-$ SAFE"
+      ],
+      "investment_amount": [
+        350000,
+        "$350K"
+      ],
+      "valuation_cap": [
+        9000000,
+        "$9M post"
+      ],
+      "discount": [
+        0.1,
+        "10%"
+      ],
+      "mfn": [
+        false,
+        "n/a"
+      ],
+      "pro_rata": [
+        true,
+        "side letter: yes"
+      ]
+    }
+  },
+  "h2_deck_stacked_safes": {
+    "file": "docs2/h2_deck_stacked_safes.pdf",
+    "kind": "claims",
+    "gold": [
+      [
+        "mrr",
+        42000,
+        "MRR: $42k"
+      ],
+      [
+        "monthly_burn",
+        60000,
+        "Net burn $60k / month"
+      ],
+      [
+        "cash",
+        520000,
+        "Cash in bank today: $520k"
+      ],
+      [
+        "headcount",
+        6,
+        "6 full-time people"
+      ],
+      [
+        "raise_amount",
+        1500000,
+        "Now raising $1.5M"
+      ]
+    ]
+  },
+  "h2_deck_french_kpis": {
+    "file": "docs2/h2_deck_french_kpis.pdf",
+    "kind": "claims",
+    "gold": [
+      [
+        "arr",
+        850000,
+        "ARR annualisé : 850 k€"
+      ],
+      [
+        "headcount",
+        14,
+        "Équipe de 14 personnes"
+      ],
+      [
+        "monthly_burn",
+        110000,
+        "Burn mensuel net : 110 k€"
+      ],
+      [
+        "runway_months",
+        9,
+        "9 mois de runway"
+      ],
+      [
+        "raise_amount",
+        2000000,
+        "Nous levons 2 M€"
+      ]
+    ]
+  }
+}

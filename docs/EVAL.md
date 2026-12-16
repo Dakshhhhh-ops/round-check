@@ -1,29 +1,48 @@
 # Evaluation
 
-Everything here was run on 9 December 2026 on a Windows 11 laptop with Python 3.14. The only test data is the synthetic sample in `sample/`. Its answer key is `sample/gold.json`. The code changed during the evaluation, so each result below says which state it was measured on.
+The only test data is the synthetic sample in `sample/`, with its answer key `sample/gold.json`. **The regex patterns and prompts were tuned on this sample, so every number on this page is fitted to it.** For documents the extractor was not written against, see [EVAL_HELDOUT.md](EVAL_HELDOUT.md).
 
-## Test suite
+## Latest runs (15 December 2026)
+
+Windows 11 laptop, Python 3.14. `roundcheck/extract.py` SHA-256 prefix `f23693700ada`. Each run writes a JSON summary to `eval/`, named in the table.
+
+### Test suite
 
 ```bash
 python -m pytest -q
 ```
 
-Latest result: **84 passed, 1 skipped** (85 collected). The skipped test is the live LLM call in `tests/test_llm.py`; it runs only with `RUN_LIVE=1`. `tests/test_session.py` was included and passed, even though the UI was still being built at the time.
+Result on 15 Dec 2026: **148 passed, 1 skipped**. The skipped test is the live LLM call in `tests/test_llm.py`, which runs only with `RUN_LIVE=1`. Other files change as the team works, so rerun for the current count. New tests this round cover:
+- the cache being off by default (a default `chat_json` call writes no file)
+- the OpenRouter `:free` list tried in order
+- the fallback reason in the call log
+- the Ollama probe and timeouts
+- the repair round firing once and holding at one call
+- regex quotes widened to their sentence
+- the `warnings=` kwarg
 
-| File | Tests |
-|---|---|
-| test_maths.py | 26 |
-| test_parse.py | 15 |
-| test_session.py | 15 |
-| test_extract.py | 9 |
-| test_clauses.py | 5 |
-| test_llm.py | 5 (1 live, skipped) |
-| test_reconcile.py | 5 |
-| test_sample.py | 5 |
+### Sample pack: regex, hosted free model and local qwen3:4b
 
-`test_sample.py` checks that every gold quote appears word for word in the sample PDFs, that the model cells hold the gold values, and that the generator rebuilds `gold.json` exactly.
+| Check | Regex only (fitted to sample) | Hosted free chain | Local Ollama qwen3:4b |
+|---|---|---|---|
+| Command | `python scripts/eval_sample.py --regex` | `python scripts/eval_sample.py --hosted` | `python scripts/eval_sample.py --llm` |
+| Result file | `eval/results_sample_regex_2026-12-15.json` | `eval/results_sample_hosted_2026-12-15.json` | `eval/results_sample_llm_2026-12-15.json` |
+| Model that answered | none | `nvidia/nemotron-3.5-super-vl:free` on OpenRouter (Groq and Gemini had no key) | `qwen3:4b` |
+| Terms correct (term sheet + SAFE) | 17 / 17 | 17 / 17 | 16 / 17 (SAFE `pro_rata` missed) |
+| Deck claims correct | 6 / 6 (plus TAM, which is not compared) | 6 / 6 (plus TAM) | 6 / 6 (plus TAM) |
+| Planted conflicts found, value and severity | 5 / 5, 0 false | 5 / 5, 0 false | 5 / 5, 0 false |
+| Maths on confirmed terms vs gold | 5 / 5 | 5 / 5 | 5 / 5 |
+| LLM calls (incl. repair) | 0 | 3, all ok, no repair needed | 4, all ok (1 `repair_terms`) |
+| Tokens (prompt + completion) | 0 | 2,341 + 6,510 | 2,928 + 19,784 |
+| Extraction time, 3 documents | 0.014 s | 49.4 s (about 16 s per document) | 433.5 s (about 145 s per document) |
 
-## Sample run, regex only (no LLM)
+In regex mode, the deck cash and the false burn conflict from 9 December are fixed: 6/6 claims, 5/5 conflicts, no false positives. The `--hosted` run used `local_only=False`. Ollama was skipped in that run because the probe used `localhost`, which hung on this laptop; `llm.py` now probes `127.0.0.1`. qwen3:4b wrote about 5,000 completion tokens per call even with `/no_think`. That explains most of its 145 s per document.
+
+## History (9 December 2026)
+
+Everything below was measured on 9 December 2026 with older code (Ollama `qwen3:8b`, no repair round). It is kept as a record of what the first runs caught.
+
+### Sample run, regex only (no LLM), 9 Dec
 
 ```bash
 python scripts/eval_sample.py
@@ -45,7 +64,7 @@ This is the path a judge gets with no key and no Ollama. The script parses the s
 
 The 5 maths checks: price per share, new pool shares, Founder A's ownership after the round, Investor 1's payout at all 5 exits, and runway with the round.
 
-### What the first run caught
+#### What the first run caught
 
 The first run found five regex errors and one modelling mismatch. The team fixed the regex patterns and aligned `gold.json` with `maths.py`:
 
@@ -54,12 +73,12 @@ The first run found five regex errors and one modelling mismatch. The team fixed
 - Participation and its 3x cap were missed because the document says "participates", not "participating".
 - The 5M payout was 2,648,078 in `maths.py` against 2,681,818 in gold. `maths.py` gives the converted SAFE a 1x preference (YC "Safe Preferred"); gold had treated it as common. Gold now uses the same assumption.
 
-### Negative result that still stands: two deck errors in regex mode
+#### Negative result on 9 Dec, fixed by 15 Dec: two deck errors in regex mode
 
 - **Deck cash missed.** "€1.2M in the bank" has no "cash" keyword. So the cash conflict (deck 1.2M vs model 1.1M, 9.1 %, medium) is not found.
 - **False burn conflict.** The burn pattern reads across a line break from "burn" to "Gross margin 61%" and takes 0.61 as the burn. Reconcile then flags 0.61 against the model's 100,000 as a high-severity conflict. The deck's real figure, "€100k monthly burn", matches the model. A founder sees the quote "burn / Gross margin 61%" on the card and can mark it, but the app should not show it.
 
-## Sample run, LLM on local Ollama
+### Sample run, LLM on local Ollama qwen3:8b, 9 Dec
 
 ```bash
 python scripts/eval_sample.py --local
@@ -79,13 +98,12 @@ Same scoring, with `use_llm=True, local_only=True` (Ollama `qwen3:8b`). The full
 
 The LLM found the deck cash and the real burn figure, which regex still misses. In the term-sheet re-run, the participation cap value came from regex. This is by design: when the LLM leaves out a key, regex fills it.
 
-### Negative result: the LLM's SAFE instrument label is in the wrong case
+#### Negative result on 9 Dec: the LLM's SAFE instrument label is in the wrong case
 
-On the SAFE, the LLM returned `instrument = "SAFE_post"` instead of `"safe_post"`. Its quote is real and on the page, so it passes the quote check. But text values are not checked against their quote, and `extract._coerce` keeps the string as returned. Anything comparing to `"safe_post"` will not match. A founder sees the odd value on the gate-1 card. The fix is to lowercase `instrument` and `anti_dilution` and check them against their allowed values in `_coerce`. Not fixed at the time of writing.
+On the SAFE, the LLM returned `instrument = "SAFE_post"` instead of `"safe_post"`. Its quote is real and on the page, so it passes the quote check. But text values are not checked against their quote, and `extract._coerce` keeps the string as returned. Anything comparing to `"safe_post"` will not match. A founder sees the odd value on the gate-1 card. The fix is to lowercase `instrument` and `anti_dilution` and check them against their allowed values in `_coerce`. Fixed since: `_coerce` now maps enum values onto the allowed set or drops them (`test_enum_values_mapped_or_dropped`).
 
-## Summary
+## Summary (15 December 2026)
 
-- After the fixes, the pure-code parts (maths, reconcile, clauses, session) pass their tests and match gold on all 5 maths checks.
-- Regex-only extraction now reads all 17 sample terms correctly. On the deck it still misses 1 of 5 conflicts and adds 1 false one.
-- Local LLM extraction got every term-sheet term and every deck claim right, and found all 5 conflicts with none false. It took minutes on a laptop, and its text labels need validation.
-- Every number here comes from one synthetic company, and the prompts and regex were tuned on it, partly in response to this evaluation. The results show the pipeline works end to end. They do not show accuracy on real term sheets.
+- On the sample, regex alone now gets 17/17 terms, 6/6 claims and 5/5 conflicts with none false. This is fitted: the rules were written against this sample.
+- The free hosted model (OpenRouter `nvidia/nemotron-3.5-super-vl:free`) matched that in 3 calls and about 16 s per document. Local qwen3:4b needed 4 calls and about 145 s per document, and missed one SAFE term.
+- Every number here comes from one synthetic company. For generalisation, read the held-out set 2 numbers in [EVAL_HELDOUT.md](EVAL_HELDOUT.md): regex reaches 0.568 recall on terms there.
