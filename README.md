@@ -28,7 +28,8 @@ Today a founder handles this with a hand-built spreadsheet, a manual read of the
 3. **You confirm every term.** Each term is shown on a card with its quote and page, and you can edit the value. Nothing is computed until every term is confirmed.
 4. **Code does the maths.** Plain Python, no LLM: SAFE conversion, the priced round with the option-pool top-up, payouts at five exit values after the liquidation preference, and runway. Your guesses are shown next to the results, with every step of the maths.
 5. **It lists the conflicts and the clause differences.** Deck claims more than 5 % away from the model are shown with the deck quote, the model cell and the arithmetic. Clauses that differ from a public standard are shown with the quote, the source link and what the standard term would change for you in EUR at each exit. For each conflict and each differing clause you pick an option and write a reason. Clauses that match the standard get one logged acknowledgement. There is no "resolve all" button.
-6. **You get a report.** A negotiate list as markdown, a JSON decision log, and a log of every LLM call with its token counts.
+6. **You ask "what if?".** On the report step you type a counter-offer in your own words, for example "what if participation is capped at 2x, or 1x non-participating?". A free model turns it into term changes, each tied to the exact words of your question. Code checks every change, and the model gets one repair call for what fails (pattern matching does this in No-LLM mode). You tick that the reading is what you meant, then the same round maths runs once per scenario and shows your ownership and payout change at each exit. A side panel shows which single term moves your payout most. You can add a scenario to the negotiate list, with your reason.
+7. **You get a report.** A negotiate list as markdown, a JSON decision log, and a log of every LLM call with its token counts.
 
 ## Quick start
 

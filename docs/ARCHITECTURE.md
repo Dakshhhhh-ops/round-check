@@ -60,9 +60,11 @@ Plain-text version for screen readers: inputs are parsed into page text and mode
 | Maths | `maths.py` | No | closed-form formulas; steps written to `RoundResult.notes` |
 | Reconcile | `reconcile.py` | No | runway = (cash + net raise) / burn; ARR or MRR × 12; 5 % tolerance, over 20 % is high |
 | Clause compare | `clauses.py` | No | fixed rules against short paraphrased standards with source URLs |
+| What-if planning | `whatif.plan` | **Yes**, 1 call per question, plus at most 1 repair call | JSON scenarios of term changes, each with the words of the question it comes from; `whatif.verify` checks key, instrument, range and words |
+| What-if maths | `whatif.run`, `whatif.sensitivity` | No | one `compute()` call per scenario, only after the founder confirms the reading |
 | Decisions and report | `session.py` | No | validation, decision log, markdown and JSON export |
 
-The LLM only turns document text into structured fields. It never computes a number, never compares, and never writes anything shown as a recommendation.
+The LLM only turns document text, or the founder's what-if question, into structured fields. It never computes a number, never compares, and never writes anything shown as a recommendation.
 
 ## Errors and fallbacks
 

@@ -14,6 +14,6 @@ Checkpoint four. Each clause sits next to a public standard. 6 match, and she ac
 
 She takes three things to her lawyer call: a negotiate list, her guesses against the maths, and a log of every decision and every AI call.
 
-Under the hood, a free model has one job: turn document text into fields, each with a quote. Groq first, then Gemini, OpenRouter free models, or a local model on Ollama. If none answers, regex takes over, as in this run. The maths and every check are plain Python, with 148 passing tests.
+Under the hood, a free model has one job: turn document text into fields, each with a quote. Groq first, then Gemini, OpenRouter free models, or a local model on Ollama. If none answers, regex takes over, as in this run. The maths and every check are plain Python, with 158 passing tests.
 
 Round Check. Free models only. Synthetic data. Not legal or financial advice.

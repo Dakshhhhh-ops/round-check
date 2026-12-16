@@ -13,6 +13,7 @@ from .types import Holder
 CHOICES = {
     "conflict": {"deck_right": "Deck is right", "model_right": "Model is right", "fix_both": "Both need fixing"},
     "clause": {"accept": "Accept", "negotiate": "Negotiate", "ask_lawyer": "Ask a lawyer"},
+    "whatif": {"propose": "Propose to the investor", "keep_in_mind": "Keep as a fallback"},
 }
 MIN_REASON = 10
 HOLDER_CLASSES = ("common", "pool", "preferred", "safe")
@@ -118,6 +119,8 @@ def negotiate_markdown(log: dict) -> str:
     ds = log.get("decisions", [])
     sections = [
         ("To negotiate", [d for d in ds if d["kind"] == "clause" and d["choice"] == "negotiate"]),
+        ("Counter-proposals to raise", [d for d in ds if d["kind"] == "whatif" and d["choice"] == "propose"]),
+        ("Fallback positions", [d for d in ds if d["kind"] == "whatif" and d["choice"] == "keep_in_mind"]),
         ("To ask a lawyer", [d for d in ds if d["kind"] == "clause" and d["choice"] == "ask_lawyer"]),
         ("Deck / model numbers to fix", [d for d in ds if d["kind"] == "conflict"]),
         ("Accepted as written", [d for d in ds if d["kind"] == "clause" and d["choice"] == "accept"]),
@@ -143,6 +146,8 @@ def negotiate_markdown(log: dict) -> str:
             line = f"- **{d['subject']}** ({d['choice_label']}): {d['reason']}"
             if d.get("what_changes"):
                 line += f"  \n  Fact: {d['what_changes']}"
+            if d.get("effect"):
+                line += f"  \n  Round Check maths: {d['effect']}"
             if d.get("cost"):
                 line += f"  \n  Against the standard: {d['cost']}"
             if d.get("context"):

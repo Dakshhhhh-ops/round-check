@@ -90,3 +90,27 @@ def test_short_and_duplicate_reasons_are_refused():
 
     with pytest.raises(_Stop):
         drive(ROOT / "app.py", checks=on_conflicts)
+
+
+def test_whatif_agent_on_the_report_step(flow):
+    """No-LLM mode: the question is read by rules, the founder confirms, the maths runs, a scenario is logged."""
+    at = flow.at
+    at.text_input(key="wi_q").set_value("What if participation is capped at 2x, or 1x non-participating?")
+    flow.click("Read my question")
+    plan = at.session_state["wi_plan"]
+    assert plan.source == "regex" and len(plan.scenarios) == 2
+    run = next(b for b in at.button if b.label == "Run the maths")
+    assert run.disabled  # nothing runs before the founder confirms the reading
+    at.checkbox(key=f"wi_ok_{at.session_state['wi_n']}").check()
+    flow.run().click("Run the maths")
+    rows = at.session_state["wi_rows"]
+    assert [r.get("error") for r in rows] == [None, None]
+    capped, nonpart = rows
+    assert nonpart["payout_deltas"][20e6] > 0 and nonpart["payout_deltas"][20e6] >= capped["payout_deltas"][20e6]
+    flow.decide("whatif", "propose", "Lead with dropping participation, cap at 2x as the fallback.")
+    log = at.session_state["log"]
+    d = next(d for d in log["decisions"] if d["kind"] == "whatif")
+    assert d["choice"] == "propose" and "Round Check maths" not in d["effect"] and "EUR" in d["effect"]
+    md = next(m.value for m in at.markdown if "Counter-proposals to raise" in m.value)
+    assert "Round Check maths:" in md
+    assert not at.exception

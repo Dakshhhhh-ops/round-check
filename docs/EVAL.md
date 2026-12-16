@@ -12,7 +12,7 @@ Windows 11 laptop, Python 3.14. `roundcheck/extract.py` SHA-256 prefix `f2369370
 python -m pytest -q
 ```
 
-Result on 15 Dec 2026: **148 passed, 1 skipped**. The skipped test is the live LLM call in `tests/test_llm.py`, which runs only with `RUN_LIVE=1`. Other files change as the team works, so rerun for the current count. New tests this round cover:
+Result on 16 Dec 2026: **158 passed, 1 skipped**. The skipped test is the live LLM call in `tests/test_llm.py`, which runs only with `RUN_LIVE=1`. Other files change as the team works, so rerun for the current count. New tests this round cover:
 - the cache being off by default (a default `chat_json` call writes no file)
 - the OpenRouter `:free` list tried in order
 - the fallback reason in the call log

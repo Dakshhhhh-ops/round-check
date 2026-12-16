@@ -22,6 +22,7 @@ Other runtime tools, none of them AI: pdfplumber, python-docx and openpyxl for r
 
 - `extract_terms`: 1 call per term sheet or SAFE, plus at most 1 repair call (`repair_terms`). The repair call re-asks only for keys whose quote failed the word-for-word check, or that the maths needs and nobody found, and only sends the pages that matter. Its answers pass the same quote check. One round, whatever it returns.
 - `extract_claims`: 1 call per deck.
+- `whatif.plan`: 1 call per what-if question the founder asks on the report step, plus at most 1 repair call (`whatif_repair`) when a change fails the check. Optional; none in the sample run below.
 
 The sample pack (term sheet + SAFE + deck) needs **3 successful calls**, or up to 5 if both term documents need a repair round. Each provider gets at most one JSON-repair retry, and a provider that rate-limits or fails passes the call to the next one in the table. Every attempt, successful or not, is listed in the app's call log with its token counts.
 

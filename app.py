@@ -89,7 +89,7 @@ def init():
 # safe_doc_*: the optional existing-SAFE document; calls: this session's AI call log
 DEFAULTS = {"step": 0, "log": S.new_log, "docs": None, "terms": None, "confirmed": None, "safe_doc_terms": None,
             "safe_doc_confirmed": None, "result": None, "conflicts": None, "clauses": None, "notices": list,
-            "safe_caps": dict, "calls": list}
+            "safe_caps": dict, "calls": list, "wi_plan": None, "wi_rows": None, "wi_n": 0}
 
 
 def reset_all():
@@ -748,9 +748,73 @@ def step_clauses():
                               "standard_source": c.standard_source, "differs": c.differs, "cost": c.cost})
 
 
+# ---------------------------------------------------------------- step 6a: what-if negotiation agent
+def step_whatif():
+    W, r0 = mod("whatif"), ss.result
+    if not r0:
+        return
+    st.subheader("What if you counter?")
+    st.caption("Ask in your own words. A free AI model turns your question into term changes "
+               "(pattern matching in No-LLM mode), each tied to your own words. You check them, then the same round "
+               "maths as the reveal runs once per scenario. The model never produces a number.")
+    cur, inst, holder = {x.key: x.value for x in ss.confirmed}, r0["instrument"], r0["holder"]
+    hint = ("What if the cap is 12M with no discount?" if inst.startswith("safe")
+            else "What if participation is capped at 2x, or 1x non-participating?")
+    q = st.text_input("Your what-if question", key="wi_q", placeholder=hint)
+    if st.button("Read my question", key="wi_read"):
+        use_llm = not ss.get("no_llm")
+        ss.wi_plan = W.plan(q, inst, cur, use_llm=use_llm, **({"call_log": ss.calls, **llm_kwargs()} if use_llm else {}))
+        ss.wi_rows, ss.wi_n = None, ss.wi_n + 1
+    plan = ss.wi_plan
+    if plan:
+        for msg in plan.problems:
+            st.warning(msg)
+        if plan.scenarios:
+            how = {"llm": "AI model", "llm+repair": "AI model, after one self-correction", "regex": "pattern matching"}
+            with st.container(border=True):
+                st.markdown(f"**Round Check read your question as** ({how.get(plan.source, plan.source)}):")
+                for sc in plan.scenarios:
+                    st.markdown(f"- **{md_escape(sc.name)}**: " + "; ".join(
+                        f"{md_escape(W.describe(c.key, c.value))} (from “{md_escape(c.from_question)}”)"
+                        for c in sc.changes))
+                ok = st.checkbox("These are the changes I meant", key=f"wi_ok_{ss.wi_n}")
+                if st.button("Run the maths", key="wi_run", type="primary", disabled=not ok):
+                    ss.wi_rows = W.run(plan.scenarios, compute, r0, holder, EXITS)
+    rows = ss.wi_rows
+    if rows:
+        base = {"Scenario": "As written", "Your ownership": f"{r0['res'].ownership_after.get(holder, 0.0):.1%}",
+                "Change": "", **{f"€{e / 1e6:g}M exit": "" for e in EXITS}}
+        table = [base]
+        for r in rows:
+            if "error" in r:
+                st.error(f"{r['name']}: could not be calculated ({r['error']})")
+                continue
+            table.append({"Scenario": r["name"], "Your ownership": f"{r['ownership']:.1%}",
+                          "Change": f"{r['ownership_delta_pts']:+.2f} pts",
+                          **{f"€{e / 1e6:g}M exit": f"€{d:+,.0f}" for e, d in r["payout_deltas"].items()}})
+        st.caption(f"{holder}'s payout change against the terms as written, at each exit value.")
+        st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
+        good = [r for r in rows if "error" not in r]
+        if good:
+            st.write("Add a scenario to your negotiate list, with your reason. This is optional.")
+            decision_cards("whatif", good, lambda r: r["name"], lambda r: st.info(W.effect_line(r, holder)),
+                           lambda r: {"changes": r["changes"], "effect": W.effect_line(r, holder), "question": q})
+    with st.expander("Which term moves your payout most?"):
+        sens = W.sensitivity(compute, r0, inst, cur, holder, 20e6)
+        if not sens:
+            st.caption("No term in this round can be moved one step in the model.")
+        else:
+            st.caption(f"One change at a time, against the terms as written: {holder}'s payout at a €20M exit. "
+                       "These are facts about the maths, not advice on what to ask for.")
+            st.dataframe(pd.DataFrame([{"Change": r["name"], "Payout at €20M exit": f"€{r['payout_deltas'][20e6]:+,.0f}",
+                                        "Your ownership": f"{r['ownership_delta_pts']:+.2f} pts"} for r in sens]),
+                         hide_index=True, width="stretch")
+
+
 # ---------------------------------------------------------------- step 6: report
 def step_report():
     st.header("Report")
+    step_whatif()
     st.subheader("Your guesses vs the maths")
     m = ss.log.get("maths") or {}
     rows = S.guess_gaps(ss.log["guesses"], m)
