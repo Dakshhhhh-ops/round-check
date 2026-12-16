@@ -12,7 +12,7 @@ Windows 11 laptop, Python 3.14. `roundcheck/extract.py` SHA-256 prefix `f2369370
 python -m pytest -q
 ```
 
-Result on 16 Dec 2026: **158 passed, 1 skipped**. The skipped test is the live LLM call in `tests/test_llm.py`, which runs only with `RUN_LIVE=1`. Other files change as the team works, so rerun for the current count. New tests this round cover:
+Result on 16 Dec 2026: **169 passed, 1 skipped**. The skipped test is the live LLM call in `tests/test_llm.py`, which runs only with `RUN_LIVE=1`. Other files change as the team works, so rerun for the current count. New tests this round cover:
 - the cache being off by default (a default `chat_json` call writes no file)
 - the OpenRouter `:free` list tried in order
 - the fallback reason in the call log
@@ -35,6 +35,8 @@ Result on 16 Dec 2026: **158 passed, 1 skipped**. The skipped test is the live L
 | LLM calls (incl. repair) | 0 | 3, all ok, no repair needed | 4, all ok (1 `repair_terms`) |
 | Tokens (prompt + completion) | 0 | 2,341 + 6,510 | 2,928 + 19,784 |
 | Extraction time, 3 documents | 0.014 s | 49.4 s (about 16 s per document) | 433.5 s (about 145 s per document) |
+
+Regex rerun on 16 Dec 2026 with the current code (`python scripts/eval_sample.py`, `eval/results_sample_regex_2026-12-16.json`): the same scores (17/17 terms, 6/6 claims, 5/5 conflicts, 0 false, 5/5 maths), extraction 0.025 s, total 2.1 s. The hosted and local columns were not rerun with the current code.
 
 In regex mode, the deck cash and the false burn conflict from 9 December are fixed: 6/6 claims, 5/5 conflicts, no false positives. The `--hosted` run used `local_only=False`. Ollama was skipped in that run because the probe used `localhost`, which hung on this laptop; `llm.py` now probes `127.0.0.1`. qwen3:4b wrote about 5,000 completion tokens per call even with `/no_think`. That explains most of its 145 s per document.
 
@@ -106,4 +108,4 @@ On the SAFE, the LLM returned `instrument = "SAFE_post"` instead of `"safe_post"
 
 - On the sample, regex alone now gets 17/17 terms, 6/6 claims and 5/5 conflicts with none false. This is fitted: the rules were written against this sample.
 - The free hosted model (OpenRouter `nvidia/nemotron-3.5-super-vl:free`) matched that in 3 calls and about 16 s per document. Local qwen3:4b needed 4 calls and about 145 s per document, and missed one SAFE term.
-- Every number here comes from one synthetic company. For generalisation, read the held-out set 2 numbers in [EVAL_HELDOUT.md](EVAL_HELDOUT.md): regex reaches 0.568 recall on terms there, and the hosted free LLM chain plus regex reaches 0.727 (32 / 44 terms, 10 / 10 deck claims).
+- Every number here comes from one synthetic company. For generalisation, read the held-out set 2 numbers in [EVAL_HELDOUT.md](EVAL_HELDOUT.md): regex reaches 0.568 recall on terms there, and the hosted free LLM chain plus regex reached 0.727 (32 / 44 terms, 10 / 10 deck claims) on 15 Dec and 0.750 (33 / 44) on 16 Dec. On set 3 (16 Dec) hosted reached 0.792 (38 / 48) and regex 0.500 (24 / 48).

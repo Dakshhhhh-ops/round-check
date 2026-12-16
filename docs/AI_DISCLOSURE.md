@@ -2,13 +2,13 @@
 
 ## Models used at runtime
 
-Round Check uses an LLM for one job only: turning document text into structured fields (terms, deck claims), each with a quote. It never computes, compares or recommends. Model names are the constants in `roundcheck/llm.py`.
+Round Check uses an LLM for two jobs: turning document text into structured fields (terms, deck claims), each with a quote, and turning the founder's what-if question into term changes, each tied to the words of the question. It never computes, compares or recommends. Model names are the constants in `roundcheck/llm.py`.
 
 | Order | Provider | Model | Plan | Role | Data leaves the machine? |
 |---|---|---|---|---|---|
 | 1 | Groq | `openai/gpt-oss-20b` (open-weight) | free tier, own key (`GROQ_API_KEY` or sidebar) | first choice for extraction | yes, to Groq |
 | 2 | Google Gemini (OpenAI-compatible endpoint) | `gemini-2.5-flash-lite` | free tier, own key (`GEMINI_API_KEY`) | fallback if Groq is missing, rate-limited or failing | yes, to Google |
-| 3-5 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, then `meta/muse-ember-1.1:free`, then `google/gemma-4-31b-it:free` | free models, own key (`OPENROUTER_API_KEY`) | next fallbacks, tried in that order | yes, to OpenRouter and its upstream host |
+| 3-5 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, then `meta/muse-ember-1.1:free`, then `google/gemma-4-31b-it:free` | free models, own key (`OPENROUTER_API_KEY`) | next fallbacks, tried in that order. On 16 Dec 2026 `meta/muse-ember-1.1:free` returned HTTP 404 "This model is unavailable for free"; the chain skips it by falling through to the next entry (the list in `llm.py` is unchanged) | yes, to OpenRouter and its upstream host |
 | 6 | Ollama (local) | `qwen3:4b` (open-weight; change with `ROUNDCHECK_OLLAMA_MODEL`) | free, runs on your machine | last fallback, tried only if a 1 s probe of `127.0.0.1:11434` answers; the only provider in "local only" mode | no |
 | — | none | regex patterns in `roundcheck/extract.py` | n/a | used when no provider answers | no |
 
@@ -20,11 +20,29 @@ Other runtime tools, none of them AI: pdfplumber, python-docx and openpyxl for r
 
 `extract.py` makes these `chat_json` calls:
 
-- `extract_terms`: 1 call per term sheet or SAFE, plus at most 1 repair call (`repair_terms`). The repair call re-asks only for keys whose quote failed the word-for-word check, or that the maths needs and nobody found, and only sends the pages that matter. Its answers pass the same quote check. One round, whatever it returns.
-- `extract_claims`: 1 call per deck.
-- `whatif.plan`: 1 call per what-if question the founder asks on the report step, plus at most 1 repair call (`whatif_repair`) when a change fails the check. Optional; none in the sample run below.
+Before any call, `extract.strip_injections` cuts sentences that address an AI reader ("ignore previous instructions ...") from the page text and warns the founder. Hidden PDF text (white or under 3 pt) is already dropped by `parse.pdf_pages`.
 
-The sample pack (term sheet + SAFE + deck) needs **3 successful calls**, or up to 5 if both term documents need a repair round. Each provider gets at most one JSON-repair retry, and a provider that rate-limits or fails passes the call to the next one in the table. Every attempt, successful or not, is listed in the app's call log with its token counts.
+- `extract_terms`: 1 call per term sheet or SAFE, plus at most 1 call with purpose `follow-up`. The follow-up asks only for keys that were dropped (quote not word for word, or value not readable from the quote), keys the maths needs, and keys this instrument normally states but that came back missing (`extract.EXPECTED_KEYS`). It sends only the pages that matter. Its answers pass the same quote check. One round, whatever it returns. Older result files call this call `repair_terms`.
+- `extract_claims`: 1 call per deck.
+- `whatif.plan`: 1 call (`whatif_plan`) per what-if question the founder asks on the report step, plus at most 1 repair call (`whatif_repair`) when a change fails the check. Optional; none in the eval runs below.
+
+The sample pack (term sheet + SAFE + deck) needs **3 successful calls**, or up to 5 if both term documents need a follow-up call. The last hosted sample run (15 Dec, before the follow-up asked for `EXPECTED_KEYS`) used 3; the sample has not been rerun hosted with the current code. Each provider gets at most one JSON-repair retry, and a provider that rate-limits or fails passes the call to the next one in the table. Every attempt, successful or not, is listed in the app's call log with its token counts.
+
+## Cost per run
+
+Every model in the chain is a free tier or runs locally, so the cost is EUR 0 in every row. Calls count every attempt, including failed ones. Tokens are the `usage` fields the provider returned.
+
+| Run | Mode / provider that answered | Calls (ok) | Prompt tokens | Completion tokens | Seconds | EUR | Source file |
+|---|---|---|---|---|---|---|---|
+| Sample pack, 3 documents (16 Dec) | regex only | 0 | 0 | 0 | 2.1 total | 0 | `eval/results_sample_regex_2026-12-16.json` |
+| Sample pack, 3 documents (15 Dec, older code) | hosted chain; OpenRouter `nvidia/nemotron-3.5-super-vl:free` answered | 3 (3) | 2,341 | 6,510 | 53.4 total | 0 | `eval/results_sample_hosted_2026-12-15.json` |
+| Sample pack, 3 documents (15 Dec, older code) | local Ollama `qwen3:4b` | 4 (4) | 2,928 | 19,784 | 436.6 total | 0 | `eval/results_sample_llm_2026-12-15.json` |
+| Held-out set 2, per document (8 docs), baseline | hosted chain; OpenRouter `nemotron` answered every call | 1.50 (1.50) | 960 | 3,217 | 48.5 | 0 | `eval/results_heldout2_hosted_2026-12-16_baseline.json` |
+| Held-out set 2, per document (8 docs), after follow-up | same | 1.62 (1.62) | 1,053 | 3,098 | 41.2 | 0 | `eval/results_heldout2_hosted_2026-12-16_after.json` |
+| Held-out set 3, per document (7 docs), baseline | same | 1.71 (1.71) | 1,036 | 3,361 | 47.0 | 0 | `eval/results_heldout3_hosted_2026-12-16_baseline.json` |
+| Held-out set 3, per document (7 docs), after follow-up | same, plus 4 failed attempts on the deck (429 daily cap, 404, Ollama timeout) | 2.14 (1.57) | 998 | 3,630 | 59.3 | 0 | `eval/results_heldout3_hosted_2026-12-16_after.json` |
+
+Per-document values are the file's `llm` totals divided by the number of documents. Seconds are wall time, including waiting on the free tier.
 
 ## Measured tokens
 
@@ -44,8 +62,8 @@ Notes on these numbers:
 
 - Most of the completion is the JSON itself (one object per key, each with a quote). The `/no_think` switch keeps qwen3 from writing a long reasoning section.
 - Ollama may not count prompt tokens it has cached from an earlier call. The prompt counts above are what it reported, not a tokenizer count.
-- Hosted providers use other tokenizers, so their counts will differ somewhat. We did not run a hosted provider for this measurement. Expect the same order of size: about 5,500 tokens and 3 calls per run. Free-tier limits change, so check each provider's current limits.
-- The first call on a cold machine can exceed the 180 s Ollama timeout, as it did here. The chain then falls back to regex for that document, and the call log shows the timeout.
+- Hosted providers use other tokenizers, so their counts differ. The hosted sample run on 15 Dec used 8,851 tokens over 3 calls (see Cost per run above). Free-tier limits change, so check each provider's current limits.
+- The first call on a cold machine can exceed the Ollama timeout (180 s then; 240 s in local-only mode now), as it did here. The chain then falls back to regex for that document, and the call log shows the timeout.
 
 ## AI-assisted building
 

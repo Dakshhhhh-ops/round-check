@@ -4,9 +4,10 @@
 
 **Try it:** [live app - link after deploy] · [demo video - link after upload] · runs with no key (sample mode)
 
-- **Who:** pre-seed and seed founders, before they reply to a term sheet or SAFE.
+- **Who:** a pre-seed or seed founder who has a term sheet or SAFE in hand and must reply to the investor within the next 7 days.
 - **What:** your dilution, your payout at each exit value, the runway the round buys, where your deck disagrees with your model, and what each non-standard clause costs you in EUR.
 - **How:** free models only read the documents, with a word-for-word quote for every value; plain Python does every number; you lock your guesses first and decide every flag yourself, with a reason.
+- **Cost per run:** EUR 0; on average 2.1 calls and 4,629 tokens per document (held-out set 3, free hosted chain, `eval/results_heldout3_hosted_2026-12-16_after.json`).
 
 Round Check reads your term sheet or SAFE, your financial model and your deck. It shows what the round does to your ownership, your payout and your runway, and where your own documents disagree. You make every decision.
 
@@ -24,7 +25,7 @@ Today a founder handles this with a hand-built spreadsheet, a manual read of the
 ## What it does
 
 1. **You lock your guesses first.** Before anything is computed, you write down three numbers: your dilution, your payout at a 20M exit, and the months of runway the round buys. You compare them with the maths later.
-2. **It reads the documents.** It pulls text from the PDF or DOCX and labelled cells from the XLSX model. One LLM call per document extracts the terms and the deck claims. Each value comes with a quote, and the code checks that the quote appears word for word in the document. If it doesn't, the value is dropped.
+2. **It reads the documents.** It pulls text from the PDF or DOCX and labelled cells from the XLSX model. One LLM call per document extracts the terms and the deck claims, after sentences addressed to an AI reader are cut. Each value comes with a quote, and the code checks that the quote appears word for word in the document. If it doesn't, the value is dropped. For a term sheet or SAFE, at most one follow-up call re-asks only for dropped keys and keys this kind of document normally states but that came back missing.
 3. **You confirm every term.** Each term is shown on a card with its quote and page, and you can edit the value. Nothing is computed until every term is confirmed.
 4. **Code does the maths.** Plain Python, no LLM: SAFE conversion, the priced round with the option-pool top-up, payouts at five exit values after the liquidation preference, and runway. Your guesses are shown next to the results, with every step of the maths.
 5. **It lists the conflicts and the clause differences.** Deck claims more than 5 % away from the model are shown with the deck quote, the model cell and the arithmetic. Clauses that differ from a public standard are shown with the quote, the source link and what the standard term would change for you in EUR at each exit. For each conflict and each differing clause you pick an option and write a reason. Clauses that match the standard get one logged acknowledgement. There is no "resolve all" button.
@@ -41,7 +42,7 @@ streamlit run app.py
 ```
 
 - **Sample mode needs no key.** Choose "Try the sample company" to load Nordlys Robotics SAS, a synthetic French company. With no key and no local Ollama, extraction uses the regex fallback.
-- **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables or in `.streamlit/secrets.toml`, or paste your own free Groq key in the sidebar. Providers without a key are skipped.
+- **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables or in `.streamlit/secrets.toml`, or paste your own free keys in the sidebar. Providers without a key are skipped.
 - **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and turn on "Local only (Ollama)". Your documents then never leave your machine. Another local model: set `ROUNDCHECK_OLLAMA_MODEL`.
 
 Run the tests and the sample evaluation:
@@ -58,6 +59,7 @@ Rebuild the sample files: `python sample/make_sample.py`.
 ## Docs
 
 - [Architecture](docs/ARCHITECTURE.md): diagram, which steps use an LLM, the provider chain, fallbacks
+- [Runbook](docs/RUNBOOK.md): run locally, keys, local only, what to do on a 429 or a timeout, rerun every eval
 - [AI disclosure](docs/AI_DISCLOSURE.md): every model and tool, its role, plan, calls and tokens per run
 - [Time saved](docs/TIME_SAVED.md): the manual baseline, what is measured so far, the study protocol
 - [Human judgment](docs/HUMAN_JUDGMENT.md): what the agent does, what you decide, and why

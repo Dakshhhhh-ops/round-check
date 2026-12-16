@@ -26,7 +26,7 @@ All three have free tiers and need no card. Copy each key straight into the Secr
 | `GEMINI_API_KEY` | aistudio.google.com → Get API key → Create API key |
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys → Create Key (the app only calls `:free` models) |
 
-The app tries Groq, then Gemini, then OpenRouter (2 or 3 `:free` models in turn, listed in `roundcheck/llm.py`), and skips any provider that has no key. Local Ollama comes last and is skipped on the hosted app, because its 1-second probe of `localhost:11434` gets no answer there. One key is enough. Two or three keep the app going when one free tier hits its rate limit while several judges use it at once. Whatever document a judge uploads goes to the providers you gave keys for; see [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md#privacy).
+The app tries Groq, then Gemini, then OpenRouter (3 `:free` models in turn, listed in `roundcheck/llm.py`), and skips any provider that has no key. Local Ollama comes last and is skipped on the hosted app, because its 1-second probe of `127.0.0.1:11434` gets no answer there. One key is enough. Two or three keep the app going when one free tier hits its rate limit while several judges use it at once. Whatever document a judge uploads goes to the providers you gave keys for; see [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md#privacy).
 
 ### Deploy, click by click
 

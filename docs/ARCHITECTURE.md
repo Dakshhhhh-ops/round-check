@@ -1,6 +1,27 @@
 # Architecture
 
-Round Check is one Streamlit app over six small Python modules. Only extraction uses an LLM. Everything that produces a number you act on is plain Python, and two founder gates sit between the steps.
+Round Check is one Streamlit app over eight small Python modules in `roundcheck/` (plus the shared types in `types.py`). An LLM does two jobs: extraction, and turning a what-if question into term changes. Everything that produces a number you act on is plain Python, and founder checkpoints sit between the steps.
+
+## Steps: who does what, and how it is checked
+
+| Step | Module | Done by | How it is checked |
+|---|---|---|---|
+| Lock guesses | `app.py`, `session.lock_guesses` | plain code: stores three numbers with a timestamp | `tests/test_session.py` (`test_lock_guesses`); founder checkpoint: Next stays disabled until the guesses are locked |
+| Read files | `parse.pdf_pages`, `parse.docx_pages`, `parse.read_model` | plain code: pdfplumber, python-docx, openpyxl label search with cell refs. White and tiny (< 3 pt) PDF text is dropped | `tests/test_parse.py` (incl. `test_pdf_hidden_text_dropped`, `test_pdf_without_text_raises`), `tests/test_sample.py` |
+| Injection guard | `extract.strip_injections` | regex: cuts sentences addressed to an AI reader ("ignore previous instructions", "note to any AI") before the LLM or regex sees the page, and warns the founder | `tests/test_extract.py` (`test_instruction_like_sentences_are_cut_before_any_reader`); held-out set 3 (`--label injection-guard` result files) |
+| Extract terms | `extract.extract_terms` | **LLM**, 1 call per term sheet or SAFE, plus at most 1 `follow-up` call; regex fills keys the LLM left out | held-out sets 2 and 3 (`scripts/eval_heldout.py`), sample answer key (`scripts/eval_sample.py`), `tests/test_extract.py` (follow-up tests) |
+| Extract deck claims | `extract.extract_claims` | **LLM**, 1 call per deck; regex fallback | same eval sets (deck claims), `tests/test_extract.py` |
+| Quote and value check | `extract._accept_term`, `_locate`, `_check_term`, `_check_claim` | plain code: quote must be on a page word for word (at least 8 characters), the value must be readable from the quote | `tests/test_extract.py` (`test_llm_hallucinated_quote_rejected`, `test_llm_value_checked_against_quote`, `test_short_quote_rejected`); eval files count rejected quotes and values |
+| Confirm terms | `app.py` `term_cards` | founder: one tick per group of clean, unedited values; edited, keyword-read and not-found values keep their own tick; no approve-all | founder checkpoint (gate 1); `tests/test_app.py` (`test_group_tick_and_edited_value_needs_its_own_tick`, `test_missing_terms_warning_on_confirm_step`) |
+| Maths | `maths.py` | plain code: SAFE conversion, priced round with pool top-up, waterfall, runway | `tests/test_maths.py`; `sample/gold.json` (5 maths checks in `scripts/eval_sample.py`, `tests/test_sample.py`) |
+| Guess-gap driver | `session.gap_driver` | plain code: re-runs the maths one term at a time and names the term whose step covers most of the guess-to-maths gap | `tests/test_session.py` (`test_gap_driver_names_the_term_between_guess_and_maths`, `test_guess_gaps`) |
+| Reconcile deck vs model | `reconcile.py` | plain code: runway = (cash + net raise) / burn; ARR or MRR x 12; 5 % tolerance, over 20 % is high | `tests/test_reconcile.py`; sample: 5 planted conflicts in `sample/gold.json`; founder checkpoint: a choice and a reason per conflict (gate 2) |
+| Clause compare and EUR cost | `clauses.py`, `clauses.cost_line` | plain code: fixed rules against paraphrased public standards; the standard term is re-run through `maths.py` at each exit | `tests/test_clauses.py`, `tests/test_maths.py` (`test_cost_*`); founder checkpoint: a choice and a reason per differing clause, one acknowledgement for matching clauses |
+| What-if plan, verify, repair | `whatif.plan`, `whatif.verify`, `whatif.regex_plan` | **LLM** (`whatif_plan`, at most 1 `whatif_repair` call), checked by code: known key, right instrument, in range, words copied from the question. Regex planner with no LLM | `tests/test_whatif.py` (`test_verify_drops_ungrounded_unknown_and_out_of_range_changes`, `test_model_plan_gets_one_repair_round`); founder checkpoint: "These are the changes I meant" before anything runs |
+| What-if maths | `whatif.run`, `whatif.sensitivity` | plain code: one `compute()` call per scenario, the same maths as the reveal | `tests/test_whatif.py` (`test_run_uses_the_maths_and_reports_deltas`, `test_sensitivity_*`), `tests/test_app.py` (`test_whatif_agent_on_the_report_step`) |
+| Decisions and report | `session.add_decision`, `session.decisions_table`, `session.negotiate_markdown` | plain code: reason rules (10+ characters, no duplicates), decision log, markdown and JSON export | `tests/test_session.py`, `tests/test_app.py` (`test_short_and_duplicate_reasons_are_refused`, full-flow test) |
+
+The LLM only turns document text, or the founder's what-if question, into structured fields. It never computes a number, never compares, and never writes anything shown as a recommendation.
 
 ## Flow
 
@@ -19,7 +40,8 @@ flowchart TD
     DK --> P1
     XL --> P2[parse.read_model<br/>label search, cell refs]
 
-    P1 --> X[extract.extract_terms / extract_claims<br/>LLM: one JSON call per document]
+    P1 --> INJ[extract.strip_injections<br/>cut sentences addressed to an AI]
+    INJ --> X[extract.extract_terms / extract_claims<br/>LLM: one JSON call per document]
     X --> Q{Quote found word for word<br/>on a page? Value in quote?}
     Q -- yes --> T[Term / Claim with quote + page]
     Q -- no --> RP
@@ -47,30 +69,11 @@ flowchart TD
     G2 --> OUT
 ```
 
-Plain-text version for screen readers: inputs are parsed into page text and model cells. One LLM call per document extracts terms (term sheet or SAFE) and claims (deck), each with a quote. Quotes not found word for word are dropped. For terms, one follow-up call re-asks only for keys that were dropped or that this kind of document normally states but came back missing; its answers go through the same check. The founder confirms every term (gate 1). Pure Python then runs the maths, the deck-vs-model reconciliation and the clause comparison. The founder decides every conflict and clause with a reason (gate 2). The app writes the report.
-
-## Which steps use an LLM
-
-| Step | Module | LLM? | What runs |
-|---|---|---|---|
-| Lock guesses | `app.py`, `session.lock_guesses` | No | stores three numbers with a timestamp |
-| Read PDF / DOCX | `parse.pdf_pages`, `parse.docx_pages` | No | pdfplumber, python-docx |
-| Read model | `parse.read_model` | No | openpyxl label search; returns cell refs like `Summary!B2` |
-| Extract terms | `extract.extract_terms` | **Yes**, 1 call per term sheet or SAFE, plus at most 1 follow-up call | JSON with value, quote, page per term |
-| Extract deck claims | `extract.extract_claims` | **Yes**, 1 call per deck | JSON with metric, value, quote, page |
-| Quote and value check | `extract._locate`, `_check_term`, `_check_claim` | No | substring check, number-in-quote check |
-| Maths | `maths.py` | No | closed-form formulas; steps written to `RoundResult.notes` |
-| Reconcile | `reconcile.py` | No | runway = (cash + net raise) / burn; ARR or MRR × 12; 5 % tolerance, over 20 % is high |
-| Clause compare | `clauses.py` | No | fixed rules against short paraphrased standards with source URLs |
-| What-if planning | `whatif.plan` | **Yes**, 1 call per question, plus at most 1 repair call | JSON scenarios of term changes, each with the words of the question it comes from; `whatif.verify` checks key, instrument, range and words |
-| What-if maths | `whatif.run`, `whatif.sensitivity` | No | one `compute()` call per scenario, only after the founder confirms the reading |
-| Decisions and report | `session.py` | No | validation, decision log, markdown and JSON export |
-
-The LLM only turns document text, or the founder's what-if question, into structured fields. It never computes a number, never compares, and never writes anything shown as a recommendation.
+Plain-text version for screen readers: inputs are parsed into page text and model cells. Sentences that address an AI reader are cut from the page text. One LLM call per document extracts terms (term sheet or SAFE) and claims (deck), each with a quote. Quotes not found word for word are dropped. For terms, one follow-up call re-asks only for keys that were dropped or that this kind of document normally states but came back missing; its answers go through the same check. The founder confirms every term (gate 1). Pure Python then runs the maths, the deck-vs-model reconciliation and the clause comparison. The founder decides every conflict and clause with a reason (gate 2). The app writes the report.
 
 ## Errors and fallbacks
 
-**Provider chain** (`llm.chat_json`). Providers are tried in this order: Groq, then Gemini, then OpenRouter, then local Ollama. OpenRouter is a list of three `:free` models (`llm.OPENROUTER_MODELS`), tried in order. A hosted provider without a key is skipped. An HTTP error, a 429 rate limit or a timeout moves to the next entry. A 401/403 skips that provider's remaining models, because the key is bad for all of them. An answer that is not valid JSON gets one repair retry on the same model. Every attempt goes into `CALL_LOG` with provider, model, purpose, token counts, `ok` and the error text. When an answer comes after failures, its entry's `error` field says what it fell back from, for example `fell back after openrouter:nvidia/...:free 429`. Keys are never logged. "Local only" skips every hosted provider. If all providers fail, `LLMUnavailable` is raised.
+**Provider chain** (`llm.chat_json`). Providers are tried in this order: Groq, then Gemini, then OpenRouter, then local Ollama. OpenRouter is a list of three `:free` models (`llm.OPENROUTER_MODELS`), tried in order. A hosted provider without a key is skipped. An HTTP error (a 429 rate limit, a 404 such as `meta/muse-ember-1.1:free` returned on 16 Dec 2026 with "This model is unavailable for free", a 5xx) or a timeout moves to the next entry. A 429 with a `Retry-After` of 10 s or less is waited out once first. A 401/403 skips that provider's remaining models, because the key is bad for all of them. An answer that is not valid JSON gets one repair retry on the same model. Every attempt goes into `CALL_LOG` with provider, model, purpose, token counts, `ok` and the error text. When an answer comes after failures, its entry's `error` field says what it fell back from, for example `fell back after openrouter:nvidia/...:free 429`. Keys are never logged. "Local only" skips every hosted provider. If all providers fail, `LLMUnavailable` is raised.
 
 **Ollama probe and timeouts.** Outside local-only mode, Ollama is the last fallback. Before calling it, `llm.ollama_up()` sends `GET http://127.0.0.1:11434/api/version` with a 1 s timeout, and Ollama is skipped if that fails. The skip is logged as an `ollama` entry ("no connection"), so the app can say Ollama is not running. The probe uses `127.0.0.1`, not `localhost`, because on the dev laptop `localhost` tried IPv6 `::1` first and hung. It uses `/api/version` and not `/api/tags` because `/api/tags` took 0.9–5 s on a running but idle server (measured with curl on 15 Dec 2026), and `/api/version` took 0.005 s. The Ollama call timeout is 60 s when Ollama is a fallback behind hosted providers, and 240 s in local-only mode. `ROUNDCHECK_OLLAMA_TIMEOUT` overrides the local-only value. The model is `ROUNDCHECK_OLLAMA_MODEL`, default `qwen3:4b`.
 

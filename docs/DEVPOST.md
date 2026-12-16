@@ -4,6 +4,8 @@
 
 **Who it is for:** a pre-seed or seed founder who has a term sheet or SAFE in hand and must reply to the investor within the next 7 days.
 
+**Cost per run:** EUR 0; on average 2.1 calls and 4,629 tokens per document (held-out set 3 on the free hosted chain, `eval/results_heldout3_hosted_2026-12-16_after.json`).
+
 ## Links
 
 <!-- OWNER: replace the two placeholders below before submitting. -->
@@ -39,13 +41,15 @@ On the synthetic sample (Nordlys Robotics SAS), Founder A goes from 45 % to 32.4
 
 ## How we built it
 
-Streamlit over six small Python modules. The LLM only turns document text into JSON fields with quotes. Maths, reconciliation and clause comparison are pure code. We scored everything against a synthetic company with five planted conflicts and an answer key (`sample/gold.json`), then against held-out documents the rules were never tuned on.
+Streamlit over eight small Python modules. The LLM only turns document text, or a what-if question, into JSON fields with quotes. Maths, reconciliation and clause comparison are pure code. We scored everything against a synthetic company with five planted conflicts and an answer key (`sample/gold.json`), then against held-out documents the rules were never tuned on.
 
 **Provider chain** (`roundcheck/llm.py`): Groq (`openai/gpt-oss-20b`), then Gemini (`gemini-2.5-flash-lite`), then OpenRouter (3 `:free` models in turn), then local Ollama (`qwen3:4b`), then regex. A provider with no key is skipped. A 429 or 5xx moves to the next entry, and the call log records what it fell back from. Outside local-only mode, Ollama is tried only if a 1-second probe answers, so a hosted app never hangs on it. "Local only" sends text to Ollama and nowhere else. The on-disk answer cache is off in the app; only the eval scripts opt in.
 
 **What-if negotiation agent** (`roundcheck/whatif.py`): plan, verify, repair, confirm, act. The model plans: it turns the founder's question into up to 4 scenarios of term changes, and each change must copy the words of the question it comes from. Code verifies: the term must be one the maths can change for this instrument, the value must be in range, and the quoted words must be in the question. Anything that fails goes back to the model once, with the list of problems; what still fails is shown to the founder, never guessed (for example "Not modelled: drop the board seat"). The founder ticks that the reading is what they meant, and only then do the tools run: each scenario is one call to the same `compute()` as the reveal. A fixed sensitivity sweep runs one change at a time and ranks the terms by how much they move the founder's payout. The model never produces a number. With no model, a regex planner does the same job. Tried live on 16 Dec with OpenRouter `nvidia/nemotron-3.5-super-vl:free`: "2x cap, or 1x non-participating" became two scenarios; "pre-money to 10 million and pool to 8 percent" was read with the words spelled out; for "drop the board seat and pool is ten percent" the repair call fixed the first answer and the board seat was reported as not modelled.
 
-**Repair loop** (`roundcheck/extract.py`): every LLM value passes a gate. The quote must be on the page word for word, and a number must appear in its quote. Keys that fail the gate, and keys the maths needs but nobody found, go back to the model in one second-look call, with only the pages that mention them. Its answers pass the same gate. One round, then stop: whatever is still missing comes from regex or shows as "not found" for the founder to type in.
+**Follow-up call** (`roundcheck/extract.py`): every LLM value passes a gate. The quote must be on the page word for word, and a number must appear in its quote. Keys that fail the gate, keys the maths needs, and keys this instrument normally states but that came back missing (`EXPECTED_KEYS`) go back to the model in one `follow-up` call, with only the pages that mention them. Its answers pass the same gate. One round, then stop: whatever is still missing comes from regex or shows as "not found" for the founder to type in. On held-out sets 2 and 3 it did not raise the score (see EVAL_HELDOUT.md).
+
+**Injection guard** (`extract.strip_injections`): sentences addressed to an AI reader ("ignore previous instructions ...") are cut before any reader sees the page, and the founder is warned. Added after held-out set 3 showed a body-text injection could change a regex-read value.
 
 ## Challenges we ran into
 
@@ -57,8 +61,8 @@ Local qwen3:8b on a 6 GB laptop GPU took about 4 minutes per term sheet, and tim
 
 ## Accomplishments that we're proud of
 
-- 158 tests pass, 1 live LLM test skipped by default (`python -m pytest -q`, 16 Dec 2026).
-- No key, no network, regex only, on the sample (`python scripts/eval_sample.py`): 17/17 terms, 6/6 deck claims (plus 1 extra, TAM, which is not compared), 5/5 planted conflicts, 0 false conflicts, 5/5 maths checks against gold, in 5.2 s, almost all of it PDF parsing (15 Dec 2026). These rules were fixed against this sample, so see the held-out numbers below.
+- 169 tests pass, 1 live LLM test skipped by default (`python -m pytest -q`, 16 Dec 2026).
+- No key, no network, regex only, on the sample (`python scripts/eval_sample.py`): 17/17 terms, 6/6 deck claims (plus 1 extra, TAM, which is not compared), 5/5 planted conflicts, 0 false conflicts, 5/5 maths checks against gold, in 2.1 s, almost all of it PDF parsing (16 Dec 2026). These rules were fixed against this sample, so see the held-out numbers below.
 - With local qwen3:8b on the sample (9 Dec, [EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md)): 11/11 term-sheet terms, 6/6 deck claims, 5/5 planted conflicts, 0 false ones, using 5,501 tokens over 3 calls.
 - Every failure is written up in EVAL.md and EVAL_HELDOUT.md.
 
@@ -82,6 +86,8 @@ Same set 2 with the free hosted model chain plus regex fill (`python scripts/eva
 
 The regex score on set 2 was the same before and after the code changes made between the two runs (25 / 44 both times), so set 2 was not used to tune the rules. The LLM adds 7 terms and 4 deck claims over regex alone. The board-seat count is still the weakest key (1 of 3).
 
+Latest, 16 Dec, after the follow-up call (`eval/results_heldout{2,3}_{regex,hosted}_2026-12-16_after.json`): set 2 hosted 33 / 44 (recall 0.750), regex 25 / 44 (0.568); set 3 (6 new term documents and 1 deck, incl. two planted prompt injections) hosted 38 / 48 (0.792), regex 24 / 48 (0.500). So about 1 in 4 or 5 terms is still missed on unseen documents with the hosted chain.
+
 ## How it compares
 
 **Why not Carta or a spreadsheet?** A cap-table tool such as Carta, or a spreadsheet, does the round maths well once the terms are typed in. Round Check does the steps around that maths: it reads the terms out of the documents and shows the quote for each one, it checks the deck against the model, and it prices each non-standard clause in EUR at each exit. It also makes the founder commit to a guess before showing the answer. It is a check to run before replying to the investor, not a cap-table system of record.
@@ -95,7 +101,6 @@ A quote check catches invented quotes but not wrong labels on real quotes. A loc
 ## What's next
 
 - Run the timed study in TIME_SAVED.md: the owner's own baseline, then 2-3 friends (kit in `study/`).
-- Run the LLM path over both held-out sets with a hosted free model and publish the numbers.
 - Exact pre-money SAFE conversion and whole-share rounding.
 - European standards next to the US ones, since our sample is a French SAS.
 
@@ -103,10 +108,10 @@ A quote check catches invented quotes but not wrong labels on real quotes. A loc
 
 | Criterion | Where to look |
 |---|---|
-| Business value and time saved (25 %) | Replaces a 9-step manual check ([TIME_SAVED.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/TIME_SAVED.md)). Measured so far: the app's compute on the sample takes 5.2 s with no key (`python scripts/eval_sample.py`, 15 Dec 2026; parse 5.21 s, extract 0.02 s, maths + reconcile + clauses 0.007 s). The founder's own review time and the manual baseline are not measured yet; the study kit is in `study/`, and no time-saved number is claimed until it runs. On the sample, the clause cost lines show that for Founder A a standard non-participating preference, instead of 1x participating with a 3x cap, would pay EUR 737,118 more at a 10M exit and EUR 693,758 more at 20M, and a 10 % pool instead of 12 % would add 0.95 ownership points (computed with `roundcheck.maths` in the app's call order). These are computed differences on synthetic numbers, not money anyone has saved. |
+| Business value and time saved (25 %) | Replaces a 9-step manual check ([TIME_SAVED.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/TIME_SAVED.md)). Measured so far: the app's compute on the sample takes 2.1 s with no key (`python scripts/eval_sample.py`, 16 Dec 2026; parse 2.066 s, extract 0.025 s, maths + reconcile + clauses 0.004 s). Founder actions on the sample: 45 (`python scripts/time_app_run.py`). The founder's own review time and the manual baseline are not measured yet; the study kit is in `study/`, and no time-saved number is claimed until it runs. On the sample, the clause cost lines show that for Founder A a standard non-participating preference, instead of 1x participating with a 3x cap, would pay EUR 737,118 more at a 10M exit and EUR 693,758 more at 20M, and a 10 % pool instead of 12 % would add 0.95 ownership points (computed with `roundcheck.maths` in the app's call order). These are computed differences on synthetic numbers, not money anyone has saved. |
 | Human judgment by design (20 %) | Locked guesses, a confirm gate on every term, a choice and reason on every conflict and differing clause, one logged acknowledgement for matching clauses, no resolve-all ([HUMAN_JUDGMENT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/HUMAN_JUDGMENT.md)). |
-| Agent design and reliability (20 %) | LLM only extracts and plans; verbatim quote check; one repair round; what-if agent (plan, verify, repair, founder confirms, maths tools run);  free provider chain (6 entries) plus regex; refuse paths; 158 tests; answer key and held-out sets ([ARCHITECTURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/ARCHITECTURE.md), [EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md), [EVAL_HELDOUT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL_HELDOUT.md)). |
-| Frugality and accessibility (15 %) | Free tiers or local Ollama only, 3 extraction calls per sample run (5,501 tokens measured with local qwen3:8b), sample mode with no key, plain-text version of the diagram. |
+| Agent design and reliability (20 %) | LLM only extracts and plans; verbatim quote check; one follow-up call; injection guard; what-if agent (plan, verify, repair, founder confirms, maths tools run);  free provider chain (6 entries) plus regex; refuse paths; 169 tests; answer key and held-out sets ([ARCHITECTURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/ARCHITECTURE.md), [EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md), [EVAL_HELDOUT.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL_HELDOUT.md)). |
+| Frugality and accessibility (15 %) | Free tiers or local Ollama only, 3 extraction calls per sample run (8,851 tokens on the hosted chain, 15 Dec), EUR 0 per run, sample mode with no key, plain-text version of the diagram. |
 | UX (10 %) | Steps in a fixed order, quote and page on every card, guess vs maths side by side, payout chart across five exits. |
 | Docs and responsible AI (10 %) | Synthetic data only, in-memory processing with no LLM cache in the app, local-only mode, listed limitations and failure cases ([RESPONSIBLE_AI.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/RESPONSIBLE_AI.md), [AI_DISCLOSURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/AI_DISCLOSURE.md)). |
 

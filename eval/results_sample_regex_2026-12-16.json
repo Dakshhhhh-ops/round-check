@@ -1,13 +1,13 @@
 {
   "command": "python scripts/eval_sample.py ",
   "mode": "regex",
-  "measured_at": "2026-12-16T22:13:06",
+  "measured_at": "2026-12-16T22:16:22",
   "mode_label": "regex only (use_llm=False)",
   "seconds": {
-    "parse": 1.256,
-    "extract": 0.018,
-    "rest": 0.003,
-    "total": 1.276
+    "parse": 2.066,
+    "extract": 0.025,
+    "rest": 0.004,
+    "total": 2.095
   },
   "terms_correct": 17,
   "terms_gold": 17,

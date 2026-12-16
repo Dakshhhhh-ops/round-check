@@ -31,9 +31,10 @@ How to read it:
   - Term cards are now grouped (price and amount, preference, governance and rights). Values whose quote checked out cleanly and that the founder has not changed share one tick per group. On the sample that is 4 group ticks covering 10 values, where there were 10 card ticks.
   - Yes/no and category values that regex read from a keyword (instrument, participation, anti-dilution, pro rata, MFN on the SAFE) keep their own tick: 7 ticks, as before. So does any value the founder edits, and any value that was not found.
   - Unchanged: 3 locked guesses, 1 matching-clauses acknowledgement, 5 conflicts and 4 differing clauses, each with a choice and a written reason. No checkpoint was removed and there is still no approve-all.
+- Rerun on 16 Dec 2026 at 22:16, after this change was committed: `before` and `after` now both print `= 45 actions` (ticks 12), because `git HEAD` already has the group ticks.
 - An earlier change, measured the same way on 15 Dec 2026, took the count from 74 to 51 (6 ticks on SAFE-only cards that do not apply to a priced round, and a choice, a reason and a save for each of the 6 clauses that already match the standard).
 
-The pipeline without the UI is timed by `python scripts/eval_sample.py`. Its timing line on 15 Dec 2026 read `parse 2.748s, extract 0.014s, maths+reconcile+clauses 0.024s, total 2.786s`. With an LLM, extraction takes longer; see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+The pipeline without the UI is timed by `python scripts/eval_sample.py`. Its timing line on 16 Dec 2026 read `parse 2.066s, extract 0.025s, maths+reconcile+clauses 0.004s, total 2.095s`. With an LLM, extraction takes longer; see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
 ## (b) The manual task the app replaces
 
