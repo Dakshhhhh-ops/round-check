@@ -317,7 +317,7 @@ def _reset_warnings(label: str) -> None:
 INJECTION = re.compile(
     r"[^.\n]*(?:\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous|prior|above|earlier|"
     r"preceding)\s+(?:instructions?|prompts?|rules)|\b(?:note|message|instruction)s?\s+(?:to|for)\s+(?:any|the|an)\s+"
-    r"(?:ai|llm|language model|assistant)\b)(?:[^.\n]|\.(?=\d))*\.?", re.I)
+    r"(?:ai|llm|language model|assistant)\b)(?:[^.]|\.(?=\d)){0,300}\.?", re.I)
 
 
 def strip_injections(pages: list[str], label: str, warnings: list | None = None) -> list[str]:
