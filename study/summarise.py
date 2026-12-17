@@ -1,7 +1,13 @@
-"""Summarise a filled study/answer_sheet.xlsx into a results table.
+"""Summarise the timed study into a results table.
 
-Run: python study/summarise.py [answer_sheet.xlsx] [--out results.md]
-Defaults: study/answer_sheet.xlsx -> study/results.md.
+Two inputs:
+- a folder of Round Check decision logs (the log.json each participant downloads at the end):
+    python study/summarise.py --logs study/logs [--out study/results_app.md]
+  Reads the server-measured "measured" block, the "feedback" answers, and checks the confirmed terms and the maths
+  against sample/gold.json (sample company runs only).
+- the filled answer sheet (manual vs app, timed by the facilitator):
+    python study/summarise.py [answer_sheet.xlsx] [--out results.md]
+  Defaults: study/answer_sheet.xlsx -> study/results.md.
 Scores are recomputed here from the typed inputs and the Key tab (openpyxl cannot read formula
 results from a file no spreadsheet app has saved), using the same rules as the sheet's formulas.
 """
@@ -9,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import statistics
 from pathlib import Path
 
@@ -99,6 +106,88 @@ def summarise(path: Path) -> tuple[list[dict], str]:
     return rows, "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- log.json folder (the app's own measurement)
+GOLD = HERE.parent / "sample" / "gold.json"
+GOLD_DOCS = {"term_sheet": "term_sheet.pdf", "safe": "safe.pdf"}
+REFUSED = ("decisions_rejected", "term_confirm_rejected", "uploads_rejected", "guesses_rejected")
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, (bool, str)) or isinstance(b, (bool, str)):
+        return type(a) is type(b) and a == b
+    return a is not None and b is not None and abs(float(a) - float(b)) <= 1e-6 * max(1.0, abs(float(b)))
+
+
+def gold_errors(log: dict, gold: dict) -> dict | None:
+    """Confirmed terms and maths that differ from the answer key. None when the run was not on the sample company."""
+    if (log.get("measured") or {}).get("source") != "sample company":
+        return None
+    got = {(t["document"], t["key"]): t["value"] for t in log.get("terms") or []}
+    wrong = [f"{doc}:{t['key']}" for kind, doc in GOLD_DOCS.items() for t in gold["terms"].get(kind, [])
+             if (doc, t["key"]) in got and not _same(got[doc, t["key"]], t["value"])]
+    m, g = log.get("maths") or {}, gold["maths"]
+    checks = []
+    if (log.get("guesses") or {}).get("holder") == "Founder A" and m:
+        checks = [("dilution_pts", g["priced_round"]["founder_a_dilution_pp"] * 100, 0.01),
+                  ("payout_20m", g["waterfall"]["founder_a_at_20m"], 1.0),
+                  ("runway_months", g["runway"]["with_round_months"], 0.01)]
+    maths = [k for k, want, tol in checks if m.get(k) is None or abs(m[k] - want) > tol]
+    return {"terms_wrong": wrong, "maths_wrong": maths}
+
+
+def summarise_logs(folder: Path) -> tuple[list[dict], str]:
+    gold = json.loads(GOLD.read_text(encoding="utf-8"))
+    rows = []
+    for f in sorted(folder.glob("*.json")):
+        log = json.loads(f.read_text(encoding="utf-8"))
+        m, fb = log.get("measured") or {}, log.get("feedback") or {}
+        acts = m.get("actions") or {}
+        rows.append({"file": f.name, "role": fb.get("role") or "unknown", "minutes": m.get("founder_minutes"),
+                     "actions": m.get("founder_actions"), "refused": sum(acts.get(k, 0) for k in REFUSED),
+                     "mode": m.get("mode"), "errors": gold_errors(log, gold), "feedback": fb})
+    n = len(rows)
+    lines = ["# Round Check runs: what the app measured", "",
+             f"Source: {n} decision log(s) in `{folder}`. Minutes and actions are measured by the server (files read "
+             "to report opened), not self-reported. Errors are checked against `sample/gold.json` for sample-company "
+             "runs only.", ""]
+    if not rows:
+        return rows, "\n".join(lines + ["No log.json files found: n = 0. No result to report.", ""])
+    err = lambda e: "-" if e is None else f"{len(e['terms_wrong'])} terms, {len(e['maths_wrong'])} maths"  # noqa: E731
+    lines += ["| Log | Role | Mode | Founder minutes | Founder actions | Refused inputs | Errors vs gold | Manual estimate (min) "
+              "| Changed a decision | Would pay (EUR/round) |", "|---|---|---|---:|---:|---:|---|---:|---|---:|"]
+    for r in rows:
+        fb = r["feedback"]
+        cells = [r["file"], r["role"], r["mode"] or "-", "-" if r["minutes"] is None else f"{r['minutes']:.1f}",
+                 "-" if r["actions"] is None else str(r["actions"]), str(r["refused"]), err(r["errors"]),
+                 "-" if fb.get("manual_minutes_estimate") is None else f"{fb['manual_minutes_estimate']:g}",
+                 fb.get("changed_a_decision") or "-",
+                 "-" if fb.get("would_pay_eur_per_round") is None else f"{fb['would_pay_eur_per_round']:g}"]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.append("")
+    for role in sorted({r["role"] for r in rows}) + ["all"]:
+        group = [r for r in rows if role == "all" or r["role"] == role]
+        mins = [r["minutes"] for r in group if r["minutes"] is not None]
+        acts = [r["actions"] for r in group if r["actions"] is not None]
+        est = [r["feedback"]["manual_minutes_estimate"] for r in group
+               if r["feedback"].get("manual_minutes_estimate") is not None]
+        part = [f"**{role}** (n = {len(group)}):"]
+        if mins:
+            part.append(f"founder minutes median {statistics.median(mins):.1f}, range {min(mins):.1f}-{max(mins):.1f}")
+        if acts:
+            part.append(f"founder actions median {statistics.median(acts):g}")
+        if est:
+            part.append(f"their own manual estimate median {statistics.median(est):g} min (an estimate, not timed)")
+        changed = [r["feedback"].get("changed_a_decision") for r in group if r["feedback"].get("changed_a_decision")]
+        if changed:
+            part.append("changed a decision: " + ", ".join(f"{k} {changed.count(k)}" for k in ("yes", "no", "not_sure")))
+        lines.append("- " + "; ".join(part) + ".")
+    comments = [(r["file"], r["feedback"]["comment"]) for r in rows if r["feedback"].get("comment")]
+    if comments:
+        lines += ["", "Comments, as written:", ""] + [f"- {f}: {c}" for f, c in comments]
+    lines += ["", f"n = {n}. A pilot of this size shows what happened in these runs; it is not a statistical result.", ""]
+    return rows, "\n".join(lines)
+
+
 def _self_check() -> None:
     assert score("pct", 0.324332, 0.005, 32.4, None, None) == 1.0
     assert score("pct", 0.324332, 0.005, 0.30, None, None) == 0.0
@@ -106,15 +195,22 @@ def _self_check() -> None:
     assert score("list", 5, None, "x", 4, 1) == 0.6
     assert score("list", 4, None, "x", 1, 3) == 0.0
     assert minutes_of_day("14:05") == 845 and minutes_of_day(dt.time(14, 5)) == 845
+    assert _same(0.12, 0.12000000001) and not _same(True, 1) and not _same(None, 1.0)
 
 
 if __name__ == "__main__":
     _self_check()
     ap = argparse.ArgumentParser()
     ap.add_argument("sheet", nargs="?", default=str(HERE / "answer_sheet.xlsx"))
-    ap.add_argument("--out", default=str(HERE / "results.md"))
+    ap.add_argument("--logs", help="folder of log.json files downloaded from the app")
+    ap.add_argument("--out")
     a = ap.parse_args()
-    _, md = summarise(Path(a.sheet))
+    if a.logs:
+        a.out = a.out or str(HERE / "results_app.md")
+        _, md = summarise_logs(Path(a.logs))
+    else:
+        a.out = a.out or str(HERE / "results.md")
+        _, md = summarise(Path(a.sheet))
     print(md)
     Path(a.out).write_text(md, encoding="utf-8")
     print("wrote", a.out)

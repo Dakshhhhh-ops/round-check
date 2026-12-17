@@ -1,42 +1,68 @@
 # Time-saved report
 
-The task: a founder checks a seed round before replying to the investor. This page has three parts. (a) What was measured: the app's own compute time and a count of the founder's actions, both from a script. (b) The manual work the app replaces, counted from the code. (c) The human study protocol, which has **not been run (n=0)**. No human minutes appear anywhere on this page, because none have been measured.
+The task: a founder checks a seed round before replying to the investor. This page has three parts. (a) What was measured on the React app: its compute time and a count of the founder's clicks and typed fields, both from a script. (b) The manual work the app replaces, counted from the code. (c) The human study protocol, which has **not been run (n=0)**. No human minutes appear anywhere on this page, because none have been measured.
 
 ## (a) Measured: app compute and founder action count, not human time
 
-Command, run on 18 Dec 2026 at 00:50 on a Windows 11 laptop with Python 3.14.3:
+Measured on the React + FastAPI app on 18 Dec 2026 (Windows 11 laptop, Intel 12-thread CPU, Python 3.14.3, Microsoft Edge), sample company, No-LLM mode. Result file: [eval/results_app_run_2026-12-18.json](../eval/results_app_run_2026-12-18.json).
 
 ```
-python scripts/time_app_run.py --before
+python scripts/time_app_run.py --runs 5 --ui
 ```
 
-The script drives the real `app.py` with Streamlit's `AppTest` on the sample company in No-LLM mode. It goes from "Try the sample company" to the Report step: it types three guesses over the pre-filled examples and locks them, ticks every term group and term card, decides every conflict and differing clause with a reason, and ticks the matching-clauses card. `--before` also drives the last committed `app.py` (`git show HEAD:app.py`) through the same flow on the same modules, so the two runs can be compared. `tests/test_app.py` uses the same driver. These counts were measured on the Streamlit UI. The React app (the main UI since 18 Dec) has the same steps and the same gates, checked by the API tests in `tests/test_api.py`, but its founder-action count has not been measured yet.
+**1. App compute per step** (FastAPI `TestClient` in process, the whole sample flow 5 times, median per step). No browser, no network, no person.
 
-Output, quoted as printed:
+| Step | Median seconds |
+|---|---|
+| Files (parse the 5 sample files) | 0.765 |
+| Guesses | 0.032 |
+| Terms: extract | 0.092 |
+| Terms: confirm | 0.035 |
+| Reveal (round maths, waterfall, drivers) | 0.046 |
+| Conflicts: read deck, reconcile | 0.046 |
+| Conflicts: decide | 0.068 |
+| Clauses: compare, cost lines | 0.016 |
+| Clauses: decide | 0.090 |
+| Report (summary, markdown, log) | 0.023 |
+| **Median total** | **1.622** |
 
-```
-python 3.14.3, sample company, No-LLM mode, 2026-12-18 00:50
-== before (git HEAD app.py)
-  wall time per step (s): files 1.60, guesses 0.32, terms 0.66, reveal 0.51, conflicts 1.63, clauses 1.05, report 0.16; total 5.93
-  founder actions: ticks 12, guesses typed 3, choices 9, reasons written 9, button clicks 12 (+6 Next) = 45 actions
-== after (working tree app.py)
-  wall time per step (s): files 0.69, guesses 0.20, terms 0.42, reveal 0.00, conflicts 1.16, clauses 1.11, report 0.19; total 3.77
-  founder actions: ticks 12, guesses typed 3, choices 9, reasons written 9, button clicks 12 (+3 Next) = 45 actions
-```
+Totals for the 5 runs: 4.686 s (the first run includes imports and warm-up), 1.030, 1.622, 1.001, 1.758 s. These times depend on machine load. An earlier trial the same day gave a 0.321 s median, so treat this as "about 1-2 s" and not as a precise figure.
 
-How to read it:
+**2. Founder actions in the browser.** A Playwright script opens the built React app in Edge and goes from "Try the sample company" to the report. On the way it confirms every term, decides every conflict and differing clause with a reason, and acknowledges the matching clauses. It counts every click and every field typed. A field counts as one action however long the text is.
 
-- **Wall time** is the time the app takes to run each step, including AppTest overhead. Nobody is reading or typing, so this is not the time a founder spends. It depends on machine load and run order (the laptop was also rendering video during this run), so this page does not claim a before/after time gap as a result. "reveal 0.00" in the after run is not a speed-up: confirming the terms now opens the reveal, so its compute is counted under "terms".
-- **Founder actions** stay at 45 on the sample; **Next clicks fall from 6 to 3**. Three clicks that only moved the founder on are gone: "Try the sample company" now loads the sample and opens the guesses step in one click (it was a "Load the sample company" click, then Next), "Lock my guesses" opens Confirm terms, and confirming the terms opens the reveal.
-- The guess boxes now start with editable example values. A founder who types their own guesses, as the script does, still has 3 typed guesses. A founder who locks the examples unchanged makes 3 fewer actions (42), and the reveal, report and negotiate list then say the guesses were the examples, not their own.
-- Unchanged: 3 locked guesses, 12 ticks (4 group ticks, 7 own ticks on keyword-read values, 1 matching-clauses acknowledgement), 5 conflicts and 4 differing clauses, each with a choice and a written reason. No checkpoint was removed and there is still no approve-all.
-- Earlier changes, measured the same way: 74 to 51 actions on 15 Dec 2026 (6 ticks on SAFE-only cards that do not apply to a priced round, and a choice, a reason and a save for each of the 6 clauses that already match the standard), then 51 to 45 on 16 Dec 2026 (10 clean values share 4 group ticks).
+| Run | Clicks | Fields typed | Actions |
+|---|---|---|---|
+| Keeps the example guesses | 44 | 9 | **53** |
+| Types its own three guesses | 44 | 12 | **56** |
+
+Where the 44 clicks go:
+- 17 term Confirm buttons, one per term card.
+- 9 choices and 9 "Record decision" clicks (5 conflicts, 4 differing clauses).
+- 1 click to acknowledge the matching clauses.
+- 1 "Try the sample company" and 1 "Lock my guesses".
+- 6 clicks that only move on: Continue to confirm terms, Use these, See the maths, Continue to conflicts, Continue to clauses, Continue to the report.
+
+The 9 typed fields are the 9 written reasons.
+
+The server's own count for the same runs (the new `measured` block in the report and `log.json`) is 22 checkpoint actions:
+- 1 guess lock.
+- 4 group ticks and 7 own ticks on terms.
+- 5 conflict decisions and 4 clause decisions.
+- 1 acknowledgement.
+
+So the UI asks for 17 term clicks where the server's minimum is 11. That gap is a UI cost, not a gate.
+
+The server's step timers saw the script reach the report in 0.2 minutes. That is the script's speed, not a founder's. The same timers will record real founders in the study (part c).
+
+**Not comparable with the old count.** The Streamlit app, now removed, was counted as 45 actions on 18 Dec 2026 with a different rule. That rule left out "Next" clicks and counted clean terms as 4 group ticks, where the React app shows one Confirm button per term card. The 53 above counts every click in the React app. It is the new baseline, not a regression measured like for like.
+
+What the script does not measure: reading the quotes, thinking about a conflict, or writing a real reason. The script picks the same option for every item and types a 41-character reason. Founder time stays **not yet measured (n=0)**.
 
 The pipeline without the UI is timed by `python scripts/eval_sample.py`. Its timing line on 16 Dec 2026 read `parse 2.066s, extract 0.025s, maths+reconcile+clauses 0.004s, total 2.095s`. With an LLM, extraction takes longer; see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
 ## (b) The manual task the app replaces
 
-Inputs: a term sheet (3 pages), an existing SAFE (1 page), a financial model (XLSX), a deck (8 pages) and a cap table (4 holders). These are the files in `sample/`. The counts below come from the code: `TERM_KEYS` in `roundcheck/types.py`, `SAFE_KEYS` and `EXITS` in `app.py`, `METRICS` in `roundcheck/reconcile.py`, and `STANDARDS` and `SWAPS` in `roundcheck/clauses.py`.
+Inputs: a term sheet (3 pages), an existing SAFE (1 page), a financial model (XLSX), a deck (8 pages) and a cap table (4 holders). These are the files in `sample/`. The counts below come from the code: `TERM_KEYS` in `roundcheck/types.py`, `SAFE_KEYS` and `EXITS` in `web/backend/flow.py`, `METRICS` in `roundcheck/reconcile.py`, and `STANDARDS` and `SWAPS` in `roundcheck/clauses.py`.
 
 | # | Manual step | What the founder does by hand | Size on the sample |
 |---|---|---|---|

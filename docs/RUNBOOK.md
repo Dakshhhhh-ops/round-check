@@ -27,15 +27,12 @@ The proxy is set in `web/frontend/vite.config.ts`. The HTTP contract is [web/API
 
 **Docker:** `docker build -t round-check . && docker run --rm -p 8601:7860 round-check`.
 
-**Old Streamlit UI (fallback):** `streamlit run app.py` (http://localhost:8501) still runs on the same `roundcheck/` modules.
-
 ## With a free key
 
 Any one of these is enough. Providers without a key are skipped.
 
 - Environment variables: `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` (on a host: its secrets box).
 - In the app: **Settings** → paste a free Groq, Gemini or OpenRouter key. Keys stay in that session's server memory, are never logged, and are never sent back to the browser (the API reports only which providers have a key).
-- Streamlit fallback only: the same names in `.streamlit/secrets.toml` (do not commit it).
 
 Order tried: Groq, Gemini, OpenRouter (3 `:free` models in turn), then local Ollama if a 1 s probe of `127.0.0.1:11434` answers. The header shows the reading mode; the report lists every AI call with its tokens.
 
@@ -101,8 +98,8 @@ Options on both scripts: `--cache` turns on the on-disk answer cache (off by def
 ## Founder action count
 
 ```bash
-python scripts/time_app_run.py            # drives the Streamlit app.py on the sample in No-LLM mode
-python scripts/time_app_run.py --before   # also drives the last committed app.py (needs git)
+python scripts/time_app_run.py --runs 5          # app compute per step via the API (TestClient), median of 5
+python scripts/time_app_run.py --runs 5 --ui     # also clicks through the built React app in Edge (Playwright)
 ```
 
-It prints wall time per step and the founder actions (ticks, guesses, choices, reasons, clicks). Wall time is app time, not human time.
+`--ui` needs `web/frontend/dist` (run `npm run build` in `web/frontend`) and a free port (`--port`, default 8603). It counts clicks and typed fields twice, keeping the example guesses and typing its own, and saves `eval/results_app_run_<date>.json` (or `--out FILE`). The times are app and script times, not human time.

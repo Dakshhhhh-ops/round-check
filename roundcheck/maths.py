@@ -62,20 +62,35 @@ def convert_post_money_safes(cap: list[Holder], safes: list[tuple], round_price=
     p_total = sum(a / c for _, a, c, _ in safes)
     if p_total >= 1:
         raise ValueError("SAFEs together would own 100 % or more of the company")
-    post_total = base / (1 - p_total)
-    notes = [f"SAFEs together take {_pct(p_total)} of post-money, so the post-money total is "
-             f"{_fmt(base)} / {1 - p_total:.4f} = {_fmt(post_total)} shares."]
+
+    def disc_price(discount):
+        return None if round_price is None else round_price * (1 - discount)
+
+    # A SAFE converts at the cap price or, when lower, the (discounted) round price. YC's Company Capitalization
+    # counts the actual shares of a SAFE that converts at the round price, so the capped SAFEs' total is solved on
+    # top of those shares (YC Post-Money Safe User Guide, Appendix II, Example 1, question 5). Repeat until the set
+    # of SAFEs at the round price stops changing.
+    at_round: set[str] = set()
+    for _ in range(len(safes) + 1):
+        fixed = sum(a / disc_price(d) for n, a, _, d in safes if n in at_round)
+        p_cap = sum(a / c for n, a, c, _ in safes if n not in at_round)
+        post_total = (base + fixed) / (1 - p_cap)
+        now = {n for n, a, c, d in safes if disc_price(d) is not None and disc_price(d) < c / post_total}
+        if now == at_round:
+            break
+        at_round = now
+    notes = [f"SAFEs at their cap take {_pct(p_cap)} of the post-money SAFE capitalization: "
+             f"({_fmt(base)} + {_fmt(fixed)} shares of SAFEs at the round price) / {1 - p_cap:.4f} = "
+             f"{_fmt(post_total)} shares."]
     post, price = [replace(h) for h in cap], None
     for name, amount, valuation_cap, discount in safes:
         cap_price = valuation_cap / post_total
         price = cap_price
         note = f"{name}: {_fmt(amount)} / {_fmt(valuation_cap)} = {_pct(amount / valuation_cap)} at the cap price {cap_price:.4f}"
-        if round_price is not None:  # with no discount, a round price below the cap price still applies
-            disc_price = round_price * (1 - discount)
-            if disc_price < cap_price:
-                price = disc_price
-                note = (f"{name}: discount price {round_price:.4f} x (1 - {discount:.2f}) = {disc_price:.4f} "
-                        f"is below the cap price {cap_price:.4f}, so the discount applies")
+        if name in at_round:  # with no discount, a round price below the cap price still applies
+            price = disc_price(discount)
+            note = (f"{name}: discount price {round_price:.4f} x (1 - {discount:.2f}) = {price:.4f} "
+                    f"is below the cap price {cap_price:.4f}, so the discount applies")
         shares = amount / price
         notes.append(f"{note}; {_fmt(shares)} shares.")
         post.append(Holder(name, "safe", shares, invested=amount, liq_pref_multiple=1.0))

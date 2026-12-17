@@ -84,7 +84,7 @@ def through_terms(guesses=(8.0, 7.5e6, 18.0)) -> str:
     return sid
 
 
-def test_full_sample_flow():
+def test_full_sample_flow(tmp_path):
     sid = new_session()
     s = api("GET", sid, "").json()
     assert s["unlocked_step"] == 0 and s["blocked_reason"] == "Load the sample or read your files first."
@@ -161,8 +161,36 @@ def test_full_sample_flow():
     assert "Counter-proposals to raise" in rep["negotiate_markdown"]
     md = api("GET", sid, "/report/negotiate.md")
     assert md.status_code == 200 and md.text.startswith("# Round Check: negotiate list")
+    m = rep["measured"]
+    assert m["founder_minutes"] is not None and m["founder_minutes"] >= 0 and m["mode"] == "no_llm"
+    assert [x["step"] for x in m["steps"]] == ["Files", "Your guesses", "Confirm terms", "Reveal", "Conflicts",
+                                                "Clauses", "Report"]
+    assert all(x["minutes"] is not None for x in m["steps"][:6])  # every step before the report has a duration
+    acts = m["actions"]
+    assert acts["decisions_conflict"] == 5 and acts["decisions_clause"] == 4 and acts["decisions_whatif"] == 1
+    assert acts["acknowledgements"] == 1 and acts["guesses_locked"] == 1 and acts["whatif_runs"] == 1
+    assert acts["term_group_ticks"] == 4 and acts["term_own_ticks"] > 0
+    assert m["founder_actions"] == sum(v for k, v in acts.items() if k in (
+        "guesses_locked", "term_group_ticks", "term_own_ticks", "term_values_edited", "term_marked_not_in_document",
+        "decisions_conflict", "decisions_clause", "decisions_whatif", "acknowledgements", "whatif_questions",
+        "whatif_runs"))
+    fb = {"manual_minutes_estimate": 90, "changed_a_decision": "not_sure", "would_pay_eur_per_round": None,
+          "role": "student", "comment": ""}
+    err(api("POST", sid, "/feedback", json={**fb, "comment": "x" * 501}), 422, "validation")
+    err(api("POST", sid, "/feedback", json={**fb, "role": "investor"}), 422, "validation")
+    assert api("POST", sid, "/feedback", json=fb).status_code == 201
     full = json.loads(api("GET", sid, "/report/log.json").content)
     assert full["guesses"]["holder"] == "Founder A" and len(full["decisions"]) == 11  # 9 + ack + what-if
+    assert full["feedback"]["role"] == "student" and full["feedback"]["manual_minutes_estimate"] == 90
+    assert full["measured"]["steps"][-1]["completed_at"]  # feedback closes the report step
+    assert full["measured"]["actions"]["decisions_clause"] == 4
+    # the study script reads a folder of these logs and checks them against the answer key
+    sys.path.insert(0, str(ROOT / "study"))
+    import summarise
+    (tmp_path / "p1.json").write_bytes(api("GET", sid, "/report/log.json").content)
+    rows, md = summarise.summarise_logs(tmp_path)
+    assert rows[0]["errors"] == {"terms_wrong": [], "maths_wrong": []} and rows[0]["role"] == "student"
+    assert "n = 1" in md and "**student** (n = 1)" in md
     by = {(t["document"], t["key"]): t["checked_by"] for t in full["terms"]}
     assert by["term_sheet.pdf", "pre_money_valuation"] == "group tick: Price and amount"
     assert by["term_sheet.pdf", "participating"] == "own tick"
@@ -178,6 +206,7 @@ def test_gates_cannot_be_skipped():
     err(api("GET", sid, "/terms"), 409, "step_locked")
     err(api("GET", sid, "/report"), 409, "step_locked")
     err(api("POST", sid, "/sample"), 409, "already_locked")
+    err(api("POST", sid, "/feedback", json={"changed_a_decision": "no", "role": "other"}), 409, "step_locked")
     body = {"holder": "Founder A", "dilution_pts": 10.0, "payout_20m": 5e6, "runway_months": 12.0}
     assert api("POST", sid, "/guesses", json=body).json()["example_values"] is True  # examples kept: flagged
     err(api("POST", sid, "/guesses", json=body), 409, "already_locked")

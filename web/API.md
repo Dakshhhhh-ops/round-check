@@ -1,21 +1,21 @@
 # Round Check HTTP API (v1)
 
 FastAPI backend for the React frontend. Same container serves `/api/*` and the built React app at `/`.
-All logic lives in `roundcheck/`; the backend only orchestrates what `app.py` does today.
-Pydantic models for every body below: `web/backend/schemas.py` (names in brackets). Implementation: `web/backend/main.py` (routes) and `web/backend/flow.py` (the wizard, ported from app.py). Tests: `tests/test_api.py`.
+All logic lives in `roundcheck/`; the backend runs the wizard on top of it and enforces every founder checkpoint.
+Pydantic models for every body below: `web/backend/schemas.py` (names in brackets). Implementation: `web/backend/main.py` (routes) and `web/backend/flow.py` (the wizard). Tests: `tests/test_api.py`.
 
 ## Conventions
 
 - **Sessions.** `POST /api/sessions` returns a `session_id` (random UUID4). Every other call is under
   `/api/sessions/{sid}/...`. State lives in a Python dict in server memory, one entry per session.
   `shortcut: in-memory, single uvicorn worker, lost on restart, capped at 200 sessions (oldest evicted) and 2 h idle; move to Redis if this ever runs on more than one worker.`
-  Uploaded bytes are parsed and dropped; only parsed pages/facts are kept, as in the Streamlit app.
+  Uploaded bytes are parsed and dropped; only parsed pages/facts are kept.
 - **Units.** Values are in the units of `roundcheck.types.TERM_KEYS`: money in EUR, percentages as fractions
   (`0.12` = 12 %), multiples as numbers (`1.0` = 1x), booleans, ints. The frontend formats them.
   Exit values are numbers (`20000000`), never strings like "€20M".
 - **Steps and gates.** The wizard has 7 steps (index 0-6): files, guesses, terms, reveal, conflicts, clauses,
   report. The frontend holds the current step; the server says how far the founder may go (`unlocked_step`) and
-  why the next step is blocked (`blocked_reason`, same texts as `app.py` `gate()`). Every step endpoint also
+  why the next step is blocked (`blocked_reason`, e.g. "Lock your guesses first."). Every step endpoint also
   re-checks its own gate and answers `409 step_locked` when called early.
 - **Notices.** Plain-English warnings collected during the session (AI fallback, prompt-injection text removed,
   model without metrics...). Returned in `GET /api/sessions/{sid}` (`notices`). The frontend refetches the session
@@ -98,14 +98,14 @@ creates a new session.
 ```
 - `mode`: `no_llm` | `hosted` (free hosted providers: Groq, Gemini, OpenRouter free models, Ollama as last fallback) |
   `local` (Ollama only, nothing leaves the machine). `local` is refused with `422 mode_unavailable` unless
-  `llm.ollama_up()` is true; if Ollama stops later, the server silently falls back to `hosted` (as `app.py` 1162-1164).
+  `llm.ollama_up()` is true; if Ollama stops later, the server falls back to `hosted`.
 - `keys`: optional; a string sets the key for this session only, `""` clears it, `null`/absent leaves it unchanged.
   Keys are kept in memory for this session only, never logged, never returned: the response only says
   `keys_present`. Keys also come from env vars `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`.
 - Response = `settings` object of the snapshot above. `hosted_providers` lists providers that have a key
   (names only, e.g. `["groq"]`).
 
-`GET /api/cap-template.csv` → `text/csv` attachment `cap_table_template.csv` (the `CAP_TEMPLATE` string from app.py).
+`GET /api/cap-template.csv` → `text/csv` attachment `cap_table_template.csv` (`CAP_TEMPLATE` in `flow.py`).
 
 ### Step 0: files
 
@@ -178,7 +178,7 @@ Check this page yourself.").
 ```
 - `input`: `choice` (with `options` `[{"value": "priced", "label": "Priced round"}, ...]`), `bool`, `int`, `pct`
   (fraction), `mult`, `money`.
-- `group_tick_ok` = `app.py clean()`: status found, quote present, value present, and not a yes/no or category
+- `group_tick_ok` = `flow.clean()`: status found, quote present, value present, and not a yes/no or category
   that pattern matching inferred from a keyword. Only these terms, if left unchanged, may be covered by their
   group's single tick. Everything else needs its own tick.
 - `safe_only` (valuation cap, discount, MFN): when the instrument the founder sets is `priced` and the term was not
@@ -207,7 +207,7 @@ Server rules (no approve-all): every key of every document must be covered, else
 ("group tick: Preference" / "own tick" / "n/a for a priced round") and `confirmed_at`.
 
 `POST /api/sessions/{sid}/terms/reopen` → `200` [TermsView]. Clears the confirmed terms, the maths, conflicts,
-clauses, what-if and **all decisions** (as app.py 521-524). Extracted values are kept.
+clauses, what-if and **all decisions**. Extracted values are kept.
 
 ### Step 3: reveal (guess vs maths)
 
@@ -290,7 +290,7 @@ it with the model; cached after. No deck → `deck_uploaded: false`, `items: []`
 ```
 `model_cell_to_fix` is required when `choice == "deck_right"` (`session.validate_cell_ref`). Reason ≥ 10 characters and
 not a copy of an earlier reason (`session.validate_reason`). Unknown subject → `422`; already decided → `409`.
-The decision stores deck quote/page, model cell, both values and context, as app.py 899-900.
+The decision stores deck quote/page, model cell, both values and context.
 
 ### Step 5: clauses vs public standards
 
@@ -314,7 +314,7 @@ maths with the public-standard term swapped in. Existing-SAFE clauses carry the 
  "decided": 0, "total": 2}
 ```
 `cost` is `""` and `cost_20m` `null` when not modelled. The anti-dilution cost is a down-round scenario and its
-`cost_20m` is always `null` (kept out of the report total), as app.py 913-932.
+`cost_20m` is always `null` (kept out of the report total).
 
 `POST /api/sessions/{sid}/clauses/acknowledge` (no body) → `201` [Decision kind=ack]. One logged tick for all matching
 clauses (`session.acknowledge_matching`), no reason needed. Second call → `409`.
@@ -396,17 +396,47 @@ sorted by impact. Facts, not advice.
  "negotiate_markdown": "# Round Check: negotiate list\n\nGenerated ...",
  "ai_calls": [{"provider": "groq", "model": "openai/gpt-oss-20b", "purpose": "terms", "prompt_tokens": 2310,
                "completion_tokens": 402, "ok": true, "error": ""}],
- "decision_count": 8}
+ "decision_count": 8,
+ "measured": {"clock": "server time, UTC", "started_at": "2026-12-18T09:12:40+00:00",
+              "report_reached_at": "2026-12-18T09:31:55+00:00", "founder_minutes": 19.25,
+              "steps": [{"step": "Files", "opened_at": "2026-12-18T09:12:01+00:00", "completed_at": "2026-12-18T09:12:40+00:00", "minutes": 0.65},
+                        {"step": "Your guesses", "opened_at": "...", "completed_at": "...", "minutes": 1.9}, "..."],
+              "actions": {"guesses_locked": 1, "term_group_ticks": 4, "term_own_ticks": 8, "term_values_edited": 0,
+                          "decisions_conflict": 5, "decisions_clause": 4, "acknowledgements": 1, "decisions_rejected": 1,
+                          "reveal_runs": 1, "whatif_questions": 1, "whatif_runs": 1},
+              "founder_actions": 25, "mode": "no_llm", "source": "sample company", "ai_calls": 0,
+              "note": "founder_minutes runs from the files being read to the report first opening. ..."},
+ "feedback": null}
 ```
+
+`measured` is the built-in timer. The server stamps each step the first time it is opened and the first time its gate
+passes (files read, guesses locked, terms confirmed, all conflicts decided, all differing clauses decided and matching
+ones acknowledged). Reveal counts as done when the conflicts step is opened, so its minutes are reading time; Report is
+done when feedback is sent. A step opened without a GET (the frontend skipped it) starts at the previous step's end.
+`founder_minutes` = report first opened − files read; it includes reading, thinking and any AI wait. `actions` counts
+what the server sees: term ticks and edits, decisions by kind, acknowledgements, what-if questions and runs, and refused
+inputs (`decisions_rejected`, `term_confirm_rejected`, `uploads_rejected`, `guesses_rejected`). `founder_actions` is the sum
+of guesses_locked, term ticks/edits/not-in-document marks, decisions, acknowledgements, what-if questions and runs.
+Nothing here leaves the session: there is no server-side aggregation.
 `decisions` = `session.decisions_table` (conflicts and clauses). What-if and ack entries are in the markdown and the log.
 `ai_calls` is empty in No-LLM mode ("No AI calls were made in this session: values were read by pattern matching.").
+
+`POST /api/sessions/{sid}/feedback` [FeedbackIn] → `201` [Feedback]. Optional, after the report (`409 step_locked`
+before). Five questions for the founder; stored in this session and its `log.json` only, never aggregated on the server.
+Sending again replaces the earlier answer.
+```json
+{"manual_minutes_estimate": 90, "changed_a_decision": "not_sure", "would_pay_eur_per_round": null,
+ "role": "student", "comment": ""}
+```
+`changed_a_decision`: `yes` | `no` | `not_sure`; `role`: `founder` | `ex_founder` | `student` | `other`; `comment` at most
+500 characters (ask for no names); numbers ≥ 0 or null. Response adds `submitted_at`.
 
 `GET /api/sessions/{sid}/report/negotiate.md` → `text/markdown` attachment `round-check-negotiate-list.md`
 (`session.negotiate_markdown`).
 
 `GET /api/sessions/{sid}/report/log.json` → `application/json` attachment `round-check-decision-log.json`: the full log
 (`created_at, files, cap_table, guesses, terms, term_group_ticks, maths, guess_gaps, not_checked, decisions`) plus
-`ai_calls`, `notices`, `disclaimer`, `exported_at`, serialised with `session.to_json`. Never contains API keys.
+`measured`, `feedback`, `ai_calls`, `notices`, `disclaimer`, `exported_at`, serialised with `session.to_json`. Never contains API keys.
 
 ## Human-judgment guarantees (server-enforced, not just UI)
 

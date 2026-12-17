@@ -1,0 +1,189 @@
+{
+  "date": "2026-12-18",
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cpu_count": 12,
+    "python": "3.14.3"
+  },
+  "mode": "no_llm",
+  "company": "sample (synthetic)",
+  "api": {
+    "runs": 5,
+    "median_seconds_per_step": {
+      "files (parse the 5 sample files)": 0.765,
+      "guesses": 0.032,
+      "terms (extract)": 0.092,
+      "terms (confirm)": 0.035,
+      "reveal (round maths, waterfall, drivers)": 0.046,
+      "conflicts (read deck, reconcile)": 0.046,
+      "conflicts (decide)": 0.068,
+      "clauses (compare, cost lines)": 0.016,
+      "clauses (decide)": 0.09,
+      "report (summary, markdown, log)": 0.023
+    },
+    "median_total_seconds": 1.622,
+    "total_seconds_each_run": [
+      4.686,
+      1.03,
+      1.622,
+      1.001,
+      1.758
+    ],
+    "note": "in-process FastAPI TestClient, No-LLM mode, sample company; the first run includes imports and warm-up. App compute only: no network, no browser, no person."
+  },
+  "ui": {
+    "browser": "Microsoft Edge via Playwright (chromium channel msedge)",
+    "runs": [
+      {
+        "keep_example_guesses": true,
+        "clicks": 44,
+        "fields_typed": 9,
+        "characters_typed": 351,
+        "actions": 53,
+        "script_seconds": 21.1,
+        "server_measured": {
+          "clock": "server time, UTC",
+          "started_at": "2026-12-17T22:31:28+00:00",
+          "report_reached_at": "2026-12-17T22:31:39+00:00",
+          "founder_minutes": 0.2,
+          "steps": [
+            {
+              "step": "Files",
+              "opened_at": "2026-12-17T22:31:21+00:00",
+              "completed_at": "2026-12-17T22:31:28+00:00",
+              "minutes": 0.12
+            },
+            {
+              "step": "Your guesses",
+              "opened_at": "2026-12-17T22:31:28+00:00",
+              "completed_at": "2026-12-17T22:31:28+00:00",
+              "minutes": 0.01
+            },
+            {
+              "step": "Confirm terms",
+              "opened_at": "2026-12-17T22:31:29+00:00",
+              "completed_at": "2026-12-17T22:31:32+00:00",
+              "minutes": 0.05
+            },
+            {
+              "step": "Reveal",
+              "opened_at": "2026-12-17T22:31:33+00:00",
+              "completed_at": "2026-12-17T22:31:33+00:00",
+              "minutes": 0.01
+            },
+            {
+              "step": "Conflicts",
+              "opened_at": "2026-12-17T22:31:33+00:00",
+              "completed_at": "2026-12-17T22:31:36+00:00",
+              "minutes": 0.05
+            },
+            {
+              "step": "Clauses",
+              "opened_at": "2026-12-17T22:31:37+00:00",
+              "completed_at": "2026-12-17T22:31:39+00:00",
+              "minutes": 0.04
+            },
+            {
+              "step": "Report",
+              "opened_at": "2026-12-17T22:31:39+00:00",
+              "completed_at": null,
+              "minutes": null
+            }
+          ],
+          "actions": {
+            "acknowledgements": 1,
+            "decisions_clause": 4,
+            "decisions_conflict": 5,
+            "guesses_locked": 1,
+            "reveal_runs": 1,
+            "term_group_ticks": 4,
+            "term_marked_not_in_document": 0,
+            "term_own_ticks": 7,
+            "term_values_edited": 0
+          },
+          "founder_actions": 22,
+          "mode": "no_llm",
+          "source": "sample company",
+          "ai_calls": 0,
+          "note": "founder_minutes runs from the files being read to the report first opening. It includes reading, thinking and any AI wait; it is measured by the server, not self-reported."
+        }
+      },
+      {
+        "keep_example_guesses": false,
+        "clicks": 44,
+        "fields_typed": 12,
+        "characters_typed": 361,
+        "actions": 56,
+        "script_seconds": 14.5,
+        "server_measured": {
+          "clock": "server time, UTC",
+          "started_at": "2026-12-17T22:33:32+00:00",
+          "report_reached_at": "2026-12-17T22:33:44+00:00",
+          "founder_minutes": 0.2,
+          "steps": [
+            {
+              "step": "Files",
+              "opened_at": "2026-12-17T22:33:30+00:00",
+              "completed_at": "2026-12-17T22:33:32+00:00",
+              "minutes": 0.03
+            },
+            {
+              "step": "Your guesses",
+              "opened_at": "2026-12-17T22:33:33+00:00",
+              "completed_at": "2026-12-17T22:33:33+00:00",
+              "minutes": 0.01
+            },
+            {
+              "step": "Confirm terms",
+              "opened_at": "2026-12-17T22:33:33+00:00",
+              "completed_at": "2026-12-17T22:33:36+00:00",
+              "minutes": 0.05
+            },
+            {
+              "step": "Reveal",
+              "opened_at": "2026-12-17T22:33:37+00:00",
+              "completed_at": "2026-12-17T22:33:37+00:00",
+              "minutes": 0.01
+            },
+            {
+              "step": "Conflicts",
+              "opened_at": "2026-12-17T22:33:37+00:00",
+              "completed_at": "2026-12-17T22:33:41+00:00",
+              "minutes": 0.06
+            },
+            {
+              "step": "Clauses",
+              "opened_at": "2026-12-17T22:33:41+00:00",
+              "completed_at": "2026-12-17T22:33:44+00:00",
+              "minutes": 0.04
+            },
+            {
+              "step": "Report",
+              "opened_at": "2026-12-17T22:33:44+00:00",
+              "completed_at": null,
+              "minutes": null
+            }
+          ],
+          "actions": {
+            "acknowledgements": 1,
+            "decisions_clause": 4,
+            "decisions_conflict": 5,
+            "guesses_locked": 1,
+            "reveal_runs": 1,
+            "term_group_ticks": 4,
+            "term_marked_not_in_document": 0,
+            "term_own_ticks": 7,
+            "term_values_edited": 0
+          },
+          "founder_actions": 22,
+          "mode": "no_llm",
+          "source": "sample company",
+          "ai_calls": 0,
+          "note": "founder_minutes runs from the files being read to the report first opening. It includes reading, thinking and any AI wait; it is measured by the server, not self-reported."
+        }
+      }
+    ],
+    "note": "actions = clicks + fields typed (a field counts once however many characters go in). The script picks the same option for every item and writes a 41-character reason; a founder reads, thinks and types more. Opening the 2-minute demo and the what-if panel are optional and not counted. server_measured times this script, not a person."
+  }
+}

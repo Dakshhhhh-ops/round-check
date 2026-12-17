@@ -452,6 +452,39 @@ class AiCall(Model):
     error: str = ""
 
 
+class MeasuredStep(Model):
+    step: str
+    opened_at: Optional[str]
+    completed_at: Optional[str]
+    minutes: Optional[float]
+
+
+class Measured(Model):
+    clock: str
+    started_at: Optional[str]
+    report_reached_at: Optional[str]
+    founder_minutes: Optional[float]
+    steps: list[MeasuredStep]
+    actions: dict[str, int]
+    founder_actions: int
+    mode: Mode
+    source: Optional[str]
+    ai_calls: int
+    note: str
+
+
+class FeedbackIn(Model):
+    manual_minutes_estimate: Optional[float] = Field(default=None, ge=0, le=10_000)
+    changed_a_decision: Literal["yes", "no", "not_sure"]
+    would_pay_eur_per_round: Optional[float] = Field(default=None, ge=0, le=1_000_000)
+    role: Literal["founder", "ex_founder", "student", "other"]
+    comment: str = Field(default="", max_length=500)
+
+
+class Feedback(FeedbackIn):
+    submitted_at: str
+
+
 class ReportView(Model):
     holder: str
     summary: ReportSummary
@@ -460,3 +493,5 @@ class ReportView(Model):
     negotiate_markdown: str
     ai_calls: list[AiCall]
     decision_count: int
+    measured: Measured
+    feedback: Optional[Feedback] = None

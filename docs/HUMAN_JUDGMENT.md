@@ -24,9 +24,9 @@ Round Check finds, quotes and computes. The founder decides. Every decision that
 4. **Differing-clause decisions** (step 5): one choice and one reason per clause that differs from the standard.
 5. **Matching-clause acknowledgement** (step 5): one tick for all clauses that match the standard. It is logged once with a timestamp and the list of clauses. The Next button stays disabled until it is ticked.
 6. **What-if reading** (step 6a): the "Run the maths" button stays disabled until the founder ticks "These are the changes I meant". Adding a scenario to the negotiate list takes a choice and a reason. This step is optional and adds no actions to the count below.
-7. **Gates**: Next is disabled on each step until that step's checkpoint is met (`gate()` in `app.py`).
+7. **Gates**: Next is disabled on each step until that step's checkpoint is met, and the server refuses any later step with `409 step_locked` (`Session.gate()` in `web/backend/flow.py`), so the gates hold even if the browser is bypassed.
 
-On the sample company this comes to **45 founder actions**: 12 ticks, 3 typed guesses, 9 choices, 9 written reasons and 12 button clicks, plus 3 Next clicks that are not counted (6 before 18 Dec 2026). Measured by `python scripts/time_app_run.py --before` on 18 Dec 2026; see [TIME_SAVED.md](TIME_SAVED.md). The count went from 51 to 45 on 16 Dec 2026. The 6 actions removed are term ticks: 10 clean values now share 4 group ticks instead of 10 card ticks. An earlier change took the count from 74 to 51 by removing actions on items that needed no judgment: 6 ticks on SAFE-only cards that do not apply to a priced round, and a choice, a reason and a save for each of the 6 clauses that already match the standard.
+On the sample company the React app takes **53 founder actions** to reach the report (44 clicks and 9 typed reasons, keeping the example guesses; 56 when the founder types their own guesses). Measured in Edge by `python scripts/time_app_run.py --ui` on 18 Dec 2026; see [TIME_SAVED.md](TIME_SAVED.md) for the breakdown. Of these, 22 are checkpoint actions the server records: 1 guess lock, 11 term ticks (4 group, 7 own), 9 decisions and 1 acknowledgement. The rest are the per-card Confirm clicks, the Record decision clicks and 6 clicks that only move on. Earlier, on the removed Streamlit app, changes that took out actions needing no judgment brought the count from 74 to 51 and then to 45. That count used a different rule and cannot be compared with 53.
 
 ## Guess before reveal
 
@@ -49,7 +49,7 @@ There is no "accept all" or "resolve all" button for terms, conflicts or differi
 - "Deck is right" also needs a model cell reference such as `Summary!C7`, so the fix has a place to go.
 - An unknown choice is refused.
 
-`tests/test_app.py` drives the app end to end and checks that a 9-character reason and a duplicate reason are both refused.
+`tests/test_api.py` drives the API end to end and checks that a 9-character reason and a duplicate reason are both refused.
 
 ## Neutral wording
 

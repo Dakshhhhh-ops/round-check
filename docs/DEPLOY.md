@@ -14,7 +14,6 @@ Hosting docs checked on 18 Dec 2026. Plans change, so look again before you depl
 
 - **Hugging Face Docker Space: needs a paid plan to create.** The Hugging Face Spaces overview says, as of 18 Dec 2026: "Static Spaces are free for everyone. Gradio and Docker Spaces run on compute and require a paid plan to create: PRO for personal accounts". The CPU Basic hardware itself has no hourly cost, but you need PRO to create the Space. Section 1 has the steps for anyone who already has PRO.
 - **Render free web service: the free Docker route.** Render can build a web service from the `Dockerfile` in a repo (multi-stage builds included). Its free plan docs say: free instances spin down after 15 minutes without traffic and take about a minute to start again; there are 750 free instance hours per workspace per month; the free plan is 0.1 CPU and 512 MB RAM. The docs do not say outright that the Free instance type can use a Dockerfile, so confirm that when you create the service. Steps are in section 2.
-- **Streamlit Community Cloud: free, but runs the old Streamlit UI** (`app.py`), not the React app. Section 4 keeps it as a fallback.
 
 ---
 
@@ -87,19 +86,6 @@ Put the URL in `docs/DEVPOST.md` ("Live app") and in the README's "Try it" line.
 
 This is a deliberate demo shortcut (marked `shortcut:` in the code); move sessions to a shared store before running more than one worker.
 
-## 4. Fallback: Streamlit Community Cloud with `app.py`
-
-The original Streamlit UI still works and uses the same `roundcheck/` modules. Use it if the Docker host is down. It is a fallback: the React app is the main product.
-
-1. share.streamlit.io → **Continue with GitHub** → **Create app** → **Yup, I have an app**.
-2. Repository `Dakshhhhh-ops/round-check`, branch `main`, main file path `app.py`, Python `3.12`.
-3. **Advanced settings → Secrets:** `GROQ_API_KEY = "gsk_..."` (optionally `GEMINI_API_KEY`, `OPENROUTER_API_KEY`; template in `.streamlit/secrets.toml.example`).
-4. **Deploy**, then run the sample once with and once without keys.
-
-Community Cloud sleeps an app after 12 hours without traffic and shows a wake-up button that anyone can click. The legacy image for any Docker host is `Dockerfile.streamlit` (`docker build -f Dockerfile.streamlit -t round-check-streamlit .`).
-
-Checked on 18 Dec 2026 for `app.py`: a fresh venv installed `requirements.txt` cleanly. From `streamlit run app.py` to the opening screen took 16.9 s on the first start and 8.5 s on the second, measured on a busy Windows laptop with no key.
-
 ---
 
 ## Run it yourself
@@ -122,4 +108,4 @@ docker run --rm -p 8601:7860 -e GROQ_API_KEY=gsk_... round-check   # -e flags ar
 # open http://localhost:8601
 ```
 
-Keys are passed at run time and are never baked into the image. `.dockerignore` keeps `.env`, `.streamlit/secrets.toml`, `node_modules` and `dist` out of the build context. The image has no Ollama: in the container, extraction uses the keys you pass, else pattern matching.
+Keys are passed at run time and are never baked into the image. `.dockerignore` keeps `.env`, `node_modules` and `dist` out of the build context. The image has no Ollama: in the container, extraction uses the keys you pass, else pattern matching.

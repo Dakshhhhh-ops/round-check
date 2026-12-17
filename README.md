@@ -8,7 +8,7 @@
 2. **One run gives you** your dilution, your payout at five exit values, the runway the round buys, where your deck disagrees with your model, and what each non-standard clause costs you in EUR.
 3. **EUR 0 per run.** Free models only, or fully local with Ollama; the sample company runs with no key at all.
 4. **You decide everything.** You lock your guesses first, confirm every extracted term against its quote, and decide every flag with a written reason. There is no approve-all button.
-5. **Time saved: not yet measured with people (n=0).** The timed study kit is ready in [study/](study/PROTOCOL.md). Measured so far: 2.1 s of app compute and 45 founder actions on the sample.
+5. **Time saved: not yet measured with people (n=0).** The timed study kit is ready in [study/](study/PROTOCOL.md). Measured on the React app (script, not people, 18 Dec 2026): about 1.6 s of app compute per sample run and 53 founder actions (44 clicks, 9 typed reasons) to reach the report. See [TIME_SAVED.md](docs/TIME_SAVED.md).
 
 **Docs:** [Architecture](docs/ARCHITECTURE.md) · [Runbook](docs/RUNBOOK.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Time saved](docs/TIME_SAVED.md) · [Human judgment](docs/HUMAN_JUDGMENT.md) · [Responsible AI](docs/RESPONSIBLE_AI.md) · [Eval: sample](docs/EVAL.md) · [Eval: held-out](docs/EVAL_HELDOUT.md) · [Deploy](docs/DEPLOY.md) · [Devpost text](docs/DEVPOST.md) · [Module contract](docs/CONTRACT.md) · [Study kit](study/PROTOCOL.md)
 
@@ -62,7 +62,6 @@ Or with Docker: `docker build -t round-check . && docker run --rm -p 8601:7860 r
 - **Sample mode needs no key.** Choose "Try the sample company" to load Nordlys Robotics SAS, a synthetic French company. With no key and no local Ollama, extraction uses the regex fallback.
 - **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables, or paste your own free keys under **Settings** in the app. Providers without a key are skipped.
 - **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and choose "Local Ollama" under **Settings**. Your documents then never leave your machine. Another local model: set `ROUNDCHECK_OLLAMA_MODEL`.
-- **Fallback UI.** The original Streamlit app still runs on the same modules: `streamlit run app.py`.
 
 Run the tests and the sample evaluation:
 
@@ -90,13 +89,10 @@ All libraries below existed before this project. We used no template or starter 
 | [Recharts](https://recharts.org) | MIT | the payout chart |
 | [Motion (framer-motion)](https://motion.dev) | MIT | frontend transitions |
 | [Fontsource](https://fontsource.org): Source Serif 4, IBM Plex Sans Condensed, IBM Plex Mono | SIL OFL 1.1 | fonts, self-hosted |
-| [streamlit](https://streamlit.io) | Apache-2.0 | the fallback web app (`app.py`) |
 | [pdfplumber](https://github.com/jsvine/pdfplumber) | MIT | text from PDF pages |
 | [openpyxl](https://openpyxl.readthedocs.io) | MIT | reading the XLSX model; writing the sample model |
 | [python-docx](https://github.com/python-openxml/python-docx) | MIT | text from DOCX term sheets |
 | [requests](https://requests.readthedocs.io) | Apache-2.0 | HTTP calls to the LLM providers |
-| [pandas](https://pandas.pydata.org) | BSD-3-Clause | tables in the fallback Streamlit app |
-| [altair](https://altair-viz.github.io) | BSD-3-Clause | the payout chart in the fallback Streamlit app |
 | [fpdf2](https://github.com/py-pdf/fpdf2) | LGPL-3.0 | writing the sample PDFs |
 | [pytest](https://pytest.org) | MIT | tests (`requirements-dev.txt` only) |
 | [httpx](https://www.python-httpx.org) | BSD-3-Clause | API tests with FastAPI's test client (`requirements-dev.txt` only) |

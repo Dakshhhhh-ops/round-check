@@ -203,6 +203,11 @@ def report(sid: str):
     return run(sid, lambda s: s.report())
 
 
+@app.post("/api/sessions/{sid}/feedback", response_model=M.Feedback, status_code=201)
+def feedback(sid: str, body: M.FeedbackIn):
+    return run(sid, lambda s: s.set_feedback(body.model_dump()))
+
+
 @app.get("/api/sessions/{sid}/report/negotiate.md")
 def negotiate_md(sid: str):
     return PlainTextResponse(run(sid, lambda s: s.negotiate_md()), media_type="text/markdown",

@@ -5,7 +5,6 @@ __pycache__
 *.pyc
 .pytest_cache
 .env
-.streamlit/secrets.toml
 uploads
 web/frontend/node_modules
 web/frontend/dist

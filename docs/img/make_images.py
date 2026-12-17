@@ -187,8 +187,8 @@ def architecture() -> str:
 
 # ------------------------------------------------------------------ cover / thumbnail
 def sample_payouts():
-    """Founder A's payouts on the sample, in the app's call order (app.py: cap-only pass, then one re-run
-    with that round price so the SAFE discount is tested)."""
+    """Founder A's payouts on the sample, in the app's call order (cap-only pass, then a re-run
+    with that round price so the SAFE discount is tested; on the sample one re-run is already the fixed point)."""
     from roundcheck import maths
     from roundcheck.types import Holder
     cap = [Holder("Founder A", "common", 4.5e6), Holder("Founder B", "common", 4.5e6), Holder("ESOP", "pool", 1e6)]
@@ -198,7 +198,7 @@ def sample_payouts():
         return maths.priced_round(maths.convert_post_money_safes(cap, safes, price).post, 8e6, 2e6, 0.12, 1.0, True, 3.0)
 
     rnd = run(run(None).price_per_share)
-    exits = [2e6, 5e6, 10e6, 20e6, 50e6]  # app.py EXITS
+    exits = [2e6, 5e6, 10e6, 20e6, 50e6]  # the app's exit values (flow.EXITS)
     return exits, [row["Founder A"] for row in maths.waterfall_table(rnd.post, exits)], rnd.ownership_after["Founder A"]
 
 

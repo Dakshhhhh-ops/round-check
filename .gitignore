@@ -11,3 +11,6 @@ node_modules/
 web/frontend/dist/
 *.tsbuildinfo
 web/frontend/shots/
+
+# study participants' decision logs (what they typed)
+study/logs/

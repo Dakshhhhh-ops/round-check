@@ -121,7 +121,7 @@ What held up: the French BSA AIR (5/5, including "400 000 €" and "Décote : 15
 
 ## What the founder sees for a miss
 
-Every key in `TERM_KEYS` gets a card on the "Confirm terms" step (`app.py`). For a key the extractor did not find, the card shows an orange **not found** badge and no quote, with an empty value box and a "Not in this document" checkbox. The confirm button stays locked until the founder either types a value or ticks "Not in this document" on every such card. There is no approve-all. So the 16 misses above cost the founder typing, not a wrong calculation.
+Every key in `TERM_KEYS` gets a card on the "Confirm terms" step (`web/backend/flow.py`, `Session.terms_view`). For a key the extractor did not find, the card shows an orange **not found** badge and no quote, with an empty value box and a "Not in this document" checkbox. The confirm button stays locked until the founder either types a value or ticks "Not in this document" on every such card. There is no approve-all. So the 16 misses above cost the founder typing, not a wrong calculation.
 
 The 3 wrong values are different. They appear with a green **found** badge and a quote. For `safe2` the quote reads "Most Favored Nation", and the founder sees "not applicable" only by reading the source. The quote is verbatim but too short to show the negation. The founder has to tick "I checked this value", so the error can be caught. Nothing forces it to be caught.
 

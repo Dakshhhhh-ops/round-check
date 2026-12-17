@@ -1,6 +1,6 @@
 # Timed study protocol: manual check vs Round Check
 
-Two parts: the owner's own run (tab P0, n = 1, not blind) and two or three friends (tabs P1 to P3), one at a time. About 45 to 75 minutes per person (up to 90 if the manual run hits its 60-minute limit). Results go in `study/answer_sheet.xlsx`, then `python study/summarise.py` writes `study/results.md`, which goes into `docs/TIME_SAVED.md` (see "After the session"). Do not fill the sheet with estimates. If a session does not happen, its row stays empty and the docs say so.
+Two parts: the owner's own run (tab P0, n = 1, not blind) and two or three friends (tabs P1 to P3), one at a time. About 45 to 75 minutes per person (up to 90 if the manual run hits its 60-minute limit). Results go in two places: the facilitator's `study/answer_sheet.xlsx` (manual vs app, both timed by the facilitator), and the `log.json` each participant downloads from the app at the end (the app's own server-side timer, action counts and the participant's feedback). `python study/summarise.py` turns the sheet into `study/results.md`; `python study/summarise.py --logs study/logs` turns the logs into `study/results_app.md`. Both go into `docs/TIME_SAVED.md` (see "After the session"). Do not fill the sheet with estimates. If a session does not happen, its row stays empty and the docs say so.
 
 ## Part 1: the owner's own baseline (P0, n = 1)
 
@@ -20,8 +20,9 @@ Everything below applies. Send `RECRUIT.md` as the message. Two friends is enoug
 1. Fresh sheet: `python study/make_answer_sheet.py` (rebuilds a blank `answer_sheet.xlsx` from `sample/gold.json`). Keep it on the facilitator's laptop only. The `Key` tab is hidden. Never show it to a participant.
 2. Copy the sample pack into a folder for the participant: `sample/term_sheet.pdf`, `sample/safe.pdf`, `sample/model.xlsx`, `sample/deck.pdf`, `sample/cap_table.csv`. **Do not copy `gold.json` or `make_sample.py`.** They contain the answers.
 3. Print or open Appendix A (standards handout) and Appendix B (question sheet). Both conditions get both.
-4. Start Round Check (`streamlit run app.py`) and check that "Try the sample company" loads. Note which LLM provider is active (or No-LLM mode).
+4. Start Round Check (`uvicorn web.backend.main:app --port 8601` after `cd web/frontend && npm ci && npm run build`, or the deployed URL) and open it in a fresh private browser window. Check that "Try the sample company" loads, then reload the page so the participant starts a new session. Note the reading mode shown in the header (No-LLM mode or the free hosted models).
 5. Assign the order (see Counterbalancing) and write it in the participant tab, cell B3.
+6. Make an empty folder `study/logs/` for the participants' `log.json` files. Keep it out of git: it holds what participants typed.
 
 ## Consent (read aloud, record the answer in B2 with the date)
 
@@ -43,9 +44,10 @@ Say: "Answer the six questions on the sheet using these files. Write each answer
 
 Same pack, Appendix A and Appendix B, plus Round Check open in a browser. The facilitator does not touch the keyboard.
 
-1. "Try the sample company" → "Load the sample company". This reads the term sheet, model, deck and cap table.
-2. The sample button does not read `safe.pdf`. For the SAFE clauses in Q6, the participant either runs "Upload my own files" with `safe.pdf` as the term document (plus `model.xlsx`, `deck.pdf`, `cap_table.csv`) or reads the one-page `safe.pdf` by hand. Both count toward the time. Note which one they did in B5.
-3. The participant goes through the app's steps (lock guesses, confirm terms, reveal, conflicts, clauses) and answers the six questions from what it shows. A spreadsheet is allowed but not needed.
+1. The participant may open **How it works** (the 2-minute in-app demo) first. That time counts.
+2. "Try the sample company". This reads all five files, including the existing SAFE (`safe.pdf`), so the SAFE clauses for Q6 are in the app.
+3. The participant goes through the app's steps (lock guesses, confirm terms, reveal, conflicts, clauses, report) and answers the six questions from what it shows. A spreadsheet is allowed but not needed.
+4. On the Report step, the participant answers the short feedback form if the app shows it (optional: their estimate of the manual time, whether a result changed a decision, what they would pay per round, their role, an optional comment with no names) and downloads the decision log (JSON). The facilitator saves it as `study/logs/P1.json` (P2, P3...). The log holds the server-measured `measured` block: minutes from files read to report, minutes per step, and the founder actions the server saw.
 
 Say: "Answer the same six questions, this time using Round Check. Same rules: say 'done' after each answer. You have 60 minutes."
 
@@ -91,9 +93,9 @@ What this does to the numbers, stated in the report:
 
 ## After the session
 
-1. Save the sheet. Run `python study/summarise.py` → prints the table and writes `study/results.md`.
+1. Save the sheet. Run `python study/summarise.py` → prints the table and writes `study/results.md`. Run `python study/summarise.py --logs study/logs` → writes `study/results_app.md`: per participant the app-measured founder minutes, founder actions, refused inputs, errors against `sample/gold.json` (wrong confirmed terms or maths), and the feedback answers, then the median and range by role, with n stated.
 2. Check B5 notes before quoting any number. A session with facilitator help or an app crash is reported with that note, not dropped quietly.
-3. Copy the table from `study/results.md` into the human-study results section of `docs/TIME_SAVED.md`, word for word, with the date and "P0 = owner, not blind". Do not round or restate the numbers. If only P0 ran, say "n = 1, owner only" there.
+3. Copy the tables from `study/results.md` and `study/results_app.md` into the human-study results section of `docs/TIME_SAVED.md`, word for word, with the date and "P0 = owner, not blind". Do not round or restate the numbers. If only P0 ran, say "n = 1, owner only" there.
 4. Only after that, quote a minutes-saved number in `docs/DEVPOST.md` or the video, and name `study/results.md` as its source.
 
 ---

@@ -1,6 +1,6 @@
-"""The Round Check wizard without Streamlit: one Session object per founder, one method per API endpoint.
+"""The Round Check wizard: one Session object per founder, one method per API endpoint.
 
-Ported from app.py (same rules, same texts); every number still comes from roundcheck/. Methods return plain dicts
+Every founder checkpoint is enforced here, on the server; every number comes from roundcheck/. Methods return plain dicts
 shaped like web/backend/schemas.py and raise ApiError with a message written for the founder.
 """
 from __future__ import annotations
@@ -10,7 +10,9 @@ import logging
 import threading
 import time
 import uuid
-from collections import OrderedDict
+from collections import Counter, OrderedDict
+from datetime import datetime, timezone
+from functools import wraps
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -103,7 +105,7 @@ def bad(msg: str, **details) -> ApiError:
     return ApiError(422, "validation", msg, **details)
 
 
-# ---------------------------------------------------------------- small helpers (app.py 102-123, 380-426, 666-671)
+# ---------------------------------------------------------------- small helpers
 def eur(x) -> str:
     return "not computed" if x is None else f"€{x:,.0f}"
 
@@ -144,7 +146,7 @@ def input_kind(key: str) -> str:
 
 
 def coerce_input(key: str, v):
-    """A value typed by the founder, checked like the Streamlit widgets did."""
+    """A value typed by the founder, checked against the input kind of its term."""
     if v is None:
         return None
     label, kind = TERM_LABELS.get(key, key), input_kind(key)
@@ -163,7 +165,7 @@ def coerce_input(key: str, v):
 
 
 def subjects_for(labels: list[str]) -> list[str]:
-    """Same subject rule as app.py decision_cards: repeated labels get ' (2)' and so on."""
+    """Decision subjects: a label that appears twice gets ' (2)' and so on, so each item is decided once."""
     return [lb if labels.count(lb) == 1 else f"{lb} ({n + 1})" for n, lb in enumerate(labels)]
 
 
@@ -171,7 +173,7 @@ _OLLAMA = {"at": 0.0, "up": False}
 
 
 def ollama_running() -> bool:
-    """1 s probe, cached for a minute (app.py 157-163)."""
+    """1 s probe, cached for a minute, so no request waits on a dead localhost port."""
     if time.time() - _OLLAMA["at"] > 60:
         try:
             _OLLAMA["up"] = llm.ollama_up()
@@ -179,6 +181,44 @@ def ollama_running() -> bool:
             _OLLAMA["up"] = False
         _OLLAMA["at"] = time.time()
     return _OLLAMA["up"]
+
+
+# ---------------------------------------------------------------- built-in measurement
+# (step, event that opens it, event that completes it). Reveal is "complete" when the founder opens the conflicts,
+# so its minutes are reading time; Report is complete when feedback is sent.
+TIMELINE = [("Files", "session_created", "files_read"), ("Your guesses", "guesses_opened", "guesses_locked"),
+            ("Confirm terms", "terms_opened", "terms_confirmed"), ("Reveal", "reveal_opened", "conflicts_opened"),
+            ("Conflicts", "conflicts_opened", "conflicts_done"), ("Clauses", "clauses_opened", "clauses_done"),
+            ("Report", "report_reached", "feedback_sent")]
+# what counts as one founder action the server can see
+FOUNDER_ACTIONS = ("guesses_locked", "term_group_ticks", "term_own_ticks", "term_values_edited",
+                   "term_marked_not_in_document", "decisions_conflict", "decisions_clause", "decisions_whatif",
+                   "acknowledgements", "whatif_questions", "whatif_runs")
+REJECTED = ("validation", "bad_file", "file_too_large", "missing_file")
+
+
+def iso(t: float | None) -> str | None:
+    return None if t is None else datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds")
+
+
+def step(opens: str | None = None, rejected: str | None = None):
+    """After a successful call: mark the step as opened (first time only) and record which gates are now passed.
+    A refused founder input (bad reason, unticked term, bad file) is counted under `rejected`."""
+    def deco(fn):
+        @wraps(fn)
+        def wrapper(self, *a, **k):
+            try:
+                out = fn(self, *a, **k)
+            except ApiError as e:
+                if rejected and e.code in REJECTED:
+                    self.actions[rejected] += 1
+                raise
+            if opens:
+                self.mark(opens)
+            self.tick()
+            return out
+        return wrapper
+    return deco
 
 
 # ---------------------------------------------------------------- one founder's session
@@ -199,8 +239,46 @@ class Session:
         self.clause_cost20: dict[str, float | None] = {}
         self.wi_plan = self.wi_rows = None
         self.wi_id, self.wi_question = 0, ""
+        self.events: dict[str, float] = {"session_created": time.time()}
+        self.actions: Counter = Counter()
+        self.feedback: dict | None = None
 
-    # ---------------------------------------------------------------- settings (app.py 134-191, 1156-1183)
+    # ---------------------------------------------------------------- measurement
+    def mark(self, event: str):
+        self.events.setdefault(event, time.time())  # first time only: re-opening a step keeps the first timestamp
+
+    def tick(self):
+        for event, done in (("files_read", self.docs), ("guesses_locked", self.log.get("guesses")),
+                            ("terms_confirmed", self.confirmed), ("reveal_done", self.result),
+                            ("conflicts_done", self.conflicts is not None and not self.gate(4)),
+                            ("clauses_done", self.clauses is not None and not self.gate(5))):
+            if done:
+                self.mark(event)
+
+    def measured(self) -> dict:
+        ev, steps, prev = self.events, [], None
+        for name, opened, completed in TIMELINE:
+            a, b = ev.get(opened, prev), ev.get(completed)
+            steps.append({"step": name, "opened_at": iso(a), "completed_at": iso(b),
+                          "minutes": round((b - a) / 60, 2) if a is not None and b is not None else None})
+            prev = b if b is not None else prev
+        start, end = ev.get("files_read"), ev.get("report_reached")
+        acts = {k: self.actions[k] for k in sorted(self.actions)}
+        return {"clock": "server time, UTC", "started_at": iso(start), "report_reached_at": iso(end),
+                "founder_minutes": round((end - start) / 60, 2) if start and end else None,
+                "steps": steps, "actions": acts, "founder_actions": sum(self.actions[k] for k in FOUNDER_ACTIONS),
+                "mode": self.effective_mode(), "source": self.docs and self.docs["source"],
+                "ai_calls": len(self.calls),
+                "note": "founder_minutes runs from the files being read to the report first opening. It includes "
+                        "reading, thinking and any AI wait; it is measured by the server, not self-reported."}
+
+    @step(opens="feedback_sent")
+    def set_feedback(self, fb: dict) -> dict:
+        self.require(6)
+        self.feedback = {**fb, "submitted_at": S.now_iso()}
+        return self.feedback
+
+    # ---------------------------------------------------------------- settings
     def note(self, msg: str):
         if msg not in self.notices:
             self.notices.append(msg)
@@ -252,7 +330,7 @@ class Session:
             self.mode = mode
         return self.settings()
 
-    # ---------------------------------------------------------------- shell (app.py 1140-1153)
+    # ---------------------------------------------------------------- shell
     def gate(self, step: int) -> str | None:
         return {
             0: None if self.docs else "Load the sample or read your files first.",
@@ -287,7 +365,7 @@ class Session:
                              "providers": sorted({c.provider for c in calls if c.ok}) or ["none"], "cost_eur": 0},
                 "disclaimer": FOOTER}
 
-    # ---------------------------------------------------------------- extraction with fallback (app.py 194-225)
+    # ---------------------------------------------------------------- extraction with fallback
     def run_extract(self, fn, pages: list[str], what: str):
         use_llm, calls, warnings = self.use_llm(), self.calls, []
         n0 = len(calls)
@@ -320,7 +398,7 @@ class Session:
                       "only. Check each value against its quote. To use AI, add a free key or start Ollama.")
         return out
 
-    # ---------------------------------------------------------------- step 0: files (app.py 229-274)
+    # ---------------------------------------------------------------- step 0: files
     def files_summary(self) -> dict | None:
         d = self.docs
         if not d:
@@ -338,6 +416,7 @@ class Session:
                            "Run `python sample/make_sample.py` once, then try again.")
         return self.read_docs({k: (n, (SAMPLE / n).read_bytes()) for k, n in names.items()}, "sample company")
 
+    @step(rejected="uploads_rejected")
     def read_docs(self, files: dict, source: str) -> dict:
         """files: kind -> (filename, bytes) or None. Parses in memory; the bytes are not kept."""
         if self.docs:
@@ -397,7 +476,8 @@ class Session:
         self.log = {**self.log, "files": docs["files"], "cap_table": [asdict(h) for h in docs["cap"]]}
         return self.files_summary()
 
-    # ---------------------------------------------------------------- step 1: guesses (app.py 335-376)
+    # ---------------------------------------------------------------- step 1: guesses
+    @step(opens="guesses_opened")
     def guesses_view(self) -> dict:
         self.require(1)
         cap = self.docs["cap"]
@@ -413,6 +493,7 @@ class Session:
         g = self.log.get("guesses")
         return g and {**g, "example_note": EXAMPLE_NOTE if g.get("example_values") else None}
 
+    @step(rejected="guesses_rejected")
     def lock_guesses(self, holder: str, dil: float, pay: float, run: float) -> dict:
         self.require(1)
         if self.log.get("guesses"):
@@ -424,9 +505,10 @@ class Session:
         except ValueError as e:
             raise bad(str(e)) from None
         self.log = {**self.log, "guesses": g}
+        self.actions["guesses_locked"] += 1
         return self.locked_guesses()
 
-    # ---------------------------------------------------------------- step 2: terms (app.py 428-566)
+    # ---------------------------------------------------------------- step 2: terms
     def read_terms(self, pages, what, keys) -> list[Term]:
         found = {t.key: t for t in self.run_extract(extract.extract_terms, pages, what)}
         return [found.get(k) or Term(k, None, status="not_found", source="regex") for k in keys]
@@ -447,6 +529,7 @@ class Session:
             out.append(("safe", f["safe"], self.safe_doc_terms))
         return out
 
+    @step(opens="terms_opened")
     def terms_view(self) -> dict:
         self.require(2)
         has_safe = bool(self.docs["safe_pages"])
@@ -483,7 +566,7 @@ class Session:
         return [(f["term"], self.confirmed)] + ([(f["safe"], self.safe_doc_confirmed)] if self.safe_doc_confirmed else [])
 
     def _review(self, terms: list[Term], sub: dict):
-        """app.py term_cards without widgets: (values {key: (value, absent)}, unchecked labels, group ticks, n/a)."""
+        """Check one document's submitted ticks: (values {key: (value, absent)}, unchecked labels, group ticks, n/a)."""
         given = sub.get("values") or {}
         group_ticks, own = set(sub.get("group_ticks") or []), set(sub.get("own_ticks") or [])
         values, unchecked, ticks, na = {}, [], {}, set()
@@ -512,6 +595,7 @@ class Session:
                     unchecked += [TERM_LABELS[k] for k in grouped if k not in own]  # API.md rule (b): an own tick is enough
         return values, unchecked, ticks, na
 
+    @step(rejected="term_confirm_rejected")
     def confirm_terms(self, documents: dict) -> dict:
         self.terms_view() if self.terms is None else self.require(2)
         if self.confirmed:
@@ -538,7 +622,13 @@ class Session:
             return out
 
         self.confirmed = confirm(self.terms, reviews["term"][0])
+        for kind, r in reviews.items():
+            grouped = {k for ks in r[2].values() for k in ks}
+            self.actions["term_group_ticks"] += len(r[2])
+            self.actions["term_own_ticks"] += sum(k not in grouped and k not in r[3] for k in r[0])
+            self.actions["term_marked_not_in_document"] += sum(absent for k, (_, absent) in r[0].items() if k not in r[3])
         self.safe_doc_confirmed = confirm(self.safe_doc_terms, reviews["safe"][0]) if "safe" in reviews else None
+        self.actions["term_values_edited"] += sum(t.status == "edited" for _, ts in self.confirmed_docs() for t in ts)
         at, files = S.now_iso(), self.docs["files"]
         names = {"term": files["term"], "safe": files.get("safe")}
         by = {(names[k], key): "n/a for a priced round" for k, r in reviews.items() for key in r[3]}
@@ -554,13 +644,14 @@ class Session:
 
     def reopen_terms(self) -> dict:
         self.require(2)
+        self.actions["terms_reopened"] += 1
         self.confirmed = self.safe_doc_confirmed = self.result = self.reveal_view = None
         self.conflicts = self.clauses = self.wi_plan = self.wi_rows = None
         self.unchecked, self.clause_cost20 = [], {}
         self.log = {**self.log, "terms": [], "maths": None, "decisions": []}
         return self.terms_view()
 
-    # ---------------------------------------------------------------- step 3: maths (app.py 575-691)
+    # ---------------------------------------------------------------- step 3: maths
     def compute(self, over: dict | None = None, safe_over: dict | None = None, drop_safes: bool = False) -> dict:
         t = {**{x.key: x.value for x in self.confirmed}, **(over or {})}
         cap, assumptions = list(self.docs["cap"]), []
@@ -628,9 +719,15 @@ class Session:
                 return out
 
             res = run(None)
-            if any(d for *_, d in earlier):
-                # shortcut: one re-run with the round price from the cap-only pass; exact when the cap applies
-                res = run(res.price_per_share)
+            if earlier:
+                # The round price depends on how many shares the SAFEs get, and a SAFE converts at the round price
+                # when that is below its cap price: repeat until the price settles (YC user guide, Example 1 Q5).
+                for _ in range(50):
+                    nxt = run(res.price_per_share)
+                    done = abs(nxt.price_per_share - res.price_per_share) < 1e-9 * res.price_per_share
+                    res = nxt
+                    if done:
+                        break
             if pool is None:
                 assumptions.append("No option-pool target in the document: no pool top-up calculated.")
             if liq is None:
@@ -663,8 +760,10 @@ class Session:
                                           ("the cash already in the bank", runway)])
         return out
 
+    @step(opens="reveal_opened")
     def reveal(self, safe_caps: dict, cash_typed, burn_typed) -> dict:
         self.require(3)
+        self.actions["reveal_runs"] += 1
         self.safe_caps.update({k: float(v) for k, v in (safe_caps or {}).items() if v})
         r = self.compute()
         res, g, f = r["res"], self.log["guesses"], r["facts"]
@@ -728,7 +827,7 @@ class Session:
             "notes": res.notes}, "guess_gaps": gap_log}
         return view
 
-    # ---------------------------------------------------------------- decisions (app.py 826-856)
+    # ---------------------------------------------------------------- decisions
     def decision_for(self, kind: str, subject: str) -> dict | None:
         return next((d for d in self.log["decisions"] if d["kind"] == kind and d["subject"] == subject), None)
 
@@ -741,10 +840,12 @@ class Session:
         try:
             self.log = S.add_decision(self.log, kind, subject, choice or "", reason, extra(items[subjects.index(subject)]))
         except ValueError as e:
+            self.actions["decisions_rejected"] += 1
             raise bad(str(e)) from None
+        self.actions[f"decisions_{kind}"] += 1
         return self.log["decisions"][-1]
 
-    # ---------------------------------------------------------------- step 4: conflicts (app.py 859-900)
+    # ---------------------------------------------------------------- step 4: conflicts
     def ensure_conflicts(self):
         if self.conflicts is not None:
             return
@@ -759,6 +860,7 @@ class Session:
     def conflict_subjects(self) -> list[str]:
         return subjects_for([METRIC_LABELS.get(c.metric, c.metric) for c in self.conflicts])
 
+    @step(opens="conflicts_opened")
     def conflicts_view(self) -> dict:
         self.require(4)
         self.ensure_conflicts()
@@ -774,6 +876,7 @@ class Session:
                 "choices": [{"value": k, "label": v} for k, v in S.CHOICES["conflict"].items()], "items": items,
                 "decided": sum(i["decision"] is not None for i in items), "total": len(items)}
 
+    @step()
     def decide_conflict(self, subject, choice, reason, cell) -> dict:
         self.require(4)
         self.ensure_conflicts()
@@ -782,7 +885,7 @@ class Session:
                                       "deck_value": c.deck_value, "model_value": c.model_value, "context": c.context,
                                       **({"model_cell_to_fix": cell.strip()} if cell else {})})
 
-    # ---------------------------------------------------------------- step 5: clauses (app.py 903-988)
+    # ---------------------------------------------------------------- step 5: clauses
     def clause_cost(self, c) -> str:
         swap = CL.standard_swap(c.clause)
         r0 = self.result
@@ -823,6 +926,7 @@ class Session:
     def differing(self) -> list:
         return [c for c in self.clauses if c.differs]
 
+    @step(opens="clauses_opened")
     def clauses_view(self) -> dict:
         self.require(5)
         self.ensure_clauses()
@@ -840,6 +944,7 @@ class Session:
                 "acknowledged_at": ack and ack["at"], "differing": items,
                 "decided": sum(i["decision"] is not None for i in items), "total": len(items)}
 
+    @step()
     def acknowledge(self) -> dict:
         self.require(5)
         self.ensure_clauses()
@@ -849,8 +954,10 @@ class Session:
         if S.acknowledged(self.log):
             raise ApiError(409, "already_locked", "The matching clauses are already acknowledged.")
         self.log = S.acknowledge_matching(self.log, matching)
+        self.actions["acknowledgements"] += 1
         return self.log["decisions"][-1]
 
+    @step()
     def decide_clause(self, subject, choice, reason) -> dict:
         self.require(5)
         self.ensure_clauses()
@@ -859,7 +966,7 @@ class Session:
                            lambda c: {"quote": c.found_quote, "page": c.page, "what_changes": c.what_changes,
                                       "standard_source": c.standard_source, "differs": c.differs, "cost": c.cost})
 
-    # ---------------------------------------------------------------- step 6a: what-if agent (app.py 992-1051)
+    # ---------------------------------------------------------------- step 6a: what-if agent
     def _current(self):
         return {x.key: x.value for x in self.confirmed}, self.result["instrument"], self.result["holder"]
 
@@ -884,6 +991,7 @@ class Session:
         self.wi_plan = W.plan(question, inst, cur, use_llm=use,
                               **({"call_log": self.calls, **self.llm_kwargs()} if use else {}))
         self.wi_id, self.wi_rows, self.wi_question = self.wi_id + 1, None, question
+        self.actions["whatif_questions"] += 1
         return self.plan_view()
 
     def results_view(self) -> dict | None:
@@ -910,6 +1018,7 @@ class Session:
         if not self.wi_plan.scenarios:
             raise bad("The plan has no scenario to calculate.", "Ask the question again with a term change.")
         self.wi_rows = W.run(self.wi_plan.scenarios, self.compute, self.result, self.result["holder"], EXITS)
+        self.actions["whatif_runs"] += 1
         return self.results_view()
 
     def whatif_decide(self, subject, choice, reason) -> dict:
@@ -928,9 +1037,11 @@ class Session:
                 "rows": [{"name": r["name"], "payout_delta": r["payout_deltas"][20e6],
                           "ownership_delta_pts": r["ownership_delta_pts"]} for r in rows]}
 
-    # ---------------------------------------------------------------- step 6: report (app.py 1055-1137)
+    # ---------------------------------------------------------------- step 6: report
+    @step(opens="report_reached")
     def report(self) -> dict:
         self.require(6)
+        self.mark("report_reached")  # before measured() below, so the first report already has founder_minutes
         m, g = self.log.get("maths") or {}, self.log["guesses"]
         differing = [c.clause for c in self.clauses or [] if c.differs]
         costed = {k: self.clause_cost20[k] for k in differing if self.clause_cost20.get(k) is not None}
@@ -951,6 +1062,8 @@ class Session:
             "negotiate_markdown": S.negotiate_markdown(self.log),
             "ai_calls": [asdict(c) for c in self.calls],
             "decision_count": len(self.log["decisions"]),
+            "measured": self.measured(),
+            "feedback": self.feedback,
         }
 
     def negotiate_md(self) -> str:
@@ -959,7 +1072,9 @@ class Session:
 
     def log_json(self) -> str:
         self.require(6)
-        return S.to_json({**self.log, "ai_calls": [asdict(c) for c in self.calls], "notices": self.notices,
+        self.mark("report_reached")
+        return S.to_json({**self.log, "measured": self.measured(), "feedback": self.feedback,
+                          "ai_calls": [asdict(c) for c in self.calls], "notices": self.notices,
                           "disclaimer": FOOTER, "exported_at": S.now_iso()})
 
 
