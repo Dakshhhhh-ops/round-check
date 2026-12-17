@@ -265,3 +265,15 @@ def test_health_unknown_session_and_template():
     assert client.get("/api/health").json()["status"] == "ok"
     err(client.get("/api/sessions/nope"), 404, "session_not_found")
     assert client.get("/api/cap-template.csv").text.startswith("name,cls,shares,invested")
+
+
+def test_own_ticks_alone_cover_clean_terms():
+    sid = new_session()
+    api("POST", sid, "/sample")
+    api("POST", sid, "/guesses", json={"holder": "Founder A", "dilution_pts": 8, "payout_20m": 7e6, "runway_months": 18})
+    body = confirm_body(api("GET", sid, "/terms").json())
+    for d in body["documents"].values():  # no group ticks: every term ticked on its own card
+        d["own_ticks"] = sorted(set(d["own_ticks"]) | set(d["values"]))
+        d["group_ticks"] = []
+    assert api("POST", sid, "/terms/confirm", json=body).status_code == 200
+    assert api("GET", sid, "/terms").json()["confirmed"] is True

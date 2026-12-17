@@ -509,7 +509,7 @@ class Session:
                 if gname in group_ticks:
                     ticks[gname] = grouped
                 else:
-                    unchecked += [TERM_LABELS[k] for k in grouped]
+                    unchecked += [TERM_LABELS[k] for k in grouped if k not in own]  # API.md rule (b): an own tick is enough
         return values, unchecked, ticks, na
 
     def confirm_terms(self, documents: dict) -> dict:
