@@ -4,6 +4,8 @@
 
 **Who it is for:** a pre-seed or seed founder who has a term sheet or SAFE in hand and must reply to the investor within the next 7 days.
 
+**Time saved:** not yet measured with people (n=0). The timed manual-vs-app study kit is ready in `study/`; no minutes are claimed until it runs. Measured so far: 2.1 s of app compute and 45 founder actions on the sample.
+
 **Cost per run:** EUR 0; on average 2.1 calls and 4,629 tokens per document (held-out set 3 on the free hosted chain, `eval/results_heldout3_hosted_2026-12-16_after.json`).
 
 ## Links

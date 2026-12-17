@@ -4,14 +4,28 @@
 
 **Try it:** [live app - link after deploy] · [demo video - link after upload] · runs with no key (sample mode)
 
-- **Who:** a pre-seed or seed founder who has a term sheet or SAFE in hand and must reply to the investor within the next 7 days.
-- **What:** your dilution, your payout at each exit value, the runway the round buys, where your deck disagrees with your model, and what each non-standard clause costs you in EUR.
-- **How:** free models only read the documents, with a word-for-word quote for every value; plain Python does every number; you lock your guesses first and decide every flag yourself, with a reason.
-- **Cost per run:** EUR 0; on average 2.1 calls and 4,629 tokens per document (held-out set 3, free hosted chain, `eval/results_heldout3_hosted_2026-12-16_after.json`).
+1. **For** a pre-seed or seed founder with a term sheet or SAFE to answer this week.
+2. **One run gives you** your dilution, your payout at five exit values, the runway the round buys, where your deck disagrees with your model, and what each non-standard clause costs you in EUR.
+3. **EUR 0 per run.** Free models only, or fully local with Ollama; the sample company runs with no key at all.
+4. **You decide everything.** You lock your guesses first, confirm every extracted term against its quote, and decide every flag with a written reason. There is no approve-all button.
+5. **Time saved: not yet measured with people (n=0).** The timed study kit is ready in [study/](study/PROTOCOL.md). Measured so far: 2.1 s of app compute and 45 founder actions on the sample.
 
-Round Check reads your term sheet or SAFE, your financial model and your deck. It shows what the round does to your ownership, your payout and your runway, and where your own documents disagree. You make every decision.
+**Docs:** [Architecture](docs/ARCHITECTURE.md) · [Runbook](docs/RUNBOOK.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Time saved](docs/TIME_SAVED.md) · [Human judgment](docs/HUMAN_JUDGMENT.md) · [Responsible AI](docs/RESPONSIBLE_AI.md) · [Eval: sample](docs/EVAL.md) · [Eval: held-out](docs/EVAL_HELDOUT.md) · [Deploy](docs/DEPLOY.md) · [Devpost text](docs/DEVPOST.md) · [Module contract](docs/CONTRACT.md) · [Study kit](study/PROTOCOL.md)
 
 **Not legal or financial advice.** Round Check shows numbers, quotes and public standards. It does not tell you what to do.
+
+## What the agent decides, what code decides, what you decide
+
+```
+documents ─► EXTRACT (LLM) ─► VERIFY QUOTE (code) ─► REPAIR / FOLLOW-UP (LLM, bounded) ─► YOU CONFIRM ─► ROUND MATHS (code)
+your question ─► WHAT-IF AGENT: PLAN (LLM) ─► VERIFY (code) ─► REPAIR (LLM, once) ─► YOU CONFIRM ─► MATHS PER SCENARIO (code) ─► COMPARE
+```
+
+| Who | Decides |
+|---|---|
+| **The agents** (free LLMs) | Which text in your documents is a term, its value and the quote behind it. The **what-if negotiation agent** turns your counter-offer question ("what if participation is capped at 2x?") into scenarios of term changes, each tied to your own words. |
+| **Code** (plain Python) | Whether each quote appears word for word and supports its value (if not, the value is dropped or re-asked once). Every number: SAFE conversion, the priced round with pool top-up, payouts, runway, deck-vs-model gaps, each clause's cost in EUR. The model never produces a number. |
+| **You** | Your three guesses, every term, every conflict and differing clause (with a reason), and which what-if scenarios to run. |
 
 ## The problem
 
@@ -55,21 +69,6 @@ python scripts/eval_sample.py --local   # LLM extraction on local Ollama
 ```
 
 Rebuild the sample files: `python sample/make_sample.py`.
-
-## Docs
-
-- [Architecture](docs/ARCHITECTURE.md): diagram, which steps use an LLM, the provider chain, fallbacks
-- [Runbook](docs/RUNBOOK.md): run locally, keys, local only, what to do on a 429 or a timeout, rerun every eval
-- [AI disclosure](docs/AI_DISCLOSURE.md): every model and tool, its role, plan, calls and tokens per run
-- [Time saved](docs/TIME_SAVED.md): the manual baseline, what is measured so far, the study protocol
-- [Human judgment](docs/HUMAN_JUDGMENT.md): what the agent does, what you decide, and why
-- [Responsible AI](docs/RESPONSIBLE_AI.md): data, privacy, limitations, failure cases
-- [Evaluation on the sample](docs/EVAL.md): tests and scores against the sample's answer key
-- [Held-out evaluation](docs/EVAL_HELDOUT.md): extraction on documents the rules were not tuned on
-- [Deploy](docs/DEPLOY.md): Streamlit Community Cloud, keyless fallback, Docker
-- [Devpost page](docs/DEVPOST.md): the submission text
-- [Module contract](docs/CONTRACT.md)
-- [Study kit](study/PROTOCOL.md): how the timed manual-vs-app study is run
 
 ## Libraries and sources
 
