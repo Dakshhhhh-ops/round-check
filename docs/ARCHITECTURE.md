@@ -1,25 +1,36 @@
 # Architecture
 
-Round Check is one Streamlit app over eight small Python modules in `roundcheck/` (plus the shared types in `types.py`). An LLM does two jobs: extraction, and turning a what-if question into term changes. Everything that produces a number you act on is plain Python, and founder checkpoints sit between the steps.
+Round Check is a React frontend and a FastAPI backend over eight small Python modules in `roundcheck/` (plus the shared types in `types.py`). An LLM does two jobs: extraction, and turning a what-if question into term changes. Everything that produces a number you act on is plain Python, and founder checkpoints sit between the steps.
+
+## Stack
+
+| Layer | Where | What it does |
+|---|---|---|
+| Frontend | `web/frontend` (React, TypeScript, Vite, Recharts) | The 7-step wizard, the payout chart, the **How it works** 2-minute demo. It holds no business rules: it shows what the API returns and sends the founder's choices. |
+| API | `web/backend/main.py` (FastAPI), contract in [web/API.md](../web/API.md), models in `web/backend/schemas.py` | Routes, errors as `{error: {code, message, next_step}}` with no traceback, serves the built frontend at `/` in the same container. |
+| Wizard | `web/backend/flow.py` | One `Session` per founder, kept in memory. Enforces every gate on the server: no reveal before guesses are locked, terms confirmed against their quotes with no approve-all, one decision per item with a validated reason, the what-if plan confirmed before the maths runs. Ported from the Streamlit `app.py`, which still runs as a fallback on the same modules. |
+| Logic | `roundcheck/` | Parsing, extraction, maths, reconciliation, clauses, what-if, decision log. Unchanged by the move to React. |
+
+One Docker image builds the frontend (node stage) and runs `uvicorn web.backend.main:app` on `$PORT` (default 7860). Sessions live in one process's memory, so it runs one worker; see [DEPLOY.md](DEPLOY.md).
 
 ## Steps: who does what, and how it is checked
 
 | Step | Module | Done by | How it is checked |
 |---|---|---|---|
-| Lock guesses | `app.py`, `session.lock_guesses` | plain code: stores three numbers with a timestamp | `tests/test_session.py` (`test_lock_guesses`); founder checkpoint: Next stays disabled until the guesses are locked |
+| Lock guesses | `flow.Session.lock_guesses`, `session.lock_guesses` | plain code: stores three numbers with a timestamp | `tests/test_session.py` (`test_lock_guesses`); founder checkpoint: every later step answers `409 step_locked` until the guesses are locked (`tests/test_api.py`, `test_gates_cannot_be_skipped`) |
 | Read files | `parse.pdf_pages`, `parse.docx_pages`, `parse.read_model` | plain code: pdfplumber, python-docx, openpyxl label search with cell refs. White and tiny (< 3 pt) PDF text is dropped | `tests/test_parse.py` (incl. `test_pdf_hidden_text_dropped`, `test_pdf_without_text_raises`), `tests/test_sample.py` |
 | Injection guard | `extract.strip_injections` | regex: cuts sentences addressed to an AI reader ("ignore previous instructions", "note to any AI") before the LLM or regex sees the page, and warns the founder | `tests/test_extract.py` (`test_instruction_like_sentences_are_cut_before_any_reader`); held-out set 3 (`--label injection-guard` result files) |
 | Extract terms | `extract.extract_terms` | **LLM**, 1 call per term sheet or SAFE, plus at most 1 `follow-up` call; regex fills keys the LLM left out | held-out sets 2, 3 and 4 (`scripts/eval_heldout.py`), sample answer key (`scripts/eval_sample.py`), `tests/test_extract.py` (follow-up tests) |
 | Extract deck claims | `extract.extract_claims` | **LLM**, 1 call per deck; regex fallback | same eval sets (deck claims), `tests/test_extract.py` |
 | Quote and value check | `extract._accept_term`, `_accept_claim`, `_locate`, `_cell_line`, `_check_term`, `_check_claim` | plain code: quote must be on a page word for word (at least 8 characters), the value must be readable from the quote. A shorter quote (a bare table cell such as "12%", "1x", "No") passes only as a whole token on a line that also names the key; the value is checked on the cell and the founder sees the whole row as the quote | `tests/test_extract.py` (`test_llm_hallucinated_quote_rejected`, `test_llm_value_checked_against_quote`, `test_short_quote_rejected`); eval files count rejected quotes and values |
-| Confirm terms | `app.py` `term_cards` | founder: one tick per group of clean, unedited values; edited, keyword-read and not-found values keep their own tick; no approve-all | founder checkpoint (gate 1); `tests/test_app.py` (`test_group_tick_and_edited_value_needs_its_own_tick`, `test_missing_terms_warning_on_confirm_step`) |
+| Confirm terms | `flow.Session.confirm_terms` (`app.py` `term_cards` in the fallback) | founder: one tick per group of clean, unedited values; edited, keyword-read and not-found values keep their own tick; no approve-all | founder checkpoint (gate 1); `tests/test_api.py` (`test_no_approve_all_for_terms`), `tests/test_app.py` (`test_group_tick_and_edited_value_needs_its_own_tick`, `test_missing_terms_warning_on_confirm_step`) |
 | Maths | `maths.py` | plain code: SAFE conversion, priced round with pool top-up, waterfall, runway | `tests/test_maths.py`; `sample/gold.json` (5 maths checks in `scripts/eval_sample.py`, `tests/test_sample.py`) |
 | Guess-gap driver | `session.gap_driver` | plain code: re-runs the maths one term at a time and names the term whose step covers most of the guess-to-maths gap | `tests/test_session.py` (`test_gap_driver_names_the_term_between_guess_and_maths`, `test_guess_gaps`) |
 | Reconcile deck vs model | `reconcile.py` | plain code: runway = (cash + net raise) / burn; ARR or MRR x 12; 5 % tolerance, over 20 % is high | `tests/test_reconcile.py`; sample: 5 planted conflicts in `sample/gold.json`; founder checkpoint: a choice and a reason per conflict (gate 2) |
 | Clause compare and EUR cost | `clauses.py`, `clauses.cost_line` | plain code: fixed rules against paraphrased public standards; the standard term is re-run through `maths.py` at each exit | `tests/test_clauses.py`, `tests/test_maths.py` (`test_cost_*`); founder checkpoint: a choice and a reason per differing clause, one acknowledgement for matching clauses |
 | What-if plan, verify, repair | `whatif.plan`, `whatif.verify`, `whatif.regex_plan` | **LLM** (`whatif_plan`, at most 1 `whatif_repair` call), checked by code: known key, right instrument, in range, words copied from the question. Regex planner with no LLM | `tests/test_whatif.py` (`test_verify_drops_ungrounded_unknown_and_out_of_range_changes`, `test_model_plan_gets_one_repair_round`); founder checkpoint: "These are the changes I meant" before anything runs |
 | What-if maths | `whatif.run`, `whatif.sensitivity` | plain code: one `compute()` call per scenario, the same maths as the reveal | `tests/test_whatif.py` (`test_run_uses_the_maths_and_reports_deltas`, `test_sensitivity_*`), `tests/test_app.py` (`test_whatif_agent_on_the_report_step`) |
-| Decisions and report | `session.add_decision`, `session.decisions_table`, `session.negotiate_markdown` | plain code: reason rules (10+ characters, no duplicates), decision log, markdown and JSON export | `tests/test_session.py`, `tests/test_app.py` (`test_short_and_duplicate_reasons_are_refused`, full-flow test) |
+| Decisions and report | `session.add_decision`, `session.decisions_table`, `session.negotiate_markdown` | plain code: reason rules (10+ characters, no duplicates), decision log, markdown and JSON export | `tests/test_session.py`, `tests/test_api.py` (`test_reasons_are_validated_and_one_decision_per_item`, `test_full_sample_flow`), `tests/test_app.py` (`test_short_and_duplicate_reasons_are_refused`, full-flow test) |
 
 The LLM only turns document text, or the founder's what-if question, into structured fields. It never computes a number, never compares, and never writes anything shown as a recommendation.
 
@@ -69,7 +80,7 @@ flowchart TD
     G2 --> OUT
 ```
 
-Plain-text version for screen readers: inputs are parsed into page text and model cells. Sentences that address an AI reader are cut from the page text. One LLM call per document extracts terms (term sheet or SAFE) and claims (deck), each with a quote. Quotes not found word for word are dropped. For terms, one follow-up call re-asks only for keys that were dropped or that this kind of document normally states but came back missing; its answers go through the same check. The founder confirms every term (gate 1). Pure Python then runs the maths, the deck-vs-model reconciliation and the clause comparison. The founder decides every conflict and clause with a reason (gate 2). The app writes the report.
+Plain-text version for screen readers: inputs are parsed into page text and model cells. Sentences that address an AI reader are cut from the page text. One LLM call per document extracts terms (term sheet or SAFE) and claims (deck), each with a quote. Quotes not found word for word are dropped. For terms, one follow-up call re-asks only for keys that were dropped or that this kind of document normally states but came back missing; its answers go through the same check. The founder confirms every term (gate 1). Pure Python then runs the maths, the deck-vs-model reconciliation and the clause comparison. The founder decides every conflict and clause with a reason (gate 2). The app writes the report. In the deployed app the gates are checked by the backend (`web/backend/flow.py`), not only by the screens.
 
 ## Errors and fallbacks
 
@@ -111,6 +122,7 @@ If any key is flagged, one more call is sent (purpose `follow-up`, logged as its
 - A pool target plus investor stake ≥ 100 %, or a non-positive pre-money, amount or burn: `ValueError`.
 - A waterfall that cannot pay out the whole exit: `ValueError`.
 - A deck claim with no matching model cell or term is not compared. `reconcile.unchecked` lists it so the app can say so.
+- An upload that is empty, of the wrong type, over 20 MB or unreadable: `400` from the API with a plain message and a next step (`tests/test_api.py`, `test_bad_uploads_get_plain_messages`).
 - A decision without a valid choice, with a reason under 10 characters, or "deck is right" without a model cell like `Summary!C7`: `ValueError` from `session.add_decision`.
 
 ## Data shapes

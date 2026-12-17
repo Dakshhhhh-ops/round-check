@@ -4,22 +4,40 @@ One page: how to run Round Check, what to do when a model fails, and how to reru
 
 ## Run locally
 
+The app is a FastAPI backend (`web/backend`) that serves the built React frontend (`web/frontend`). Python 3.11 or newer, Node 20 or newer.
+
 ```bash
 pip install -r requirements.txt
-streamlit run app.py          # http://localhost:8501
+cd web/frontend && npm ci && npm run build && cd ../..
+uvicorn web.backend.main:app --port 8601      # http://localhost:8601 (app at /, API at /api/*)
 ```
 
-Choose "Try the sample company" to load the synthetic sample. With no key and no Ollama, extraction uses regex only and nothing leaves the machine.
+Run one uvicorn worker only: sessions live in that process's memory (see [DEPLOY.md](DEPLOY.md#3-check-a-deployment)).
+
+Choose "Try the sample company" to load the synthetic sample. **How it works** in the header opens a 2-minute in-app demo. With no key and no Ollama, extraction uses regex only and nothing leaves the machine.
+
+**Dev mode** (hot reload on both sides), two terminals:
+
+```bash
+uvicorn web.backend.main:app --reload --port 8601   # API
+cd web/frontend && npm run dev                      # Vite on http://localhost:5173, proxies /api to :8601
+```
+
+The proxy is set in `web/frontend/vite.config.ts`. The HTTP contract is [web/API.md](../web/API.md).
+
+**Docker:** `docker build -t round-check . && docker run --rm -p 8601:7860 round-check`.
+
+**Old Streamlit UI (fallback):** `streamlit run app.py` (http://localhost:8501) still runs on the same `roundcheck/` modules.
 
 ## With a free key
 
 Any one of these is enough. Providers without a key are skipped.
 
-- Environment variables: `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`.
-- Streamlit secrets: the same names in `.streamlit/secrets.toml` (do not commit it).
-- Sidebar: "Free AI keys (optional)" has a box for each of the three. Keys stay in the session's memory and are never logged.
+- Environment variables: `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` (on a host: its secrets box).
+- In the app: **Settings** → paste a free Groq, Gemini or OpenRouter key. Keys stay in that session's server memory, are never logged, and are never sent back to the browser (the API reports only which providers have a key).
+- Streamlit fallback only: the same names in `.streamlit/secrets.toml` (do not commit it).
 
-Order tried: Groq, Gemini, OpenRouter (3 `:free` models in turn), then local Ollama if a 1 s probe of `127.0.0.1:11434` answers. The sidebar shows calls, tokens, the provider used and €0 for the session.
+Order tried: Groq, Gemini, OpenRouter (3 `:free` models in turn), then local Ollama if a 1 s probe of `127.0.0.1:11434` answers. The header shows the reading mode; the report lists every AI call with its tokens.
 
 ## Local only (Ollama)
 
@@ -27,14 +45,14 @@ Order tried: Groq, Gemini, OpenRouter (3 `:free` models in turn), then local Oll
 ollama pull qwen3:4b
 ```
 
-Turn on "Local only (Ollama)" in the sidebar. Only Ollama is called. Settings:
+In **Settings**, choose "Local Ollama" (it can only be chosen while Ollama answers on the server's machine). Only Ollama is called. Settings:
 
 - `ROUNDCHECK_OLLAMA_MODEL`: another local model (default `qwen3:4b`).
 - `ROUNDCHECK_OLLAMA_TIMEOUT`: seconds per call in local-only mode (default 240). As the last fallback behind hosted providers, Ollama gets 60 s.
 
 ## No-LLM mode
 
-Turn on "No-LLM mode (no AI)" in the sidebar (with no key the app starts in it). No model is called; the what-if step uses its regex planner. Use it to demo with no network.
+In **Settings**, choose "No-LLM mode" (with no key the app starts in it). No model is called; the what-if step uses its regex planner. Use it to demo with no network.
 
 ## When something fails
 
@@ -52,6 +70,8 @@ Turn on "No-LLM mode (no AI)" in the sidebar (with no key the app starts in it).
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q             # 1 live LLM test is skipped unless RUN_LIVE=1
+python -m pytest tests/test_api.py -q   # the HTTP API alone: sample flow end to end + every gate
+cd web/frontend && npm test             # frontend tests (vitest)
 ```
 
 ## Rerun every eval
@@ -81,7 +101,7 @@ Options on both scripts: `--cache` turns on the on-disk answer cache (off by def
 ## Founder action count
 
 ```bash
-python scripts/time_app_run.py            # drives app.py on the sample in No-LLM mode
+python scripts/time_app_run.py            # drives the Streamlit app.py on the sample in No-LLM mode
 python scripts/time_app_run.py --before   # also drives the last committed app.py (needs git)
 ```
 

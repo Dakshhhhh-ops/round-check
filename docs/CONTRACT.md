@@ -20,10 +20,12 @@ Python 3.11+. Data shapes live in `roundcheck/types.py`. Do not change them; ask
 | `roundcheck/clauses.py` | data agent | `STANDARDS: dict` (short paraphrases of the YC post-money SAFE and common seed terms, with source URLs; no long copied text), `compare(terms: list[Term]) -> list[ClauseDiff]` |
 | `roundcheck/whatif.py` | what-if agent | `plan(question, instrument, current, use_llm, call_log, **llm_kwargs) -> Plan` (model plans, `verify` checks key, instrument, range and the question's own words, one repair call, regex fallback), `run(scenarios, compute_fn, base, holder, exits) -> list[dict]`, `sensitivity(...)`, `effect_line(row, holder)`. Never computes a number itself |
 | `sample/make_sample.py` | data agent | Builds a synthetic company "Nordlys Robotics SAS" (EUR): `term_sheet.pdf`, `safe.pdf`, `model.xlsx`, `deck.pdf`, `cap_table.csv`, and `gold.json` with planted conflicts and expected maths. Synthetic only; holders are "Founder A", "Founder B", "ESOP", "Angel 1" |
-| `app.py` | UI agent | Streamlit app (see UI flow below) |
+| `web/backend/` | UI agent | FastAPI API ([web/API.md](../web/API.md)); `flow.py` runs the UI flow below and enforces its gates on the server |
+| `web/frontend/` | UI agent | React + TypeScript (Vite) frontend for the flow below, with an in-app 2-minute demo |
+| `app.py` | UI agent | the original Streamlit app, kept as a fallback over the same modules |
 
-UI flow (`app.py`):
-0. Choose "Try the sample company" or upload. Optional "Use your own free Groq key". A "local only (Ollama)" toggle.
+UI flow (React app via `web/backend/flow.py`; same steps in the fallback `app.py`):
+0. Choose "Try the sample company" or upload. Optional free keys and a "Local Ollama" mode under Settings.
 1. **Your guesses (locked):** dilution %, payout at a 20M exit, runway months. These are stored before anything is computed.
 2. **Confirm terms:** one card per term, with the quote, page and an editable value. Nothing runs until every term is confirmed.
 3. **Reveal:** guess vs maths side by side, ownership before and after, the payout table and chart across exits, runway bought, and the maths steps (`RoundResult.notes`).

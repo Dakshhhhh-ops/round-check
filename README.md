@@ -48,16 +48,21 @@ Today a founder handles this with a hand-built spreadsheet, a manual read of the
 
 ## Quick start
 
-Python 3.11 or newer.
+The app is a React frontend served by a FastAPI backend, one process, one URL. Python 3.11 or newer, Node 20 or newer.
 
 ```bash
 pip install -r requirements.txt
-streamlit run app.py
+cd web/frontend && npm ci && npm run build && cd ../..
+uvicorn web.backend.main:app --port 8601     # open http://localhost:8601
 ```
 
+Or with Docker: `docker build -t round-check . && docker run --rm -p 8601:7860 round-check`. Hosting: [docs/DEPLOY.md](docs/DEPLOY.md). Dev mode with hot reload: [docs/RUNBOOK.md](docs/RUNBOOK.md#run-locally).
+
+- **New here?** Click **How it works** in the header for a 2-minute walk-through of the seven steps before you start.
 - **Sample mode needs no key.** Choose "Try the sample company" to load Nordlys Robotics SAS, a synthetic French company. With no key and no local Ollama, extraction uses the regex fallback.
-- **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables or in `.streamlit/secrets.toml`, or paste your own free keys in the sidebar. Providers without a key are skipped.
-- **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and turn on "Local only (Ollama)". Your documents then never leave your machine. Another local model: set `ROUNDCHECK_OLLAMA_MODEL`.
+- **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables, or paste your own free keys under **Settings** in the app. Providers without a key are skipped.
+- **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and choose "Local Ollama" under **Settings**. Your documents then never leave your machine. Another local model: set `ROUNDCHECK_OLLAMA_MODEL`.
+- **Fallback UI.** The original Streamlit app still runs on the same modules: `streamlit run app.py`.
 
 Run the tests and the sample evaluation:
 
@@ -76,15 +81,26 @@ All libraries below existed before this project. We used no template or starter 
 
 | Library | Licence | Used for |
 |---|---|---|
-| [streamlit](https://streamlit.io) | Apache-2.0 | the web app |
+| [FastAPI](https://fastapi.tiangolo.com) | MIT | the HTTP API (`web/backend`) |
+| [uvicorn](https://www.uvicorn.org) | BSD-3-Clause | serving the API and the built frontend |
+| [python-multipart](https://github.com/Kludex/python-multipart) | Apache-2.0 | file uploads |
+| [React](https://react.dev) | MIT | the frontend (`web/frontend`) |
+| [Vite](https://vite.dev) | MIT | building the frontend |
+| [TypeScript](https://www.typescriptlang.org) | Apache-2.0 | frontend code |
+| [Recharts](https://recharts.org) | MIT | the payout chart |
+| [Motion (framer-motion)](https://motion.dev) | MIT | frontend transitions |
+| [Fontsource](https://fontsource.org): Source Serif 4, IBM Plex Sans Condensed, IBM Plex Mono | SIL OFL 1.1 | fonts, self-hosted |
+| [streamlit](https://streamlit.io) | Apache-2.0 | the fallback web app (`app.py`) |
 | [pdfplumber](https://github.com/jsvine/pdfplumber) | MIT | text from PDF pages |
 | [openpyxl](https://openpyxl.readthedocs.io) | MIT | reading the XLSX model; writing the sample model |
 | [python-docx](https://github.com/python-openxml/python-docx) | MIT | text from DOCX term sheets |
 | [requests](https://requests.readthedocs.io) | Apache-2.0 | HTTP calls to the LLM providers |
-| [pandas](https://pandas.pydata.org) | BSD-3-Clause | tables in the app |
-| [altair](https://altair-viz.github.io) | BSD-3-Clause | the payout chart |
+| [pandas](https://pandas.pydata.org) | BSD-3-Clause | tables in the fallback Streamlit app |
+| [altair](https://altair-viz.github.io) | BSD-3-Clause | the payout chart in the fallback Streamlit app |
 | [fpdf2](https://github.com/py-pdf/fpdf2) | LGPL-3.0 | writing the sample PDFs |
 | [pytest](https://pytest.org) | MIT | tests (`requirements-dev.txt` only) |
+| [httpx](https://www.python-httpx.org) | BSD-3-Clause | API tests with FastAPI's test client (`requirements-dev.txt` only) |
+| [Vitest](https://vitest.dev), [Testing Library](https://testing-library.com) | MIT | frontend tests (dev only) |
 | [playwright](https://playwright.dev/python/) | Apache-2.0 | rendering the PNGs in `docs/img/` (`make_images.py`); not an app dependency |
 
 The public standards in `roundcheck/clauses.py` are short paraphrases, not copied text. They come from:

@@ -10,7 +10,7 @@ Command, run on 18 Dec 2026 at 00:50 on a Windows 11 laptop with Python 3.14.3:
 python scripts/time_app_run.py --before
 ```
 
-The script drives the real `app.py` with Streamlit's `AppTest` on the sample company in No-LLM mode. It goes from "Try the sample company" to the Report step: it types three guesses over the pre-filled examples and locks them, ticks every term group and term card, decides every conflict and differing clause with a reason, and ticks the matching-clauses card. `--before` also drives the last committed `app.py` (`git show HEAD:app.py`) through the same flow on the same modules, so the two runs can be compared. `tests/test_app.py` uses the same driver.
+The script drives the real `app.py` with Streamlit's `AppTest` on the sample company in No-LLM mode. It goes from "Try the sample company" to the Report step: it types three guesses over the pre-filled examples and locks them, ticks every term group and term card, decides every conflict and differing clause with a reason, and ticks the matching-clauses card. `--before` also drives the last committed `app.py` (`git show HEAD:app.py`) through the same flow on the same modules, so the two runs can be compared. `tests/test_app.py` uses the same driver. These counts were measured on the Streamlit UI. The React app (the main UI since 18 Dec) has the same steps and the same gates, checked by the API tests in `tests/test_api.py`, but its founder-action count has not been measured yet.
 
 Output, quoted as printed:
 
