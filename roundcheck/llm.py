@@ -14,7 +14,6 @@ import hashlib
 import json
 import os
 import re
-import sys
 import tempfile
 import threading
 import time
@@ -57,13 +56,7 @@ class LLMUnavailable(RuntimeError):
 
 def _key(name: str, env: str, api_keys: dict | None) -> str | None:
     api_keys = api_keys or {}
-    key = api_keys.get(name) or api_keys.get(env) or os.environ.get(env)
-    if not key and "streamlit" in sys.modules:  # only read secrets when the app is running
-        try:
-            key = sys.modules["streamlit"].secrets.get(env)
-        except Exception:  # no secrets.toml
-            key = None
-    return key or None
+    return api_keys.get(name) or api_keys.get(env) or os.environ.get(env) or None
 
 
 def ollama_timeout(local_only: bool) -> int:

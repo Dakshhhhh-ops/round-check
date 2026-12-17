@@ -1,4 +1,4 @@
-"""Decision log and small state helpers for the Streamlit app. Pure functions, no Streamlit import."""
+"""Decision log and small state helpers for the web app. Pure functions."""
 from __future__ import annotations
 
 import csv
