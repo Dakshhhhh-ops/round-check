@@ -1,0 +1,689 @@
+{
+  "mode": "LLM on the free chain (local_only=False): groq:openai/gpt-oss-20b -> gemini:gemini-2.5-flash-lite -> openrouter:nvidia/nemotron-3.5-super-vl:free -> openrouter:meta/muse-ember-1.1:free -> openrouter:google/gemma-4-31b-it:free -> ollama:qwen3:4b + regex fill",
+  "terms": {
+    "per_key": {
+      "anti_dilution": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "board_seats_investor": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "discount": {
+        "gold": 2,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "founder_vesting_months": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "instrument": {
+        "gold": 6,
+        "extracted": 6,
+        "both": 6,
+        "correct": 4,
+        "precision": 0.667,
+        "recall": 0.667,
+        "value_accuracy": 0.667
+      },
+      "investment_amount": {
+        "gold": 6,
+        "extracted": 6,
+        "both": 6,
+        "correct": 6,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "liq_pref_multiple": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "mfn": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "option_pool_post_pct": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "participating": {
+        "gold": 3,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 0.667,
+        "value_accuracy": 1.0
+      },
+      "participation_cap_multiple": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pre_money_valuation": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pro_rata": {
+        "gold": 3,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 0.667,
+        "value_accuracy": 1.0
+      },
+      "valuation_cap": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 44,
+      "extracted": 41,
+      "both": 41,
+      "correct": 39,
+      "precision": 0.951,
+      "recall": 0.886,
+      "value_accuracy": 0.951
+    }
+  },
+  "claims": {
+    "per_key": {
+      "arr": {
+        "gold": 1,
+        "extracted": 0,
+        "both": 0,
+        "correct": 0,
+        "precision": null,
+        "recall": 0.0,
+        "value_accuracy": null
+      },
+      "cash": {
+        "gold": 1,
+        "extracted": 0,
+        "both": 0,
+        "correct": 0,
+        "precision": null,
+        "recall": 0.0,
+        "value_accuracy": null
+      },
+      "headcount": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "monthly_burn": {
+        "gold": 2,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "mrr": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "raise_amount": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "runway_months": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 10,
+      "extracted": 7,
+      "both": 7,
+      "correct": 7,
+      "precision": 1.0,
+      "recall": 0.7,
+      "value_accuracy": 1.0
+    }
+  },
+  "docs": [
+    {
+      "doc": "h2_nvca_series_seed",
+      "kind": "terms",
+      "seconds": 100.94,
+      "correct": 9,
+      "gold": 10,
+      "errors": [
+        {
+          "key": "participating",
+          "gold": false,
+          "evidence": "with the balance of any proceeds paid to Common",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h2_nvca_series_seed"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 847,
+          "completion_tokens": 4127,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTPSConnectionPool(host='openrouter.ai', port=443): Max retries exceeded with url: /api/v1/chat/completions (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in vio"
+        },
+        {
+          "provider": "openrouter",
+          "model": "meta/muse-ember-1.1:free",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: meta/muse-ember-1.1\",\"code\":404},\"user_id\":\"user_3KkJsnsnXCnhsahHWKLllC1Zl"
+        },
+        {
+          "provider": "openrouter",
+          "model": "google/gemma-4-31b-it:free",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider ke"
+        },
+        {
+          "provider": "ollama",
+          "model": "qwen3:4b",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "skipped: no connection to http://127.0.0.1:11434/api/version (1 s probe)"
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 10,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "participating",
+            "llm_value": false,
+            "kept": null,
+            "quote": "One times the Original Purchase Price plus declared and unpaid dividends on each share of Series Seed, with the balance of any proceeds paid to Common."
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h2_yc_post_money_safe",
+      "kind": "terms",
+      "seconds": 70.64,
+      "correct": 3,
+      "gold": 3,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 745,
+          "completion_tokens": 1773,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 778,
+          "completion_tokens": 643,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 3,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h2_uk_letter_negations",
+      "kind": "terms",
+      "seconds": 49.43,
+      "correct": 9,
+      "gold": 9,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 714,
+          "completion_tokens": 3194,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 9,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 2
+      }
+    },
+    {
+      "doc": "h2_bsa_air_post_money",
+      "kind": "terms",
+      "seconds": 58.42,
+      "correct": 4,
+      "gold": 5,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "safe_post",
+          "evidence": "3,5 M€ post-money",
+          "got": "safe_pre",
+          "quote": "Valorisation maximale retenue : 3,5 M€ post-money, en tenant compte de l'ensemble des BSA AIR émis.",
+          "source": "llm",
+          "correct": false,
+          "doc": "h2_bsa_air_post_money"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 641,
+          "completion_tokens": 2048,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 686,
+          "completion_tokens": 990,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 5,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "safe_post",
+            "kept": "safe_pre",
+            "quote": "Valorisation maximale retenue : 3,5 M€ post-money, en tenant compte de l'ensemble des BSA AIR émis."
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h2_two_column_table",
+      "kind": "terms",
+      "seconds": 30.54,
+      "correct": 11,
+      "gold": 11,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 614,
+          "completion_tokens": 2012,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 11,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h2_messy_versioned_table",
+      "kind": "terms",
+      "seconds": 98.21,
+      "correct": 3,
+      "gold": 6,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "safe_post",
+          "evidence": "post-$ SAFE",
+          "got": "safe_pre",
+          "quote": "post-$ SAFE",
+          "source": "llm",
+          "correct": false,
+          "doc": "h2_messy_versioned_table"
+        },
+        {
+          "key": "discount",
+          "gold": 0.1,
+          "evidence": "10%",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h2_messy_versioned_table"
+        },
+        {
+          "key": "pro_rata",
+          "gold": true,
+          "evidence": "side letter: yes",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h2_messy_versioned_table"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 631,
+          "completion_tokens": 2497,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 729,
+          "completion_tokens": 2491,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 6,
+        "quote_not_verbatim": [
+          {
+            "key": "discount",
+            "value": 0.1,
+            "quote": "10%"
+          }
+        ],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "safe_post",
+            "kept": "safe_pre",
+            "quote": "post-$ SAFE"
+          },
+          {
+            "key": "pro_rata",
+            "llm_value": true,
+            "kept": null,
+            "quote": "side letter: yes lead only"
+          },
+          {
+            "key": "mfn",
+            "llm_value": false,
+            "kept": null,
+            "quote": "n/a dropped"
+          }
+        ],
+        "short_cell_accepted": 2
+      }
+    },
+    {
+      "doc": "h2_deck_stacked_safes",
+      "kind": "claims",
+      "seconds": 28.41,
+      "correct": 4,
+      "gold": 5,
+      "errors": [
+        {
+          "key": "cash",
+          "gold": 520000,
+          "evidence": "Cash in bank today: $520k",
+          "got": null,
+          "quote": "",
+          "correct": false,
+          "extra": false,
+          "doc": "h2_deck_stacked_safes"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=f"
+        },
+        {
+          "provider": "openrouter",
+          "model": "meta/muse-ember-1.1:free",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: meta/muse-ember-1.1\",\"code\":404},\"user_id\":\"user_3KkJsnsnXCnhsahHWKLllC1Zl"
+        },
+        {
+          "provider": "openrouter",
+          "model": "google/gemma-4-31b-it:free",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=f"
+        },
+        {
+          "provider": "ollama",
+          "model": "qwen3:4b",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "skipped: no connection to http://127.0.0.1:11434/api/version (1 s probe)"
+        }
+      ],
+      "llm_error": "No LLM provider answered: openrouter: HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_; openrouter: HTTP 404: {\"error\":{\"message\":\"This mo",
+      "repair_calls": 0,
+      "quote_audit": null
+    },
+    {
+      "doc": "h2_deck_french_kpis",
+      "kind": "claims",
+      "seconds": 4.9,
+      "correct": 3,
+      "gold": 5,
+      "errors": [
+        {
+          "key": "arr",
+          "gold": 850000,
+          "evidence": "ARR annualisé : 850 k€",
+          "got": null,
+          "quote": "",
+          "correct": false,
+          "extra": false,
+          "doc": "h2_deck_french_kpis"
+        },
+        {
+          "key": "monthly_burn",
+          "gold": 110000,
+          "evidence": "Burn mensuel net : 110 k€",
+          "got": null,
+          "quote": "",
+          "correct": false,
+          "extra": false,
+          "doc": "h2_deck_french_kpis"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=f"
+        },
+        {
+          "provider": "openrouter",
+          "model": "meta/muse-ember-1.1:free",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: meta/muse-ember-1.1\",\"code\":404},\"user_id\":\"user_3KkJsnsnXCnhsahHWKLllC1Zl"
+        },
+        {
+          "provider": "openrouter",
+          "model": "google/gemma-4-31b-it:free",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=f"
+        },
+        {
+          "provider": "ollama",
+          "model": "qwen3:4b",
+          "purpose": "extract_claims",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "skipped: no connection to http://127.0.0.1:11434/api/version (1 s probe)"
+        }
+      ],
+      "llm_error": "No LLM provider answered: openrouter: HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_; openrouter: HTTP 404: {\"error\":{\"message\":\"This mo",
+      "repair_calls": 0,
+      "quote_audit": null
+    }
+  ],
+  "seconds_total": 441.5,
+  "measured_at": "2026-12-18T00:36:22",
+  "extract_py_sha256": "db53e0822ec9",
+  "ollama_timeout_s": 60,
+  "llm": {
+    "calls": 21,
+    "calls_ok": 9,
+    "prompt_tokens": 6385,
+    "completion_tokens": 19775,
+    "docs_where_llm_failed": [
+      "h2_deck_stacked_safes",
+      "h2_deck_french_kpis"
+    ],
+    "repair_calls": 3,
+    "seconds_per_doc": 55.2,
+    "llm_items_with_value": 44,
+    "rejected_quote_not_verbatim": 1,
+    "rejected_value_not_in_quote": 5,
+    "short_cells_accepted": 4
+  },
+  "set": "heldout2",
+  "command": "python scripts/eval_heldout.py --set 2 --hosted --label after2"
+}

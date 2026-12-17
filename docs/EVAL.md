@@ -38,6 +38,8 @@ Result on 16 Dec 2026: **169 passed, 1 skipped**. The skipped test is the live L
 
 Regex rerun on 16 Dec 2026 with the current code (`python scripts/eval_sample.py`, `eval/results_sample_regex_2026-12-16.json`): the same scores (17/17 terms, 6/6 claims, 5/5 conflicts, 0 false, 5/5 maths), extraction 0.025 s, total 2.1 s. The hosted and local columns were not rerun with the current code.
 
+Rerun on 18 Dec 2026 with the 17 Dec code (sha `db53e0822ec9`): regex `eval/results_sample_regex_2026-12-18.json`, extraction 0.020 s; hosted, documents one after another (`--workers 1`) `eval/results_sample_hosted_2026-12-18_workers1.json`, extraction 85.4 s; hosted, documents in parallel (`--workers 2`, the default) `eval/results_sample_hosted_2026-12-18_workers2.json`, extraction 45.5 s. All three: 17/17 terms, 6/6 claims, 5/5 conflicts, 0 false, 5/5 maths. Hosted: 3 calls, no follow-up.
+
 In regex mode, the deck cash and the false burn conflict from 9 December are fixed: 6/6 claims, 5/5 conflicts, no false positives. The `--hosted` run used `local_only=False`. Ollama was skipped in that run because the probe used `localhost`, which hung on this laptop; `llm.py` now probes `127.0.0.1`. qwen3:4b wrote about 5,000 completion tokens per call even with `/no_think`. That explains most of its 145 s per document.
 
 ## History (9 December 2026)
@@ -108,4 +110,4 @@ On the SAFE, the LLM returned `instrument = "SAFE_post"` instead of `"safe_post"
 
 - On the sample, regex alone now gets 17/17 terms, 6/6 claims and 5/5 conflicts with none false. This is fitted: the rules were written against this sample.
 - The free hosted model (OpenRouter `nvidia/nemotron-3.5-super-vl:free`) matched that in 3 calls and about 16 s per document. Local qwen3:4b needed 4 calls and about 145 s per document, and missed one SAFE term.
-- Every number here comes from one synthetic company. For generalisation, read the held-out set 2 numbers in [EVAL_HELDOUT.md](EVAL_HELDOUT.md): regex reaches 0.568 recall on terms there, and the hosted free LLM chain plus regex reached 0.727 (32 / 44 terms, 10 / 10 deck claims) on 15 Dec and 0.750 (33 / 44) on 16 Dec. On set 3 (16 Dec) hosted reached 0.792 (38 / 48) and regex 0.500 (24 / 48).
+- Every number here comes from one synthetic company. For generalisation, read the held-out set 2 numbers in [EVAL_HELDOUT.md](EVAL_HELDOUT.md): regex reaches 0.568 recall on terms there, and the hosted free LLM chain plus regex reached 0.727 (32 / 44 terms, 10 / 10 deck claims) on 15 Dec and 0.750 (33 / 44) on 16 Dec. On set 3 (16 Dec) hosted reached 0.792 (38 / 48) and regex 0.500 (24 / 48). On held-out set 4 (written 17 Dec before the latest changes, never tuned on) hosted went from 38 / 47 (recall 0.809, precision 0.950) to 40 / 47 (recall 0.851, precision 0.930); regex stayed at 20 / 47 (0.426). Sets 2 and 3 after the same changes are fitted: 39 / 44 and 45 / 48 hosted.

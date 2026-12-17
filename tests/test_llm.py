@@ -203,3 +203,33 @@ def test_ollama_probe_skips_and_timeouts(monkeypatch, keys):
     assert timeouts == [240, 60]
     monkeypatch.setenv("ROUNDCHECK_OLLAMA_TIMEOUT", "900")
     assert llm.ollama_timeout(True) == 900 and llm.ollama_timeout(False) == 60
+
+
+def test_json_wrapped_in_prose_is_parsed_without_a_repair_call(monkeypatch, keys):
+    post, calls = fake_post([Resp(200, 'Sure! Here is the JSON:\n{"terms": [{"key": "mfn"}]}\nHope this helps.')])
+    monkeypatch.setattr(llm.requests, "post", post)
+    data, _ = llm.chat_json("sys", "user", "{}", "test", api_keys=keys)
+    assert data == {"terms": [{"key": "mfn"}]} and len(calls) == 1
+
+
+def test_timeout_falls_through_with_bounded_timeout(monkeypatch, keys):
+    seen = []
+
+    def post(url, headers, json, timeout):
+        seen.append(timeout)
+        if len(seen) == 1:
+            raise requests.Timeout("read timed out")
+        return Resp(200, '{"ok": 1}')
+    monkeypatch.setattr(llm.requests, "post", post)
+    data, log = llm.chat_json("sys", "user", "{}", "test", api_keys=keys)
+    assert data == {"ok": 1} and log.provider == "gemini" and "timeout" in log.error and log.error.startswith("fell back after groq")
+    assert seen == [llm.TIMEOUT["groq"], llm.TIMEOUT["gemini"]]
+
+
+def test_call_log_is_safe_across_threads(monkeypatch, keys):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(llm.requests, "post", lambda url, headers, json, timeout: Resp(200, '{"ok": 1}'))
+    logs = [[] for _ in range(8)]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda log: llm.chat_json("s", "u", "{}", "t", api_keys=keys, call_log=log), logs))
+    assert all(len(log) == 1 and log[0].ok for log in logs) and llm.CALL_LOG == []

@@ -40,8 +40,8 @@ Turn on "No-LLM mode (regex only)" in the sidebar. No model is called; the what-
 
 | What you see | What it means | What to do |
 |---|---|---|
-| Call log: `HTTP 429` | Rate limit. If the provider sends `Retry-After` of 10 s or less, the app waits once; otherwise it moves to the next entry. On 16 Dec 2026 OpenRouter returned 429 "Rate limit exceeded: free-models-per-day" for every `:free` model: that is a daily cap, so retrying the same day does not help. | Add a second provider's key (Groq or Gemini), switch to Local only, or use No-LLM mode. For evals, rerun the next day. |
-| Call log: `HTTP 404` on `meta/muse-ember-1.1:free` | On 16 Dec 2026 OpenRouter answered "This model is unavailable for free". | Nothing. The chain falls through to the next model. |
+| Call log: `HTTP 429` | Rate limit. The OpenRouter free tier allows 50 `:free` requests per day per account (check `free_model_daily_requests` at `GET https://openrouter.ai/api/v1/key`); on 18 Dec 2026 a day of eval runs used it up. If the provider sends `Retry-After` of 10 s or less, the app waits once; otherwise it moves to the next entry. On 16 Dec 2026 OpenRouter returned 429 "Rate limit exceeded: free-models-per-day" for every `:free` model: that is a daily cap, so retrying the same day does not help. | Add a second provider's key (Groq or Gemini), switch to Local only, or use No-LLM mode. For evals, rerun the next day. |
+| Call log: `HTTP 404` on `meta/muse-ember-1.1:free` | On 16 Dec 2026 OpenRouter answered "This model is unavailable for free". | Removed from `llm.OPENROUTER_MODELS` on 18 Dec 2026. If another model starts doing this, remove it the same way. |
 | Call log: `HTTP 401` or `403` | Bad key. That provider's other models are skipped. | Check the key. |
 | Call log: Ollama "Read timed out" | The local model did not answer in time (60 s as a fallback, 240 s in local-only). A cold model is slowest. | Run one small call to warm it, raise `ROUNDCHECK_OLLAMA_TIMEOUT`, or use the smaller default `qwen3:4b`. |
 | Call log: Ollama "skipped: no connection" | Ollama is not running. | `ollama serve`, or ignore it on a hosted app. |
@@ -63,17 +63,20 @@ Each script writes a dated JSON file to `eval/`. Hosted runs use free tiers and 
 python scripts/eval_sample.py              # regex only (default), no network
 python scripts/eval_sample.py --hosted     # hosted free chain
 python scripts/eval_sample.py --llm        # local Ollama only (alias --local); --ollama-timeout N
+python scripts/eval_sample.py --hosted --workers 1 --label workers1   # one document after another (for timing)
 
 # Held-out sets (rebuild documents first if needed)
-python eval/make_heldout.py; python eval/make_heldout2.py; python eval/make_heldout3.py
+python eval/make_heldout.py; python eval/make_heldout2.py; python eval/make_heldout3.py; python eval/make_heldout4.py
 python scripts/eval_heldout.py --set 1 --regex
 python scripts/eval_heldout.py --set 2 --regex
 python scripts/eval_heldout.py --set 3 --regex
-python scripts/eval_heldout.py --set 2 --hosted --label after
-python scripts/eval_heldout.py --set 3 --hosted --label after
+python scripts/eval_heldout.py --set 4 --regex          # set 4 includes a DOCX term sheet
+python scripts/eval_heldout.py --set 4 --hosted --label after2
 ```
 
-Options on both scripts: `--cache` turns on the on-disk answer cache (off by default; it stores document text), `--out FILE` sets the result file. `eval_heldout.py --label X` adds a suffix to the default file name.
+Options on both scripts: `--cache` turns on the on-disk answer cache (off by default; it stores document text), `--out FILE` sets the result file, `--label X` adds a suffix to the default file name (a labelled file is never overwritten by `eval_heldout.py`). `eval_sample.py --workers N` sets how many documents are read in parallel (default 2).
+
+**Free-tier budget.** OpenRouter's free tier allows 50 `:free` requests per day per account without credits (`GET https://openrouter.ai/api/v1/key` shows `free_model_daily_requests`). A hosted held-out set costs about 12-15 requests, a hosted sample run 3-5. Four hosted runs plus two sample runs use most of a day.
 
 ## Founder action count
 

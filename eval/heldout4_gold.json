@@ -1,0 +1,262 @@
+{
+  "h4_bare_table": {
+    "file": "docs4/h4_bare_table.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series Seed Preferred"
+      ],
+      "investment_amount": [
+        3000000,
+        "Capital in $3M"
+      ],
+      "pre_money_valuation": [
+        15000000,
+        "Valuation (pre) $15M"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "Preference multiple 1x"
+      ],
+      "participating": [
+        false,
+        "Participation No"
+      ],
+      "option_pool_post_pct": [
+        0.1,
+        "Unallocated pool (post-close) 10%"
+      ],
+      "board_seats_investor": [
+        1,
+        "Investor directors 1"
+      ],
+      "anti_dilution": [
+        "broad_weighted",
+        "Broad-based WA"
+      ],
+      "pro_rata": [
+        true,
+        "Follow-on right Yes"
+      ]
+    }
+  },
+  "h4_long_multipage": {
+    "file": "docs4/h4_long_multipage.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series B Preferred Stock"
+      ],
+      "investment_amount": [
+        9000000,
+        "aggregate subscription price of USD 9,000,000"
+      ],
+      "pre_money_valuation": [
+        36000000,
+        "The pre-money valuation of the Company shall be USD 36,000,000"
+      ],
+      "option_pool_post_pct": [
+        0.09,
+        "option reserve of 9% of the fully diluted post-money capitalisation"
+      ],
+      "liq_pref_multiple": [
+        1.5,
+        "1.5 times the Original Issue Price"
+      ],
+      "participating": [
+        false,
+        "do not share in the remaining proceeds"
+      ],
+      "anti_dilution": [
+        "broad_weighted",
+        "broad-based weighted average"
+      ],
+      "board_seats_investor": [
+        2,
+        "two of whom shall be designated by the Series B holders"
+      ],
+      "founder_vesting_months": [
+        36,
+        "vesting over 36 months"
+      ]
+    }
+  },
+  "h4_docx_terms": {
+    "file": "docs4/h4_docx_terms.docx",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Seed Preferred Shares"
+      ],
+      "investment_amount": [
+        1800000,
+        "Subscription amount | EUR 1,800,000"
+      ],
+      "pre_money_valuation": [
+        7200000,
+        "Pre-money valuation | EUR 7,200,000"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "1x, non-participating"
+      ],
+      "participating": [
+        false,
+        "non-participating"
+      ],
+      "anti_dilution": [
+        "full_ratchet",
+        "full ratchet"
+      ],
+      "option_pool_post_pct": [
+        0.12,
+        "ESOP (post-money) | 12%"
+      ],
+      "board_seats_investor": [
+        1,
+        "the Investor nominates one non-executive director"
+      ],
+      "founder_vesting_months": [
+        48,
+        "vest over four years"
+      ]
+    }
+  },
+  "h4_safe_unusual": {
+    "file": "docs4/h4_safe_unusual.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_post",
+        "Post-Money Valuation Ceiling"
+      ],
+      "investment_amount": [
+        750000,
+        "US$750,000 (the Consideration)"
+      ],
+      "valuation_cap": [
+        9000000,
+        "Post-Money Valuation Ceiling: US$9,000,000."
+      ],
+      "discount": [
+        0.2,
+        "new-round price minus 20 percent"
+      ],
+      "mfn": [
+        true,
+        "the Holder may elect to adopt those terms"
+      ],
+      "pro_rata": [
+        true,
+        "may purchase its proportionate share of the next Equity Financing"
+      ]
+    }
+  },
+  "h4_safe_pre_bullets": {
+    "file": "docs4/h4_safe_pre_bullets.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_pre",
+        "SAFE, pre-money valuation cap"
+      ],
+      "investment_amount": [
+        200000,
+        "Cheque: $200k"
+      ],
+      "valuation_cap": [
+        6000000,
+        "Cap: $6M pre"
+      ],
+      "discount": [
+        0.25,
+        "Discount: 25%"
+      ],
+      "mfn": [
+        false,
+        "MFN: no"
+      ],
+      "pro_rata": [
+        false,
+        "Pro-rata: no"
+      ]
+    }
+  },
+  "h4_capped_participation": {
+    "file": "docs4/h4_capped_participation.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series A Preferred Shares"
+      ],
+      "investment_amount": [
+        6000000,
+        "EUR 6,000,000 for Series A Preferred Shares"
+      ],
+      "pre_money_valuation": [
+        24000000,
+        "EUR 24,000,000 before the new money"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "gets its money back first (1x)"
+      ],
+      "participating": [
+        true,
+        "then also takes its share of what is left"
+      ],
+      "participation_cap_multiple": [
+        3.0,
+        "limited to 3x the issue price"
+      ],
+      "board_seats_investor": [
+        2,
+        "two seats on a seven-person board"
+      ],
+      "anti_dilution": [
+        "none",
+        "No anti-dilution protection"
+      ]
+    }
+  },
+  "h4_deck_abbrev": {
+    "file": "docs4/h4_deck_abbrev.pdf",
+    "kind": "claims",
+    "gold": [
+      [
+        "arr",
+        2300000,
+        "Annualised revenue (ARR): $2.3 million"
+      ],
+      [
+        "headcount",
+        27,
+        "27 FTEs"
+      ],
+      [
+        "monthly_burn",
+        140000,
+        "Net burn $140K/mo"
+      ],
+      [
+        "cash",
+        3100000,
+        "Cash in the bank: $3.1M"
+      ],
+      [
+        "runway_months",
+        22,
+        "Runway: 22 mo."
+      ],
+      [
+        "raise_amount",
+        8000000,
+        "Raising $8M"
+      ]
+    ]
+  }
+}

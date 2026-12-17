@@ -68,3 +68,38 @@ def test_maths_engine_matches_gold_on_sample():
     assert abs(r.ownership_after["Founder A"] - g["priced_round"]["founder_a_after_round"]) < 1e-6
     for exit_value, expected in g["waterfall"]["investor_payouts"].items():
         assert abs(maths.waterfall(r.post, float(exit_value))["Investor 1"] - expected) < 1.0, exit_value
+
+
+def _script(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "scripts" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_sample_read_in_parallel_equals_one_by_one():
+    """extract_many (2 workers) must give the same terms and claims as reading each document alone."""
+    from roundcheck.extract import extract_claims, extract_many, extract_terms
+    ts, safe, deck = pages("term_sheet.pdf"), pages("safe.pdf"), pages("deck.pdf")
+    got = extract_many({"ts": ("terms", ts), "safe": ("terms", safe), "deck": ("claims", deck)}, use_llm=False)
+    assert got["ts"] == extract_terms(ts, use_llm=False) and got["safe"] == extract_terms(safe, use_llm=False)
+    assert got["deck"] == extract_claims(deck, use_llm=False)
+
+
+def test_eval_scripts_accept_set_4_and_workers():
+    h = _script("eval_heldout")
+    assert h.parse_args(["--set", "4", "--hosted", "--label", "x"]).set == "4"
+    assert _script("eval_sample").parse_args(["--workers", "1"]).workers == 1
+
+
+def test_heldout4_gold_is_verbatim_in_what_the_app_reads():
+    from roundcheck.extract import norm
+    from roundcheck.parse import docx_pages, pdf_pages
+    ev = Path(__file__).resolve().parent.parent / "eval"
+    gold = json.loads((ev / "heldout4_gold.json").read_text(encoding="utf-8"))
+    assert any(d["file"].endswith(".docx") for d in gold.values())
+    for d in gold.values():
+        text = norm(" ".join((docx_pages if d["file"].endswith(".docx") else pdf_pages)(ev / d["file"])))
+        items = d["gold"].values() if d["kind"] == "terms" else [g[1:] for g in d["gold"]]
+        assert all(norm(e) in text for _, e in items)

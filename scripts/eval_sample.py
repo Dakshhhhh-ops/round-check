@@ -3,7 +3,8 @@
 python scripts/eval_sample.py                 # regex only, no network, no key (= --regex)
 python scripts/eval_sample.py --llm           # LLM on local Ollama only (ROUNDCHECK_OLLAMA_MODEL, default qwen3:4b)
 python scripts/eval_sample.py --hosted        # LLM on the hosted free chain (local_only=False), Ollama last if up
-Options: --ollama-timeout N, --cache (opt in to the on-disk answer cache), --out FILE.
+Options: --ollama-timeout N, --cache (opt in to the on-disk answer cache), --workers N (documents read in
+parallel, default extract.MAX_WORKERS = 2; --workers 1 = the old one-after-another order), --out FILE.
 Writes a summary to eval/results_sample_<mode>_<date>.json (or --out). The sample is the tuning set:
 its regex numbers are fitted, not a generalisation measure.
 """
@@ -22,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from roundcheck import llm, maths  # noqa: E402
-from roundcheck.extract import extract_claims, extract_terms  # noqa: E402
+from roundcheck.extract import MAX_WORKERS, extract_many  # noqa: E402
 from roundcheck.parse import pdf_pages, read_model  # noqa: E402
 from roundcheck.reconcile import reconcile  # noqa: E402
 from roundcheck.clauses import compare  # noqa: E402
@@ -77,7 +78,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                    help="LLM on the hosted free chain (local_only=False)")
     ap.add_argument("--ollama-timeout", type=int, help="seconds per Ollama call in --llm mode")
     ap.add_argument("--cache", action="store_true", help="opt in to the on-disk LLM answer cache (off by default)")
-    ap.add_argument("--out", help="summary file (default eval/results_sample_<mode>_<date>.json)")
+    ap.add_argument("--workers", type=int, default=MAX_WORKERS,
+                    help=f"documents read in parallel (default {MAX_WORKERS}; 1 = one after another)")
+    ap.add_argument("--out", help="summary file (default eval/results_sample_<mode>_<date>[_<label>].json)")
+    ap.add_argument("--label", help="suffix for the default file name, e.g. workers1")
     ap.set_defaults(mode="regex")
     return ap.parse_args(argv)  # unknown flags exit with usage before anything runs
 
@@ -90,14 +94,15 @@ def main(argv: list[str]) -> int:
         os.environ["ROUNDCHECK_CACHE"] = "1"
     local = args.mode != "regex"  # name kept from the old --local flag: "LLM in use"
     kw = {"use_llm": True, "local_only": args.mode == "llm"} if local else {"use_llm": False}
-    summary = {"command": "python scripts/eval_sample.py " + " ".join(argv), "mode": args.mode,
+    summary = {"command": "python scripts/eval_sample.py " + " ".join(argv), "mode": args.mode, "workers": args.workers,
                "measured_at": datetime.datetime.now().isoformat(timespec="seconds")}
     t0 = time.perf_counter()
     ts_pages, safe_pages, deck_pages = (pdf_pages(SAMPLE / n) for n in ("term_sheet.pdf", "safe.pdf", "deck.pdf"))
     facts = read_model(SAMPLE / "model.xlsx")
     t1 = time.perf_counter()
-    ts_terms, safe_terms = extract_terms(ts_pages, **kw), extract_terms(safe_pages, **kw)
-    claims = extract_claims(deck_pages, **kw)
+    got = extract_many({"term_sheet": ("terms", ts_pages), "safe": ("terms", safe_pages), "deck": ("claims", deck_pages)},
+                       max_workers=args.workers, **kw)
+    ts_terms, safe_terms, claims = got["term_sheet"], got["safe"], got["deck"]
     t2 = time.perf_counter()
     try:  # maths straight on unconfirmed extraction, as if the founder skipped gate 1
         raw = run_maths(values(safe_terms), values(ts_terms), facts)
@@ -168,7 +173,8 @@ def main(argv: list[str]) -> int:
                              "prompt_tokens": c.prompt_tokens, "completion_tokens": c.completion_tokens,
                              "error": c.error[:200]} for c in llm.CALL_LOG]
         summary["seconds_per_doc"] = round((t2 - t1) / 3, 1)  # 3 documents: term sheet, SAFE, deck
-    out = Path(args.out) if args.out else ROOT / "eval" / f"results_sample_{args.mode}_{datetime.date.today().isoformat()}.json"
+    suffix = f"_{args.label}" if args.label else ""
+    out = Path(args.out) if args.out else ROOT / "eval" / f"results_sample_{args.mode}_{datetime.date.today().isoformat()}{suffix}.json"
     out.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"saved {out}")
     return 0

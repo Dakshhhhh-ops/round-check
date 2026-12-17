@@ -3,6 +3,7 @@
 python eval/make_heldout.py                          # build set 1 (8 docs + 3 decks) once
 python eval/make_heldout2.py                         # build set 2 (6 docs + 2 decks) once; never tune on it
 python eval/make_heldout3.py                         # build set 3 (6 docs + 1 deck, 2 with prompt injection)
+python eval/make_heldout4.py                         # build set 4 (6 docs incl. 1 DOCX + 1 deck)
 python scripts/eval_heldout.py                       # set 1, regex only (no network)
 python scripts/eval_heldout.py --set 2 --regex       # set 2, regex only
 python scripts/eval_heldout.py --hosted              # LLM on the hosted free chain (Groq/Gemini/OpenRouter :free), then Ollama if up
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from roundcheck import extract, llm  # noqa: E402
-from roundcheck.parse import pdf_pages, to_number  # noqa: E402
+from roundcheck.parse import docx_pages, pdf_pages, to_number  # noqa: E402
 from roundcheck.types import TERM_KEYS  # noqa: E402
 
 EVAL = ROOT / "eval"
@@ -41,8 +42,9 @@ def same(a, b) -> bool:
 
 
 def audit_llm(kind: str, data: dict, pages: list[str]) -> dict:
-    """Replay extract.py's checks on the raw LLM reply to count what the quote rule threw away."""
-    out = {"items": 0, "quote_not_verbatim": [], "value_not_in_quote": []}
+    """Replay extract.py's own gate (_accept_term / _accept_claim) on the raw first LLM reply to count what the
+    quote rule threw away. "short_cell_accepted": bare cells (under MIN_QUOTE) kept because their row names the key."""
+    out = {"items": 0, "quote_not_verbatim": [], "value_not_in_quote": [], "short_cell_accepted": 0}
     items = (data.get("terms") if kind == "terms" else data.get("claims")) or []
     seen = set()
     for it in items:
@@ -56,14 +58,14 @@ def audit_llm(kind: str, data: dict, pages: list[str]) -> dict:
         if value is None:  # the model said "absent": not a rejection
             continue
         out["items"] += 1
-        quote = it.get("quote") or ""
-        if not extract._locate(quote, it.get("page"), pages):
+        quote = str(it.get("quote") or "")
+        got = extract._accept_term(it, pages)[1] if kind == "terms" else extract._accept_claim(it, pages)
+        if got is None:
             out["quote_not_verbatim"].append({"key": key, "value": value, "quote": quote[:160]})
             continue
-        q = extract.norm(quote)
-        checked = extract._check_term(key, value, q) if kind == "terms" else extract._check_claim(key, value, q)
-        if checked is None or not same(checked, value):
-            out["value_not_in_quote"].append({"key": key, "llm_value": value, "kept": checked, "quote": q[:160]})
+        out["short_cell_accepted"] += len(extract.norm(quote)) < extract.MIN_QUOTE
+        if got.value is None or not same(got.value, value):
+            out["value_not_in_quote"].append({"key": key, "llm_value": value, "kept": got.value, "quote": quote[:160]})
     return out
 
 
@@ -133,7 +135,7 @@ def run(mode: str, gold: dict) -> dict:
     docs, term_rows, claim_rows = [], [], []
     try:
         for doc_id, d in gold.items():
-            pages = pdf_pages(EVAL / d["file"])
+            pages = (docx_pages if d["file"].endswith(".docx") else pdf_pages)(EVAL / d["file"])
             raw.clear()
             n0, t0 = len(llm.CALL_LOG), time.perf_counter()
             if d["kind"] == "terms":
@@ -187,7 +189,8 @@ def run(mode: str, gold: dict) -> dict:
                       "seconds_per_doc": round(sum(x["seconds"] for x in docs) / max(1, len(docs)), 1),
                       "llm_items_with_value": sum(a["items"] for a in audits),
                       "rejected_quote_not_verbatim": sum(len(a["quote_not_verbatim"]) for a in audits),
-                      "rejected_value_not_in_quote": sum(len(a["value_not_in_quote"]) for a in audits)}
+                      "rejected_value_not_in_quote": sum(len(a["value_not_in_quote"]) for a in audits),
+                      "short_cells_accepted": sum(a.get("short_cell_accepted", 0) for a in audits)}
     return out
 
 
@@ -198,8 +201,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     m.add_argument("--llm", dest="mode", action="store_const", const="llm", help="LLM on local Ollama only")
     m.add_argument("--hosted", dest="mode", action="store_const", const="hosted",
                    help="LLM on the hosted free chain (local_only=False)")
-    ap.add_argument("--set", choices=("1", "2", "3"), default="1",
-                    help="held-out set 1 (heldout_gold.json), 2 (heldout2_gold.json) or 3 (heldout3_gold.json)")
+    ap.add_argument("--set", choices=("1", "2", "3", "4"), default="1",
+                    help="held-out set 1 (heldout_gold.json), 2 (heldout2_gold.json) or 3 (heldout3_gold.json) or 4 (heldout4_gold.json)")
     ap.add_argument("--ollama-timeout", type=int, help="seconds per Ollama call (overrides the default)")
     ap.add_argument("--cache", action="store_true", help="opt in to the on-disk LLM answer cache (off by default)")
     ap.add_argument("--out", help="result file (default eval/results_<set>_<mode>_<date>[_<label>].json)")

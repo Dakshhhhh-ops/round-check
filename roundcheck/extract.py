@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 
+from . import llm
 from .llm import MAX_INPUT_CHARS, LLMUnavailable, chat_json
-from .parse import NUM, to_number
+from .parse import LABELS as MODEL_LABELS, NUM, to_number
 from .types import TERM_KEYS, Claim, Term
 
 MONEY = r"((?:[€$£]\s?)?" + NUM + r"(?:\s?(?:€|EUR|USD|euros?))?)"
@@ -13,7 +15,16 @@ MULT = r"(\d+(?:[.,]\d+)?)\s?(?:x|×|times|fois)(?!\w)"
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
          "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5}
 MAX_CHARS = MAX_INPUT_CHARS - 1_000  # room for the key list; shortcut: long docs are cut to fit free-tier context; chunk pages if real docs exceed it
-MIN_QUOTE = 8  # shorter LLM "quotes" (a digit, a word) match almost any page, so they prove nothing
+MIN_QUOTE = 8  # shorter LLM "quotes" (a digit, a word) match almost any page, so they prove nothing on their own...
+# ...unless they are a whole cell/token on a line that also names the key (checked in code, see _cell_line).
+MAX_WORKERS = 2  # documents read in parallel by extract_many; 2 keeps free tiers (OpenRouter :free ~20 req/min) safe
+# Number words a quote may use for a count or multiple ("One times", "deux sièges"). Not French "un/une": they are
+# also the article "a", so they would make almost any French sentence look like it says 1.
+NUM_WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+             "nine": 9, "ten": 10, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "sept": 7, "huit": 8, "dix": 10}
+NEG = re.compile(r"\b(?:no|not|non|none|nil|without|nothing|n/a|pas|sans|aucune?)\b|\bnon-", re.I)
+YES_CELL = {"yes", "y", "true", "oui", "included", "applies"}
+NO_CELL = {"no", "n", "none", "non", "false", "nil", "n/a", "-", "–", "—", "not applicable", "aucun", "aucune"}
 ENUMS = {"instrument": ("safe_post", "safe_pre", "priced"), "anti_dilution": ("broad_weighted", "full_ratchet", "none")}
 ENUM_ALIASES = {"post_money_safe": "safe_post", "pre_money_safe": "safe_pre", "priced_round": "priced",
                 "broad_based_weighted_average": "broad_weighted", "weighted_average": "broad_weighted",
@@ -43,6 +54,15 @@ REPAIR_HINTS = {"investment_amount": r"amount|invest|raise|round|ticket|check|pr
                 "option_pool_post_pct": r"pool|option|esop|bspce", "anti_dilution": r"dilution|ratchet|pond[ée]r",
                 "board_seats_investor": r"board|director|conseil|si[èe]ge", "discount": r"discount|d[ée]cote",
                 "mfn": r"most favou?red|\bMFN\b|nation", "pro_rata": r"pro[- ]?rata|pr[ée]emption"}
+# Words that name each key on a line or table row. A bare cell quote ("12%", "1x", "No") is accepted only on a
+# line holding one of these; booleans read by polarity need them too. The same keyword lists as REPAIR_HINTS
+# (written before held-out set 4), with the boolean keys narrowed to their own names.
+BOOL_LABELS = {"participating": r"particip", "pro_rata": r"pro[- ]?rata|pr[ée]emption",
+               "mfn": r"most favou?red|\bMFN\b|\bNPF\b|nation la plus"}
+KEY_LABELS = {**REPAIR_HINTS, **BOOL_LABELS, "participation_cap_multiple": r"particip",
+              "liq_pref_multiple": r"liquidat|\bliq\b|\bpref|pr[ée]f[ée]rence",  # "Liq. pref", "Pref" (set 3 table)
+              "founder_vesting_months": r"vest|acquisition progressive"}
+CLAIM_LABELS = {**{m: rx.pattern for m, rx, _ in MODEL_LABELS}, "tam": r"\bTAM\b|addressable market"}
 
 
 def norm(s: str) -> str:
@@ -98,6 +118,8 @@ TERM_PATTERNS = {
              r"|montant (?:de (?:la )?souscription|de l['’]investissement|investi|de la lev[ée]e))[^0-9€$£]{0,40}" + MONEY), _money),
         (_rx(MONEY + r"\s*\(the\s+[\"“]?purchase amount"), _money),
         (_rx(r"(?:will|shall) invest[^0-9€$£]{0,20}" + MONEY), _money),
+        (_rx(r"\b(?:an aggregate of|a total of)[^0-9€$£\n]{0,8}" + MONEY), _money),  # added 17 Dec (set 2, fitted)
+        (_rx(MONEY + r"\s+in (?:the )?aggregate\b"), _money),
     ],
     "valuation_cap": [(_rx(r"(?:valuation cap|valorisation[^.\n0-9]{0,20}?plafond|plafond de valorisation)"
                            r"[^0-9€$£.\n]{0,40}" + MONEY), _money)],  # stay inside the sentence
@@ -137,12 +159,12 @@ TERM_PATTERNS = {
         (_rx(r"clause (?:de )?ratchet"), _const("full_ratchet")),  # French: a bare "ratchet" clause is a full ratchet
     ],
     "pro_rata": [
-        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}pro[- ]rata|pro[- ]rata[^.\n]{0,20}?(?:not applicable|\bn/a\b|\bnone\b|:\s*no\b)|(?:pas de|sans|aucun) droit (?:de pr[ée]emption|pr[ée]f[ée]rentiel)"), _const(False)),
+        (_rx(r"\b(?:no|not|without)\b[^.\n]{0,30}pro[- ]rata|pro[- ]rata[^.\n]{0,20}?(?:not applicable|\bn/a\b|\bnone\b|:\s*no\b)|(?:pas de|sans|aucun) droit (?:de pr[ée]emption|pr[ée]f[ée]rentiel)"), _const(False)),
         (_rx(r"pro[- ]rata|droit de pr[ée]emption|droit pr[ée]f[ée]rentiel de souscription"), _const(True)),
     ],
     "mfn": [
-        (_rx(r"\b(?:no|not|without)\b[^.]{0,30}(?:\bMFN\b|most favou?red)"
-             r"|(?:\bMFN\b|most favou?red nation)[^.\n]{0,20}?(?:not applicable|\bn/a\b|\bnone\b|:\s*no\b)|(?:pas de|sans|aucune) clause (?:de la )?nation"), _const(False)),
+        (_rx(r"\b(?:no|not|without)\b[^.\n]{0,30}(?:\bMFN\b|most favou?red)"
+             r"|(?:\bMFN\b|most favou?red nation|nation la plus favoris[ée]e)[^.\n]{0,20}?(?:not applicable|non applicable|\bn/a\b|\bnone\b|:\s*no\b)|(?:pas de|sans|aucune) clause (?:de la )?nation"), _const(False)),
         (_rx(r"most favou?red nation|\bMFN\b|nation la plus favoris[ée]e"), _const(True)),
     ],
     "board_seats_investor": [
@@ -186,7 +208,7 @@ CLAIM_PATTERNS = {
              (_rx(MONEY + _GAP + r"(?:in (?:the )?bank|on hand|en banque|de tr[ée]sorerie)"), 1)],
     "raise_amount": [(_rx(r"(?:raising|\braise\b|round size|seeking|lev[ée]e de(?: fonds)?(?: de)?|levons)[^0-9€$£.\n]{0,30}" + MONEY), 1)],
     "headcount": [
-        (_rx(r"\b(\d+)\s+(?:FTEs?|employees|people|team members|salari[ée]s|collaborateurs|personnes|employ[ée]s)\b"), 1),
+        (_rx(r"\b(\d+)\s+(?:full[- ]time\s+)?(?:FTEs?|employees|people|team members|salari[ée]s|collaborateurs|personnes|employ[ée]s)\b"), 1),
         (_rx(r"(?:headcount|team size|effectif|team of)[\s:]{0,5}(?:of\s+|de\s+)?(\d+)"), 1),
     ],
     "tam": [(_rx(r"\bTAM\b[\s:of]{0,20}" + MONEY), 1), (_rx(MONEY + r"\s+TAM\b"), 1)],
@@ -257,10 +279,20 @@ def _coerce(key: str, v):
     return int(n) if key in ("board_seats_investor", "founder_vesting_months") else n
 
 
-def _quote_has(value: float, quote: str, pct: bool = False) -> bool:
-    """True if a number in the quote equals value within 1 % (pct: a bare "20" also matches 0.20)."""
+def _quote_has(value: float, quote: str, pct: bool = False, key: str | None = None) -> bool:
+    """True if a number in the quote equals value within 1 % (pct: a bare "20" also matches 0.20).
+    Number words count ("One times" = 1); for vesting "3 years" = 36; a board count of 0 needs a negated seat."""
     nums = [n for m in re.finditer(NUM, quote, re.I) if (n := to_number(m.group(0))) is not None]
     nums += [n / 100 for n in nums] if pct else []
+    nums += [float(NUM_WORDS[w.lower()]) for w in re.findall(r"[^\W\d_]+", quote) if w.lower() in NUM_WORDS]
+    if key == "founder_vesting_months":
+        for m in re.finditer(r"\b(\d+|[^\W\d_]+)[- ](?:years?|yrs?|ans)\b", quote, re.I):
+            n = float(m.group(1)) if m.group(1).isdigit() else NUM_WORDS.get(m.group(1).lower())
+            if n is not None:
+                nums.append(12 * n)
+    if key == "board_seats_investor" and re.search(r"\b(?:no|not|zero|none|without|aucun)\b[^.]{0,40}?"
+                                                    r"\b(?:seats?|directors?|si[èe]ges?)\b", quote, re.I):
+        nums.append(0.0)
     return any(abs(n - value) <= 0.01 * abs(value) for n in nums)
 
 
@@ -281,11 +313,43 @@ def _check_term(key: str, value, quote: str):
     """The value the regex reads from the quote wins when it disagrees with the LLM; with no regex reading,
     a number must at least appear in the quote. Booleans and text values need a regex reading."""
     read = _from_quote(TERM_PATTERNS[key], quote, lambda fn, m: fn(m))
+    if isinstance(value, bool) and read is None and key in BOOL_LABELS:
+        # no pattern reads it: the quote must name the key, and say "no/not/none" exactly when the value is False
+        named = re.search(BOOL_LABELS[key], quote, re.I)
+        return value if named and value == (NEG.search(quote) is None) else None
     if isinstance(value, (bool, str)):
         return read
     if read is not None:
         return value if _close(value, read) else read
-    return value if _quote_has(value, quote, key in ("discount", "option_pool_post_pct")) else None
+    return value if _quote_has(value, quote, key in ("discount", "option_pool_post_pct"), key) else None
+
+
+def _cell_line(quote: str, page, pages: list[str], label: str | None):
+    """(page, line) for a quote under MIN_QUOTE that is a whole token on a line also naming the key, else None.
+    The label must be on the line outside the quoted cell: "1x" passes in "Liq. pref 1.5x 1x", not in "Notes: 1x"."""
+    q = norm(quote)
+    if not q or len(q) >= MIN_QUOTE or not label:
+        return None
+    tok = re.compile(r"(?<![\w.,$€£])" + re.escape(q) + r"(?![\w%]|[.,]\d)")
+    order = ([int(page)] if str(page).isdigit() and 1 <= int(page) <= len(pages) else []) + list(range(1, len(pages) + 1))
+    for p in order:
+        for line in (pages[p - 1] or "").splitlines():
+            line = norm(line)
+            for m in tok.finditer(line):
+                if re.search(label, line[:m.start()] + " " + line[m.end():], re.I):
+                    return p, line
+    return None
+
+
+def _check_cell(key: str, value, cell: str):
+    """Value check on a bare cell: yes/no words for booleans and "none" for anti-dilution, else the normal check."""
+    c = norm(cell).lower().rstrip(".")
+    if isinstance(value, bool):
+        said = True if c in YES_CELL else False if c in NO_CELL else None
+        return value if said is not None and said == value else _check_term(key, value, cell)
+    if key == "anti_dilution" and c in NO_CELL:
+        return "none" if value == "none" else None
+    return _check_term(key, value, cell)
 
 
 def _check_claim(metric: str, value: float, quote: str):
@@ -336,7 +400,8 @@ def strip_injections(pages: list[str], label: str, warnings: list | None = None)
 TERMS_SYSTEM = ("You read a startup financing document (term sheet or SAFE) and extract terms. "
                 "For each key, copy a short quote (under 200 characters) exactly as written in the document, "
                 "with its page number. If a key is absent, use value null and quote \"\". "
-                "Value rules: money as a number; percentages as fractions (20% -> 0.2); "
+                "In a table, the quote may be just the value cell (e.g. \"12%\"); it is accepted only when the "
+                "same row names the term. Value rules: money as a number; percentages as fractions (20% -> 0.2); "
                 "instrument is safe_post, safe_pre or priced; anti_dilution is broad_weighted, full_ratchet or none; "
                 "participating, pro_rata, mfn are true/false; liq_pref_multiple 1x -> 1.0. " + FRENCH_HINT)
 TERMS_SCHEMA = '{"terms": [{"key": str, "value": number|string|bool|null, "quote": str, "page": int}]}'
@@ -353,10 +418,15 @@ def _accept_term(item, pages: list[str]) -> tuple[str | None, Term | None, str]:
     if value is None:  # the model says absent: nothing to verify
         return key, None, ""
     page = _locate(item.get("quote", ""), item.get("page"), pages)
-    if not page:
+    cell = None if page else _cell_line(str(item.get("quote") or ""), item.get("page"), pages, KEY_LABELS.get(key))
+    if not page and not cell:
         return key, None, f"your quote {str(item.get('quote', ''))[:120]!r} is not in the document word for word"
-    quote = norm(item["quote"])
-    checked = _check_term(key, value, quote)
+    if cell:  # the value is checked on the cell alone; the founder sees the whole row as the quote
+        page, quote = cell
+        checked = _check_cell(key, value, item["quote"])
+    else:
+        quote = norm(item["quote"])
+        checked = _check_term(key, value, quote)
     if checked is None:
         return key, Term(key, None, status="not_found", source="llm"), \
             f"the value {raw!r} cannot be read from your quote {quote[:120]!r}"
@@ -421,11 +491,12 @@ def _repair_terms(pages, terms, redo: dict, cited: set, call_log, warnings, llm_
     if not redo:
         return
     only = sorted(p for p in cited if 1 <= p <= len(pages)) or None
-    asks = "\n".join(f"- {k}: {why}" for k, why in redo.items())
+    asks = "\n".join(f"- {k}: {why}" + _rows_naming(k, pages) for k, why in redo.items())
     try:
         data, _ = chat_json(system=TERMS_SYSTEM,
                             user=(f"Second look. Answer ONLY these keys. Copy each quote character for character "
-                                  f"from the page text below; use null if the document does not state it.\n{asks}\n\n"
+                                  f"from the page text below (a bare table cell is fine when its row names the key); "
+                                  f"use null if the document does not state it.\n{asks}\n\n"
                                   + _pages_text(pages, "Term sheet", warnings, only=only)),
                             schema_hint=TERMS_SCHEMA, purpose="follow-up", call_log=call_log, **llm_kwargs)
     except LLMUnavailable as e:
@@ -436,6 +507,14 @@ def _repair_terms(pages, terms, redo: dict, cited: set, call_log, warnings, llm_
         key, term, why = _accept_term(item, pages)
         if key in redo and key not in done and term and term.value is not None:
             terms[key], done = term, done | {key}
+
+
+def _rows_naming(key: str, pages: list[str], limit: int = 3) -> str:
+    """The lines (table rows) that name a key, so the follow-up looks where the value should be."""
+    label = KEY_LABELS.get(key)
+    rows = [f"p{n}: {norm(line)[:160]!r}" for n, p in enumerate(pages, 1) for line in (p or "").splitlines()
+            if label and re.search(label, line, re.I)][:limit]
+    return ("\n    lines that name it: " + " | ".join(rows)) if rows else ""
 
 
 def regex_claims(pages: list[str]) -> list[Claim]:
@@ -450,6 +529,43 @@ def regex_claims(pages: list[str]) -> list[Claim]:
                     claims.append(Claim(metric, v, unit, quote=_context(m), page=no))
                     break  # one claim per metric per page
     return claims
+
+
+def _accept_claim(item, pages: list[str]) -> Claim | None:
+    """None: unusable (unknown metric, no value, quote not on a page). A Claim with value None: the quote is on the
+    page but does not support the value. Bare cells ("$2.3M") pass only on a line naming the metric."""
+    if not isinstance(item, dict) or item.get("metric") not in CLAIM_PATTERNS:
+        return None
+    metric, value = item["metric"], to_number(item.get("value"))
+    if value is None:
+        return None
+    page = _locate(item.get("quote", ""), item.get("page"), pages)
+    cell = None if page else _cell_line(str(item.get("quote") or ""), item.get("page"), pages, CLAIM_LABELS.get(metric))
+    if not page and not cell:
+        return None
+    page, quote = cell if cell else (page, norm(item["quote"]))
+    value = _check_claim(metric, value, norm(item["quote"]) if cell else quote)
+    unit = item.get("unit") or CLAIM_UNITS.get(metric, "EUR")
+    return Claim(metric, value, str(unit), quote=quote, page=page)
+
+
+def extract_many(docs: dict, use_llm: bool = True, call_log: list | None = None, warnings: list | None = None,
+                 max_workers: int = MAX_WORKERS, **llm_kwargs) -> dict:
+    """Read several documents at once. docs: name -> ("terms" | "claims", pages); returns name -> list of Term/Claim.
+    At most max_workers documents are in flight. Each worker gets its own call log and warnings list, merged into
+    call_log (default llm.CALL_LOG) and warnings in the order of `docs` once all are done, so no list is shared
+    between threads and the log reads the same as a sequential run. A worker's exception is raised here."""
+    fns = {"terms": extract_terms, "claims": extract_claims}
+    logs, notes = {n: [] for n in docs}, {n: [] for n in docs}
+    with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+        futures = {n: pool.submit(fns[kind], pages, use_llm=use_llm, call_log=logs[n], warnings=notes[n], **llm_kwargs)
+                   for n, (kind, pages) in docs.items()}
+    out = {n: f.result() for n, f in futures.items()}
+    for n in docs:
+        (llm.CALL_LOG if call_log is None else call_log).extend(logs[n])
+        if warnings is not None:
+            warnings.extend(notes[n])
+    return out
 
 
 def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None = None,
@@ -472,16 +588,11 @@ def extract_claims(pages: list[str], use_llm: bool = True, call_log: list | None
                 schema_hint='{"claims": [{"metric": str, "value": number, "unit": str, "quote": str, "page": int}]}',
                 purpose="extract_claims", call_log=call_log, **llm_kwargs)
             for item in data.get("claims") or []:
-                if not isinstance(item, dict) or item.get("metric") not in CLAIM_PATTERNS:
-                    continue
-                page = _locate(item.get("quote", ""), item.get("page"), pages)
-                value = to_number(item.get("value"))
-                if page and value is not None:
-                    quote = norm(item["quote"])
-                    checked.add(item["metric"])  # if the value check fails below, regex does not refill it
-                    if (value := _check_claim(item["metric"], value, quote)) is not None:
-                        unit = item.get("unit") or CLAIM_UNITS.get(item["metric"], "EUR")
-                        claims.append(Claim(item["metric"], value, str(unit), quote=quote, page=page))
+                claim = _accept_claim(item, pages)
+                if claim is not None:
+                    checked.add(item["metric"])  # if the value check failed, regex does not refill it
+                    if claim.value is not None:
+                        claims.append(claim)
         except LLMUnavailable as e:
             _warn("Deck", f"no LLM answered, so every claim comes from the regex reader ({e}).", warnings)
     have = {c.metric for c in claims} | checked

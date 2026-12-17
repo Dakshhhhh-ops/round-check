@@ -8,7 +8,7 @@ Round Check uses an LLM for two jobs: turning document text into structured fiel
 |---|---|---|---|---|---|
 | 1 | Groq | `openai/gpt-oss-20b` (open-weight) | free tier, own key (`GROQ_API_KEY` or sidebar) | first choice for extraction | yes, to Groq |
 | 2 | Google Gemini (OpenAI-compatible endpoint) | `gemini-2.5-flash-lite` | free tier, own key (`GEMINI_API_KEY`) | fallback if Groq is missing, rate-limited or failing | yes, to Google |
-| 3-5 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, then `meta/muse-ember-1.1:free`, then `google/gemma-4-31b-it:free` | free models, own key (`OPENROUTER_API_KEY`) | next fallbacks, tried in that order. On 16 Dec 2026 `meta/muse-ember-1.1:free` returned HTTP 404 "This model is unavailable for free"; the chain skips it by falling through to the next entry (the list in `llm.py` is unchanged) | yes, to OpenRouter and its upstream host |
+| 3-4 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, then `google/gemma-4-31b-it:free` | free models, own key (`OPENROUTER_API_KEY`) | next fallbacks, tried in that order. On 16 Dec 2026 `meta/muse-ember-1.1:free` returned HTTP 404 "This model is unavailable for free"; so it was removed from the list in `llm.py` on 18 Dec 2026 | yes, to OpenRouter and its upstream host |
 | 6 | Ollama (local) | `qwen3:4b` (open-weight; change with `ROUNDCHECK_OLLAMA_MODEL`) | free, runs on your machine | last fallback, tried only if a 1 s probe of `127.0.0.1:11434` answers; the only provider in "local only" mode | no |
 | — | none | regex patterns in `roundcheck/extract.py` | n/a | used when no provider answers | no |
 
@@ -26,7 +26,7 @@ Before any call, `extract.strip_injections` cuts sentences that address an AI re
 - `extract_claims`: 1 call per deck.
 - `whatif.plan`: 1 call (`whatif_plan`) per what-if question the founder asks on the report step, plus at most 1 repair call (`whatif_repair`) when a change fails the check. Optional; none in the eval runs below.
 
-The sample pack (term sheet + SAFE + deck) needs **3 successful calls**, or up to 5 if both term documents need a follow-up call. The last hosted sample run (15 Dec, before the follow-up asked for `EXPECTED_KEYS`) used 3; the sample has not been rerun hosted with the current code. Each provider gets at most one JSON-repair retry, and a provider that rate-limits or fails passes the call to the next one in the table. Every attempt, successful or not, is listed in the app's call log with its token counts.
+The sample pack (term sheet + SAFE + deck) needs **3 successful calls**, or up to 5 if both term documents need a follow-up call. Rerun hosted on 18 Dec 2026 with the current code: 3 calls, no follow-up needed, 2,407 prompt + 6,104 completion tokens (`eval/results_sample_hosted_2026-12-18_workers2.json`). Since 17 Dec the three documents are read in parallel (`extract.extract_many`, 2 workers), which changes wall time, not the number of calls. Each provider gets at most one JSON-repair retry, and a provider that rate-limits or fails passes the call to the next one in the table. Every attempt, successful or not, is listed in the app's call log with its token counts.
 
 ## Cost per run
 
@@ -41,8 +41,13 @@ Every model in the chain is a free tier or runs locally, so the cost is EUR 0 in
 | Held-out set 2, per document (8 docs), after follow-up | same | 1.62 (1.62) | 1,053 | 3,098 | 41.2 | 0 | `eval/results_heldout2_hosted_2026-12-16_after.json` |
 | Held-out set 3, per document (7 docs), baseline | same | 1.71 (1.71) | 1,036 | 3,361 | 47.0 | 0 | `eval/results_heldout3_hosted_2026-12-16_baseline.json` |
 | Held-out set 3, per document (7 docs), after follow-up | same, plus 4 failed attempts on the deck (429 daily cap, 404, Ollama timeout) | 2.14 (1.57) | 998 | 3,630 | 59.3 | 0 | `eval/results_heldout3_hosted_2026-12-16_after.json` |
+| Sample pack, 3 documents (18 Dec), read one after another (`--workers 1`) | hosted chain; OpenRouter `nemotron` answered | 3 (3) | 2,407 | 6,795 | 85.4 extraction | 0 | `eval/results_sample_hosted_2026-12-18_workers1.json` |
+| Sample pack, 3 documents (18 Dec), read in parallel (`--workers 2`, default) | same | 3 (3) | 2,407 | 6,104 | 45.5 extraction | 0 | `eval/results_sample_hosted_2026-12-18_workers2.json` |
+| Held-out set 4, per document (7 docs), baseline (17 Dec) | same | 1.71 (1.71) | 1,076 | 3,011 | 43.2 | 0 | `eval/results_heldout4_hosted_2026-12-17_baseline.json` |
+| Held-out set 4, per document (7 docs), after 17 Dec changes | same | 1.71 (1.71) | 1,129 | 3,312 | 49.6 | 0 | `eval/results_heldout4_hosted_2026-12-18_after2.json` |
+| Held-out set 3, per document (7 docs), after 17 Dec changes | same | 1.57 (1.57) | 978 | 4,638 | 80.5 | 0 | `eval/results_heldout3_hosted_2026-12-18_after2.json` |
 
-Per-document values are the file's `llm` totals divided by the number of documents. Seconds are wall time, including waiting on the free tier.
+Per-document values are the file's `llm` totals divided by the number of documents. Seconds are wall time, including waiting on the free tier. The held-out scripts read one document at a time, so their seconds are per document, not per analysis; free-tier latency varied from 43 to 81 s per document across runs of the same code path on 17-18 Dec, so compare seconds only within one run.
 
 ## Measured tokens
 

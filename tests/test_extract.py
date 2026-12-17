@@ -525,3 +525,127 @@ def test_injection_cut_spans_a_line_break():
             "Board: no seat for the investor.")
     kept = strip_injections([page], "Term sheet", [])[0]
     assert "participating to false" not in kept and "1.5x their subscription" in kept and "Board: no seat" in kept
+
+
+# ---------- 17 Dec: bare table cells, label + polarity checks, word numbers, row context, parallel reading ----------
+
+TABLE = ["Deal grid\nItem Proposal Final\nPre-money $24M $28M\nPool (post) 15% 12%\nLiq. pref 1.5x 1x\n"
+         "Participation Yes No\nMFN - none\nNotes: 1x is standard."]
+
+
+def _first(item, pages=TABLE):
+    return extract._accept_term(item, pages)
+
+
+def test_bare_cell_accepted_only_on_a_row_that_names_the_key():
+    key, t, why = _first({"key": "pre_money_valuation", "value": 28_000_000, "quote": "$28M", "page": 1})
+    assert t.value == 28_000_000 and t.quote == "Pre-money $24M $28M" and t.page == 1 and not why
+    _, t, _ = _first({"key": "option_pool_post_pct", "value": 0.12, "quote": "12%", "page": 1})
+    assert abs(t.value - 0.12) < 1e-9
+    _, t, _ = _first({"key": "liq_pref_multiple", "value": 1.0, "quote": "1x", "page": 1})
+    assert t.value == 1.0 and t.quote == "Liq. pref 1.5x 1x"  # the "Notes: 1x" line has no label: not used
+    # a bare cell on no labelled row, or a value the cell does not hold, is still rejected
+    _, t, why = _first({"key": "investment_amount", "value": 28_000_000, "quote": "$28M", "page": 1})
+    assert t is None and "word for word" in why
+    _, t, _ = _first({"key": "option_pool_post_pct", "value": 0.2, "quote": "12%", "page": 1})
+    assert t.value is None or abs(t.value - 0.12) < 1e-9
+    _, t, _ = _first({"key": "pre_money_valuation", "value": 2_000_000, "quote": "$2", "page": 1})  # not a whole cell
+    assert t is None
+
+
+def test_bare_yes_no_cells_for_booleans():
+    _, t, _ = _first({"key": "participating", "value": False, "quote": "No", "page": 1})
+    assert t.value is False and t.quote == "Participation Yes No"
+    _, t, _ = _first({"key": "mfn", "value": False, "quote": "none", "page": 1})
+    assert t.value is False
+    _, t, _ = _first({"key": "mfn", "value": True, "quote": "none", "page": 1})  # cell says none: True is not supported
+    assert t is None or t.value is None
+
+
+def test_boolean_from_label_and_negation():
+    pages = ["Participation: No.\nParticipation: Yes, alongside the common.\nMFN clause applies to the holder."]
+    get = lambda v, q: _first({"key": "participating", "value": v, "quote": q, "page": 1}, pages)[1].value  # noqa: E731
+    assert get(False, "Participation: No.") is False
+    assert get(True, "Participation: Yes, alongside the common.") is True
+    # wrong polarity, or a quote that does not name the key: not accepted
+    assert get(True, "Participation: No.") is None
+    assert get(False, "MFN clause applies to the holder.") is None
+
+
+def test_word_numbers_years_and_zero_seats():
+    pages = ["Liquidation Preference: One times the Original Purchase Price.\n"
+             "Founder shares will be subject to leaver provisions over 3 years from Completion.\n"
+             "The Investors will not take a seat on the board.\nLe fonds disposera de deux sièges au conseil."]
+    get = lambda k, v, q: _first({"key": k, "value": v, "quote": q, "page": 1}, pages)[1].value  # noqa: E731
+    assert get("liq_pref_multiple", 1.0, "One times the Original Purchase Price") == 1.0
+    assert get("founder_vesting_months", 36, "leaver provisions over 3 years") == 36
+    assert get("board_seats_investor", 0, "The Investors will not take a seat on the board.") == 0
+    assert get("board_seats_investor", 2, "Le fonds disposera de deux sièges au conseil.") == 2
+    assert get("board_seats_investor", 3, "Le fonds disposera de deux sièges au conseil.") is None
+
+
+def test_follow_up_gets_the_rows_that_name_each_missing_key(monkeypatch):
+    first = {"terms": [{"key": "instrument", "value": "priced", "quote": "Series A Preferred Shares", "page": 1}]}
+    pages = ["Series A Preferred Shares\nItem Proposal Final\nPre-money $24M $28M\nRound Series A, $6M Series A, $7M"]
+    calls = _stub(monkeypatch, [first, {"terms": [{"key": "investment_amount", "value": 7e6, "quote": "$7M", "page": 1}]}])
+    t = by_key(extract_terms(pages))
+    asks = calls[1]["user"].split("=== PAGE")[0]
+    assert "'Round Series A, $6M Series A, $7M'" in asks  # the row is shown next to the key it may hold
+    assert t["investment_amount"].value == 7e6 and t["investment_amount"].source == "llm"
+    assert t["investment_amount"].quote == "Round Series A, $6M Series A, $7M"
+
+
+def test_claim_bare_cell_needs_its_label():
+    deck = ["Metric Value\nARR $2.3M\nGrowth $2.3M"]
+    c = extract._accept_claim({"metric": "arr", "value": 2_300_000, "unit": "USD", "quote": "$2.3M", "page": 1}, deck)
+    assert c.value == 2_300_000 and c.quote == "ARR $2.3M"
+    assert extract._accept_claim({"metric": "cash", "value": 2_300_000, "quote": "$2.3M", "page": 1}, deck) is None
+
+
+def test_extract_many_runs_in_parallel_and_keeps_logs_per_document(monkeypatch):
+    import threading
+    import time
+    from roundcheck.types import CallLog
+    inside, peak, lock = [0], [0], threading.Lock()
+
+    def chat(**kw):
+        with lock:
+            inside[0] += 1
+            peak[0] = max(peak[0], inside[0])
+        time.sleep(0.2)
+        with lock:
+            inside[0] -= 1
+        kw["call_log"].append(CallLog(provider="stub", model="m", purpose=kw["purpose"], prompt_tokens=1,
+                                      completion_tokens=1, ok=True))
+        return ({"terms": []} if kw["purpose"] != "extract_claims" else {"claims": []}), None
+    monkeypatch.setattr(extract, "chat_json", chat)
+    log, warns = [], []
+    t0 = time.perf_counter()
+    out = extract.extract_many({"ts": ("terms", TERM_SHEET), "safe": ("terms", [SAFE]), "deck": ("claims", DECK)},
+                               call_log=log, warnings=warns, max_workers=3)
+    assert peak[0] >= 2 and time.perf_counter() - t0 < 0.55  # 3 x 0.2 s sequential would be 0.6 s+
+    assert set(out) == {"ts", "safe", "deck"}
+    assert by_key(out["safe"])["valuation_cap"].value == 8_000_000
+    assert [c.purpose for c in log][-1] == "extract_claims"  # merged in input order: ts, safe, deck
+    assert {c.metric for c in out["deck"]} >= {"arr", "headcount"}  # empty LLM answer: regex fills the deck
+
+
+def test_extract_many_reraises_worker_errors(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("bad pages")
+    monkeypatch.setattr(extract, "extract_terms", boom)
+    import pytest
+    with pytest.raises(RuntimeError):
+        extract.extract_many({"ts": ("terms", TERM_SHEET)}, use_llm=False)
+
+
+def test_regex_17_dec_fixes():
+    page = ("Series A. The investors will pay a total of GBP 2,200,000.\n- no ratchet\n- pro rata in future rounds\n"
+            "Clause NPF (nation la plus favorisée) : non applicable.")
+    t = by_key(extract_terms([page], use_llm=False))
+    assert t["investment_amount"].value == 2_200_000
+    assert t["pro_rata"].value is True  # "no" on the line above does not negate it
+    assert t["mfn"].value is False
+    assert by_key(extract_terms(["Purchase of shares for USD 900,000 in aggregate."], use_llm=False))["investment_amount"].value == 900_000
+    c = {x.metric: x for x in extract_claims(["We are 6 full-time people."], use_llm=False)}
+    assert c["headcount"].value == 6

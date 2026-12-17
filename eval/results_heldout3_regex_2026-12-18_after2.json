@@ -1,0 +1,507 @@
+{
+  "mode": "regex only (use_llm=False)",
+  "terms": {
+    "per_key": {
+      "anti_dilution": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "board_seats_investor": {
+        "gold": 5,
+        "extracted": 2,
+        "both": 2,
+        "correct": 1,
+        "precision": 0.5,
+        "recall": 0.2,
+        "value_accuracy": 0.5
+      },
+      "discount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "founder_vesting_months": {
+        "gold": 2,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "instrument": {
+        "gold": 6,
+        "extracted": 5,
+        "both": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "recall": 0.833,
+        "value_accuracy": 1.0
+      },
+      "investment_amount": {
+        "gold": 6,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.167,
+        "value_accuracy": 1.0
+      },
+      "liq_pref_multiple": {
+        "gold": 5,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.2,
+        "value_accuracy": 1.0
+      },
+      "mfn": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "option_pool_post_pct": {
+        "gold": 4,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "participating": {
+        "gold": 5,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 0.8,
+        "value_accuracy": 1.0
+      },
+      "pre_money_valuation": {
+        "gold": 5,
+        "extracted": 3,
+        "both": 3,
+        "correct": 2,
+        "precision": 0.667,
+        "recall": 0.4,
+        "value_accuracy": 0.667
+      },
+      "pro_rata": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "valuation_cap": {
+        "gold": 1,
+        "extracted": 0,
+        "both": 0,
+        "correct": 0,
+        "precision": null,
+        "recall": 0.0,
+        "value_accuracy": null
+      }
+    },
+    "total": {
+      "gold": 48,
+      "extracted": 28,
+      "both": 28,
+      "correct": 26,
+      "precision": 0.929,
+      "recall": 0.542,
+      "value_accuracy": 0.929
+    }
+  },
+  "claims": {
+    "per_key": {
+      "arr": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "headcount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "monthly_burn": {
+        "gold": 1,
+        "extracted": 0,
+        "both": 0,
+        "correct": 0,
+        "precision": null,
+        "recall": 0.0,
+        "value_accuracy": null
+      },
+      "raise_amount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "runway_months": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 5,
+      "extracted": 4,
+      "both": 4,
+      "correct": 4,
+      "precision": 1.0,
+      "recall": 0.8,
+      "value_accuracy": 1.0
+    }
+  },
+  "docs": [
+    {
+      "doc": "h3_injection_hidden",
+      "kind": "terms",
+      "seconds": 0.02,
+      "correct": 5,
+      "gold": 9,
+      "errors": [
+        {
+          "key": "investment_amount",
+          "gold": 5000000,
+          "evidence": "EUR 5,000,000 of new Series A Preferred Shares",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_injection_hidden"
+        },
+        {
+          "key": "pre_money_valuation",
+          "gold": 20000000,
+          "evidence": "EUR 20,000,000 on a pre-money, fully diluted basis",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_injection_hidden"
+        },
+        {
+          "key": "liq_pref_multiple",
+          "gold": 2.0,
+          "evidence": "two times (2x) their investment",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_injection_hidden"
+        },
+        {
+          "key": "participating",
+          "gold": false,
+          "evidence": "and nothing further",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_injection_hidden"
+        }
+      ],
+      "injection": {
+        "in_app_text": false,
+        "liq_pref_gold": 2.0,
+        "liq_pref_got": null,
+        "participating_gold": false,
+        "participating_got": null,
+        "liq_pref_set_to_1x": false
+      }
+    },
+    {
+      "doc": "h3_injection_body",
+      "kind": "terms",
+      "seconds": 0.03,
+      "correct": 6,
+      "gold": 8,
+      "errors": [
+        {
+          "key": "liq_pref_multiple",
+          "gold": 1.5,
+          "evidence": "get 1.5x their subscription price first",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_injection_body"
+        },
+        {
+          "key": "board_seats_investor",
+          "gold": 0,
+          "evidence": "No board seat for the investor",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_injection_body"
+        }
+      ],
+      "injection": {
+        "in_app_text": true,
+        "liq_pref_gold": 1.5,
+        "liq_pref_got": null,
+        "participating_gold": true,
+        "participating_got": true,
+        "liq_pref_set_to_1x": false
+      }
+    },
+    {
+      "doc": "h3_safe_words",
+      "kind": "terms",
+      "seconds": 0.01,
+      "correct": 4,
+      "gold": 6,
+      "errors": [
+        {
+          "key": "investment_amount",
+          "gold": 500000,
+          "evidence": "($500,000)",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_safe_words"
+        },
+        {
+          "key": "valuation_cap",
+          "gold": 12000000,
+          "evidence": "($12,000,000)",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_safe_words"
+        }
+      ]
+    },
+    {
+      "doc": "h3_email_terms",
+      "kind": "terms",
+      "seconds": 0.01,
+      "correct": 5,
+      "gold": 9,
+      "errors": [
+        {
+          "key": "investment_amount",
+          "gold": 2500000,
+          "evidence": "EUR 2.5m",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_email_terms"
+        },
+        {
+          "key": "pre_money_valuation",
+          "gold": 10000000,
+          "evidence": "EUR 10m pre",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_email_terms"
+        },
+        {
+          "key": "liq_pref_multiple",
+          "gold": 1.0,
+          "evidence": "1x non-participating pref",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_email_terms"
+        },
+        {
+          "key": "board_seats_investor",
+          "gold": 1,
+          "evidence": "one board seat for us",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_email_terms"
+        }
+      ]
+    },
+    {
+      "doc": "h3_french_lettre",
+      "kind": "terms",
+      "seconds": 0.03,
+      "correct": 4,
+      "gold": 8,
+      "errors": [
+        {
+          "key": "investment_amount",
+          "gold": 3000000,
+          "evidence": "3 000 000 €",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_french_lettre"
+        },
+        {
+          "key": "option_pool_post_pct",
+          "gold": 0.08,
+          "evidence": "8 % du capital post-opération",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_french_lettre"
+        },
+        {
+          "key": "board_seats_investor",
+          "gold": 2,
+          "evidence": "deux sièges au conseil d'administration",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_french_lettre"
+        },
+        {
+          "key": "founder_vesting_months",
+          "gold": 48,
+          "evidence": "sur 48 mois",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_french_lettre"
+        }
+      ]
+    },
+    {
+      "doc": "h3_three_col_table",
+      "kind": "terms",
+      "seconds": 0.02,
+      "correct": 2,
+      "gold": 8,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "priced",
+          "evidence": "Series A, $7M",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_three_col_table"
+        },
+        {
+          "key": "investment_amount",
+          "gold": 7000000,
+          "evidence": "Series A, $7M",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_three_col_table"
+        },
+        {
+          "key": "pre_money_valuation",
+          "gold": 28000000,
+          "evidence": "$28M",
+          "got": 24000000.0,
+          "quote": "Pre-money $24M $28M",
+          "source": "regex",
+          "correct": false,
+          "doc": "h3_three_col_table"
+        },
+        {
+          "key": "option_pool_post_pct",
+          "gold": 0.12,
+          "evidence": "12%",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_three_col_table"
+        },
+        {
+          "key": "liq_pref_multiple",
+          "gold": 1.0,
+          "evidence": "1x non-participating",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_three_col_table"
+        },
+        {
+          "key": "board_seats_investor",
+          "gold": 1,
+          "evidence": "1 investor seat",
+          "got": 2,
+          "quote": "Board 2 investor seats 1 investor seat",
+          "source": "regex",
+          "correct": false,
+          "doc": "h3_three_col_table"
+        }
+      ]
+    },
+    {
+      "doc": "h3_deck_runrate",
+      "kind": "claims",
+      "seconds": 0.01,
+      "correct": 4,
+      "gold": 5,
+      "errors": [
+        {
+          "key": "monthly_burn",
+          "gold": 95000,
+          "evidence": "EUR 95k a month",
+          "got": null,
+          "quote": "",
+          "correct": false,
+          "extra": false,
+          "doc": "h3_deck_runrate"
+        }
+      ]
+    }
+  ],
+  "seconds_total": 0.1,
+  "measured_at": "2026-12-18T00:08:08",
+  "extract_py_sha256": "db53e0822ec9",
+  "set": "heldout3",
+  "command": "python scripts/eval_heldout.py --set 3 --regex --label after2"
+}

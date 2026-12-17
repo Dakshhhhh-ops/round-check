@@ -219,3 +219,64 @@ Hosted calls, tokens and time (all calls on OpenRouter `nvidia/nemotron-3.5-supe
 | Set 2 with the guard (`results_heldout2_regex_2026-12-16_injection-guard.json`) | 25 / 44 | 28 | n/a, unchanged |
 
 The guard turns a wrong value into a missing one, which the confirm step already makes the founder fill in. The sample pack in regex mode is unchanged (`eval/results_sample_regex_2026-12-16.json`: 6/6 claims, 5/5 conflicts, 5/5 maths). The hosted runs were not repeated: OpenRouter's free daily cap was used up on 16 Dec.
+
+## Held-out set 4 and the 17 Dec extraction changes
+
+**Order.** Set 4 was written and scored (regex and hosted) on 17 Dec **before** `extract.py` changed (baseline, sha `5fb2151de032`). Then the changes below were made, using only the set 2 and set 3 failure lists above for diagnosis, and all three sets were scored again (after2, sha `db53e0822ec9`). No rule was written for a set 4 miss, so **set 4 is the held-out measure; the set 2 and set 3 "after2" numbers are fitted** (their misses were read to find the root causes).
+
+### Held-out set 4
+
+`eval/make_heldout4.py` writes 6 term documents (one of them a DOCX) and 1 deck to `eval/docs4/`, gold in `eval/heldout4_gold.json` (47 term values, 6 deck claims). All synthetic. The generator asserts that every evidence string is verbatim in the text `parse.pdf_pages` / `parse.docx_pages` returns. `scripts/eval_heldout.py --set 4` reads `.docx` files with `docx_pages`.
+
+| Doc | What it tests |
+|---|---|
+| `h4_bare_table` | Two-column table, bare value cells under new labels: "Capital in $3M", "Valuation (pre) $15M", "Preference multiple 1x", "Participation No", "Investor directors 1", "Follow-on right Yes" |
+| `h4_long_multipage` | Series B summary over 4 pages, terms between boilerplate clauses: "aggregate subscription price of USD 9,000,000" (p1), pre-money (p2), "1.5 times the Original Issue Price ... do not share in the remaining proceeds" (p3), "two of whom shall be designated by the Series B holders" (p4) |
+| `h4_docx_terms` | DOCX: paragraphs plus a table ("Subscription amount \| EUR 1,800,000", "ESOP (post-money) \| 12%") |
+| `h4_safe_unusual` | Post-money SAFE that never says MFN, discount or pro rata: "Post-Money Valuation Ceiling", "new-round price minus 20 percent", "may elect to adopt those terms", "proportionate share of the next Equity Financing" |
+| `h4_safe_pre_bullets` | Pre-money SAFE as terse bullets: "Cheque: $200k", "Cap: $6M pre", "MFN: no", "Pro-rata: no" |
+| `h4_capped_participation` | "gets its money back first (1x) and then also takes its share of what is left ... limited to 3x", "No anti-dilution protection" |
+| `h4_deck_abbrev` | "$2.3 million", "27 FTEs", "Net burn $140K/mo", "Runway: 22 mo.", "Raising $8M" |
+
+### What changed (17 Dec), and why
+
+All in `roundcheck/extract.py` and `roundcheck/llm.py`; details in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+1. **Bare table cells** (root cause of the `h3_three_col_table` drop and of `h2_messy_versioned_table`'s "$350K", "10%"). A quote under 8 characters is accepted only as a whole token on a line that also names the key (`extract._cell_line`, labels = the follow-up's existing keyword lists). The value is checked on the cell; the founder sees the whole row as the quote. A bare cell on an unlabelled line is still rejected.
+2. **Values the quote states in words** (set 2/3 "value not in quote" rejections): number words ("One times", "deux sièges"), "3 years" for 36 months of vesting, a board count of 0 from "will not take a seat", and booleans from the key's name plus a negation ("Participation: No."). Each is checked in code against the quoted text.
+3. **Follow-up with row context.** The follow-up lists up to 3 lines that name each missing key and says a bare cell is fine there.
+4. **Regex fixes (fitted to sets 2/3):** a negation no longer reaches across a line break ("- no ratchet\n- pro rata ..." had read pro rata = no), "non applicable" negates the French MFN clause, "a total of / an aggregate of / ... in aggregate" amounts, "6 full-time people".
+5. **Speed:** `extract.extract_many` reads the documents of one analysis in parallel (2 workers). **Robustness:** JSON wrapped in prose is parsed without a repair call; the cache's temp file is per thread.
+
+### Scores
+
+Terms correct / gold (precision P, recall R). Claims correct / gold.
+
+| Set | Mode | Before | After (17-18 Dec) | Claims before | Claims after | Held out? |
+|---|---|---|---|---|---|---|
+| 4 | regex | 20 / 47 (P 0.870, R 0.426) | 20 / 47 (P 0.870, R 0.426) | 3 / 6 | 3 / 6 | **yes** |
+| 4 | hosted | 38 / 47 (P 0.950, R 0.809) | **40 / 47 (P 0.930, R 0.851)** | 6 / 6 | 6 / 6 | **yes** |
+| 3 | regex | 24 / 48 (P 0.889, R 0.500) | 26 / 48 (P 0.929, R 0.542) | 4 / 5 | 4 / 5 | fitted |
+| 3 | hosted | 38 / 48 (P 0.974, R 0.792) | 45 / 48 (P 1.000, R 0.938) | 4 / 5 | 5 / 5 | fitted |
+| 2 | regex | 25 / 44 (P 0.893, R 0.568) | 28 / 44 (P 0.933, R 0.636) | 6 / 10 | 7 / 10 | fitted |
+| 2 | hosted | 33 / 44 (P 0.917, R 0.750) | 39 / 44 (P 0.951, R 0.886) | 10 / 10 | 7 / 10 (rate-limited, see below) | fitted |
+
+Files. Before: `results_heldout4_{regex,hosted}_2026-12-17_baseline.json`; set 2/3 regex `results_heldout{2,3}_regex_2026-12-16_injection-guard.json`; set 2/3 hosted `results_heldout{2,3}_hosted_2026-12-16_after.json` (16 Dec code, before the injection guard: the free daily cap did not allow a fresh hosted baseline of sets 2 and 3). After: `results_heldout{2,3,4}_{regex,hosted}_2026-12-18_after2.json`.
+
+What the numbers say, honestly:
+- **Held out (set 4, hosted): +2 terms, 38 → 40 of 47; precision went down, 0.950 → 0.930.** Extracted values rose from 40 to 43, wrong values from 2 to 3. 7 bare cells were accepted (`short_cells_accepted` in the file) and `h4_bare_table` went from 7 to 8 of 9. One free hosted run per side, and the model does not answer the same way twice, so a 1-2 term swing is within noise; the direction matches sets 2 and 3.
+- The 3 wrong values in the set 4 after run: `h4_long_multipage` participating = true from "and after that do not share in the remaining proceeds" (the regex pattern "share in the remaining" ignores "do not"; the same error is in the baseline); `h4_safe_unusual` instrument = safe_pre (the LLM quoted "Simple Agreement for Future Equity" and the regex read of that quote, plain SAFE = pre-money, overrode it; in the baseline this key was empty); `h4_safe_pre_bullets` pre_money_valuation = 200,000 from regex, where "pre-money valuation cap" on one bullet reached "$200k" on the next line (also in the baseline). These were found on set 4 and are **not fixed**, so that set 4 stays held out.
+- **Regex mode on set 4: no change** (20 / 47). The regex fixes were fitted to sets 2/3 and did not carry over to set 4's phrasings.
+- **Set 2 hosted after: both decks fell back to regex.** OpenRouter returned 429 "Rate limit exceeded: free-models-per-day" for `nemotron` and `gemma` (the account has 50 `:free` requests a day), `meta/muse-ember-1.1:free` returned 404, and Ollama was not running. The 7 / 10 claims is the regex result for those two decks, not an extraction regression. On `h2_nvca_series_seed` the first call answered but the follow-up failed on every provider (connection error, 404, 429, Ollama not running); as designed, the first answers were kept and a warning was added (9 / 10).
+- Set 3 hosted after: 80.5 s per document against 47-59 s on 16 Dec, with more completion tokens (32,468 vs 25,412) on the same model. Free-tier latency varies run to run; the held-out script reads one document at a time, so this is not the parallel path.
+
+### Speed (parallel reading)
+
+Same code, same day, sample pack (term sheet + SAFE + deck), hosted, OpenRouter `nemotron` answered every call:
+
+| Run | Extraction wall time, 3 documents | Calls | File |
+|---|---|---|---|
+| `--workers 1` (one after another, the old order) | 85.4 s (28.5 s per document) | 3 | `eval/results_sample_hosted_2026-12-18_workers1.json` |
+| `--workers 2` (default) | **45.5 s** (15.2 s per document) | 3 | `eval/results_sample_hosted_2026-12-18_workers2.json` |
+
+Both runs: 17 / 17 terms, 6 / 6 claims, 5 / 5 conflicts, 0 false, 5 / 5 maths. One run each, so treat the 1.9x as indicative. The app gets this only if it calls `extract.extract_many`; the held-out scripts still read one document at a time.

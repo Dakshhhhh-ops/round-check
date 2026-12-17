@@ -1,0 +1,631 @@
+{
+  "mode": "LLM on the free chain (local_only=False): groq:openai/gpt-oss-20b -> gemini:gemini-2.5-flash-lite -> openrouter:nvidia/nemotron-3.5-super-vl:free -> openrouter:meta/muse-ember-1.1:free -> openrouter:google/gemma-4-31b-it:free -> ollama:qwen3:4b + regex fill",
+  "terms": {
+    "per_key": {
+      "anti_dilution": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "board_seats_investor": {
+        "gold": 4,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "discount": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "founder_vesting_months": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "instrument": {
+        "gold": 6,
+        "extracted": 5,
+        "both": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "recall": 0.833,
+        "value_accuracy": 1.0
+      },
+      "investment_amount": {
+        "gold": 6,
+        "extracted": 6,
+        "both": 6,
+        "correct": 6,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "liq_pref_multiple": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "mfn": {
+        "gold": 2,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "option_pool_post_pct": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "participating": {
+        "gold": 4,
+        "extracted": 2,
+        "both": 2,
+        "correct": 1,
+        "precision": 0.5,
+        "recall": 0.25,
+        "value_accuracy": 0.5
+      },
+      "participation_cap_multiple": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pre_money_valuation": {
+        "gold": 4,
+        "extracted": 5,
+        "both": 4,
+        "correct": 4,
+        "precision": 0.8,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pro_rata": {
+        "gold": 3,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.333,
+        "value_accuracy": 1.0
+      },
+      "valuation_cap": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 47,
+      "extracted": 40,
+      "both": 39,
+      "correct": 38,
+      "precision": 0.95,
+      "recall": 0.809,
+      "value_accuracy": 0.974
+    }
+  },
+  "claims": {
+    "per_key": {
+      "arr": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "cash": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "headcount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "monthly_burn": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "raise_amount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "runway_months": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 6,
+      "extracted": 6,
+      "both": 6,
+      "correct": 6,
+      "precision": 1.0,
+      "recall": 1.0,
+      "value_accuracy": 1.0
+    }
+  },
+  "docs": [
+    {
+      "doc": "h4_bare_table",
+      "kind": "terms",
+      "seconds": 24.82,
+      "correct": 7,
+      "gold": 9,
+      "errors": [
+        {
+          "key": "participating",
+          "gold": false,
+          "evidence": "Participation No",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_bare_table"
+        },
+        {
+          "key": "pro_rata",
+          "gold": true,
+          "evidence": "Follow-on right Yes",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_bare_table"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 569,
+          "completion_tokens": 1467,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 572,
+          "completion_tokens": 707,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 9,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "participating",
+            "llm_value": false,
+            "kept": null,
+            "quote": "Participation No"
+          },
+          {
+            "key": "pro_rata",
+            "llm_value": true,
+            "kept": null,
+            "quote": "Follow-on right Yes"
+          }
+        ]
+      }
+    },
+    {
+      "doc": "h4_long_multipage",
+      "kind": "terms",
+      "seconds": 72.46,
+      "correct": 7,
+      "gold": 9,
+      "errors": [
+        {
+          "key": "participating",
+          "gold": false,
+          "evidence": "do not share in the remaining proceeds",
+          "got": true,
+          "quote": "receive first an amount equal to 1.5 times the Original Issue Price, and after that do not share in the remaining proceeds.",
+          "source": "llm",
+          "correct": false,
+          "doc": "h4_long_multipage"
+        },
+        {
+          "key": "board_seats_investor",
+          "gold": 2,
+          "evidence": "two of whom shall be designated by the Series B holders",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_long_multipage"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 1033,
+          "completion_tokens": 3209,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 708,
+          "completion_tokens": 1759,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 9,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "participating",
+            "llm_value": false,
+            "kept": true,
+            "quote": "and after that do not share in the remaining proceeds"
+          },
+          {
+            "key": "board_seats_investor",
+            "llm_value": 2,
+            "kept": null,
+            "quote": "two of whom shall be designated by the Series B holders"
+          }
+        ]
+      }
+    },
+    {
+      "doc": "h4_docx_terms",
+      "kind": "terms",
+      "seconds": 19.56,
+      "correct": 9,
+      "gold": 9,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 620,
+          "completion_tokens": 1563,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 9,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "h4_safe_unusual",
+      "kind": "terms",
+      "seconds": 53.77,
+      "correct": 3,
+      "gold": 6,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "safe_post",
+          "evidence": "Post-Money Valuation Ceiling",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_safe_unusual"
+        },
+        {
+          "key": "pro_rata",
+          "gold": true,
+          "evidence": "may purchase its proportionate share of the next Equity Financing",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_safe_unusual"
+        },
+        {
+          "key": "mfn",
+          "gold": true,
+          "evidence": "the Holder may elect to adopt those terms",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_safe_unusual"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 631,
+          "completion_tokens": 2765,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 707,
+          "completion_tokens": 1691,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 6,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "safe_post",
+            "kept": null,
+            "quote": "Post-Money Valuation Ceiling: US$9,000,000."
+          },
+          {
+            "key": "pro_rata",
+            "llm_value": true,
+            "kept": null,
+            "quote": "The Holder may purchase its proportionate share of the next Equity Financing on the same terms as the new investors."
+          },
+          {
+            "key": "mfn",
+            "llm_value": true,
+            "kept": null,
+            "quote": "Equal treatment: if the Company later issues convertible instruments on terms more favourable to their holders, the Holder may elect to adopt those terms."
+          }
+        ]
+      }
+    },
+    {
+      "doc": "h4_safe_pre_bullets",
+      "kind": "terms",
+      "seconds": 60.17,
+      "correct": 6,
+      "gold": 6,
+      "errors": [
+        {
+          "key": "pre_money_valuation",
+          "gold": null,
+          "evidence": "",
+          "got": 200000.0,
+          "quote": "- Type: SAFE, pre-money valuation cap\n- Cheque: $200k",
+          "source": "regex",
+          "correct": false,
+          "doc": "h4_safe_pre_bullets"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 542,
+          "completion_tokens": 2173,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 529,
+          "completion_tokens": 597,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 6,
+        "quote_not_verbatim": [
+          {
+            "key": "mfn",
+            "value": false,
+            "quote": "MFN: no"
+          }
+        ],
+        "value_not_in_quote": []
+      }
+    },
+    {
+      "doc": "h4_capped_participation",
+      "kind": "terms",
+      "seconds": 51.27,
+      "correct": 6,
+      "gold": 8,
+      "errors": [
+        {
+          "key": "participating",
+          "gold": true,
+          "evidence": "then also takes its share of what is left",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_capped_participation"
+        },
+        {
+          "key": "board_seats_investor",
+          "gold": 2,
+          "evidence": "two seats on a seven-person board",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h4_capped_participation"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 598,
+          "completion_tokens": 1626,
+          "error": ""
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 653,
+          "completion_tokens": 2017,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [
+          {
+            "key": "liq_pref_multiple",
+            "value": 1.0,
+            "quote": "(1x)"
+          }
+        ],
+        "value_not_in_quote": [
+          {
+            "key": "participating",
+            "llm_value": true,
+            "kept": null,
+            "quote": "then also takes its share of what is left"
+          },
+          {
+            "key": "board_seats_investor",
+            "llm_value": 2,
+            "kept": null,
+            "quote": "two seats"
+          }
+        ]
+      }
+    },
+    {
+      "doc": "h4_deck_abbrev",
+      "kind": "claims",
+      "seconds": 20.44,
+      "correct": 6,
+      "gold": 6,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "extract_claims",
+          "ok": true,
+          "prompt_tokens": 369,
+          "completion_tokens": 1500,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 6,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": []
+      }
+    }
+  ],
+  "seconds_total": 302.5,
+  "measured_at": "2026-12-18T00:02:04",
+  "extract_py_sha256": "5fb2151de032",
+  "ollama_timeout_s": 60,
+  "llm": {
+    "calls": 12,
+    "calls_ok": 12,
+    "prompt_tokens": 7531,
+    "completion_tokens": 21074,
+    "docs_where_llm_failed": [],
+    "repair_calls": 5,
+    "seconds_per_doc": 43.2,
+    "llm_items_with_value": 53,
+    "rejected_quote_not_verbatim": 2,
+    "rejected_value_not_in_quote": 9
+  },
+  "set": "heldout4",
+  "command": "python scripts/eval_heldout.py --set 4 --hosted --label baseline"
+}

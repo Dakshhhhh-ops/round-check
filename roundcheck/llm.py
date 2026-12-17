@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 
 import requests
@@ -27,7 +28,7 @@ GEMINI_MODEL = "gemini-2.5-flash-lite"
 # Tried in order on 429/5xx. All three had prompt/completion/request pricing 0 on GET
 # https://openrouter.ai/api/v1/models on 15 Dec 2026; the first two answered a test call that day,
 # gemma was rate-limited upstream (429).
-OPENROUTER_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "meta/muse-ember-1.1:free", "google/gemma-4-31b-it:free"]
+OPENROUTER_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"]  # meta/muse-ember-1.1:free removed 18 Dec: 404 on every call
 OPENROUTER_MODEL = OPENROUTER_MODELS[0]  # kept for callers that print one model name
 OLLAMA_MODEL = os.environ.get("ROUNDCHECK_OLLAMA_MODEL", "qwen3:4b")
 # not "localhost": on Windows ::1 is tried first and hung on the dev laptop. /api/version, not /api/tags:
@@ -38,9 +39,7 @@ OLLAMA_PROBE_URL = "http://127.0.0.1:11434/api/version"
 PROVIDERS = [
     ("groq", "https://api.groq.com/openai/v1", GROQ_MODEL, "GROQ_API_KEY"),
     ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", GEMINI_MODEL, "GEMINI_API_KEY"),
-    ("openrouter", "https://openrouter.ai/api/v1", OPENROUTER_MODELS[0], "OPENROUTER_API_KEY"),
-    ("openrouter", "https://openrouter.ai/api/v1", OPENROUTER_MODELS[1], "OPENROUTER_API_KEY"),
-    ("openrouter", "https://openrouter.ai/api/v1", OPENROUTER_MODELS[2], "OPENROUTER_API_KEY"),
+    *[("openrouter", "https://openrouter.ai/api/v1", m, "OPENROUTER_API_KEY") for m in OPENROUTER_MODELS],
     ("ollama", "http://127.0.0.1:11434/v1", OLLAMA_MODEL, None),
 ]
 TIMEOUT = {"groq": 30, "gemini": 45, "openrouter": 60, "ollama": 240}  # seconds; "ollama" = local-only value
@@ -97,7 +96,13 @@ def _short_reason(name: str, err: str) -> str:
 def _parse_json(text: str) -> dict:
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-    data = json.loads(text)
+    try:
+        data = json.loads(text)
+    except ValueError:  # "Here is the JSON: {...}": keep the outermost object, else the repair retry asks again
+        a, b = text.find("{"), text.rfind("}")
+        if a < 0 or b <= a:
+            raise
+        data = json.loads(text[a:b + 1])
     if not isinstance(data, dict):
         raise ValueError("reply is JSON but not an object")
     return data
@@ -124,7 +129,7 @@ def _cache_read(path: str) -> dict | None:
 def _cache_write(path: str, entry: dict) -> None:
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = f"{path}.{os.getpid()}.tmp"
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"  # threads of one process must not share a tmp file
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(entry, f, ensure_ascii=False)
         os.replace(tmp, path)  # atomic: a reader never sees half a file

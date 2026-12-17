@@ -1,0 +1,49 @@
+{
+  "command": "python scripts/eval_sample.py --hosted --workers 1 --label workers1",
+  "mode": "hosted",
+  "workers": 1,
+  "measured_at": "2026-12-18T00:14:54",
+  "mode_label": "LLM on the free chain: groq:openai/gpt-oss-20b -> gemini:gemini-2.5-flash-lite -> openrouter:nvidia/nemotron-3.5-super-vl:free -> openrouter:meta/muse-ember-1.1:free -> openrouter:google/gemma-4-31b-it:free -> ollama:qwen3:4b",
+  "seconds": {
+    "parse": 1.131,
+    "extract": 85.374,
+    "rest": 0.003,
+    "total": 86.508
+  },
+  "terms_correct": 17,
+  "terms_gold": 17,
+  "claims_correct": 6,
+  "claims_gold": 6,
+  "conflicts_found": 5,
+  "conflicts_planted": 5,
+  "calls": [
+    {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "purpose": "extract_terms",
+      "ok": true,
+      "prompt_tokens": 1155,
+      "completion_tokens": 3522,
+      "error": ""
+    },
+    {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "purpose": "extract_terms",
+      "ok": true,
+      "prompt_tokens": 719,
+      "completion_tokens": 1868,
+      "error": ""
+    },
+    {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "purpose": "extract_claims",
+      "ok": true,
+      "prompt_tokens": 533,
+      "completion_tokens": 1405,
+      "error": ""
+    }
+  ],
+  "seconds_per_doc": 28.5
+}
