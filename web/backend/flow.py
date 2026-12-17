@@ -1,0 +1,1002 @@
+"""The Round Check wizard without Streamlit: one Session object per founder, one method per API endpoint.
+
+Ported from app.py (same rules, same texts); every number still comes from roundcheck/. Methods return plain dicts
+shaped like web/backend/schemas.py and raise ApiError with a message written for the founder.
+"""
+from __future__ import annotations
+
+import io
+import logging
+import threading
+import time
+import uuid
+from collections import OrderedDict
+from dataclasses import asdict, replace
+from pathlib import Path
+
+from roundcheck import clauses as CL
+from roundcheck import extract, llm, maths, parse, reconcile
+from roundcheck import session as S
+from roundcheck import whatif as W
+from roundcheck.types import TERM_KEYS, Term
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLE = ROOT / "sample"
+STEPS = ["Files", "Your guesses", "Confirm terms", "Reveal", "Conflicts", "Clauses", "Report"]
+EXITS = [2e6, 5e6, 10e6, 20e6, 50e6]
+EXAMPLE_GUESSES = (10.0, 5_000_000.0, 12.0)
+EXAMPLE_NOTE = "Your guesses were the example values, not your own, so these gaps say little about your intuition."
+FOOTER = "Not legal or financial advice. Round Check shows facts and quotes; you decide."
+MAX_MB = 20
+
+TERM_LABELS = {
+    "instrument": "Instrument", "investment_amount": "Investment amount (EUR)",
+    "valuation_cap": "SAFE valuation cap (EUR)", "discount": "SAFE discount (%)",
+    "pre_money_valuation": "Pre-money valuation (EUR)", "option_pool_post_pct": "Option pool target (% of post-money)",
+    "liq_pref_multiple": "Liquidation preference (x invested)", "participating": "Participating preferred",
+    "participation_cap_multiple": "Participation cap (x invested)", "anti_dilution": "Anti-dilution",
+    "pro_rata": "Pro-rata rights", "mfn": "Most-favoured-nation (MFN) clause",
+    "board_seats_investor": "Investor board seats", "founder_vesting_months": "Founder vesting (months)",
+}
+CHOICE_OPTS = {
+    "instrument": {"priced": "Priced round", "safe_post": "Post-money SAFE", "safe_pre": "Pre-money SAFE"},
+    "anti_dilution": {"broad_weighted": "Broad-based weighted average", "full_ratchet": "Full ratchet", "none": "None"},
+}
+SOURCE_LABELS = {"regex": "pattern matching", "llm": "an AI model", "founder": "you"}
+BOOL_KEYS = {"participating", "pro_rata", "mfn"}
+INT_KEYS = {"board_seats_investor", "founder_vesting_months"}
+PCT_KEYS = {"discount", "option_pool_post_pct"}
+MULT_KEYS = {"liq_pref_multiple", "participation_cap_multiple"}
+SAFE_ONLY = ("valuation_cap", "discount", "mfn")
+SAFE_KEYS = ("instrument", "investment_amount", "valuation_cap", "discount", "pro_rata", "mfn")
+FILE_TYPES = {"term": (".pdf", ".docx"), "safe": (".pdf", ".docx"), "model": (".xlsx",), "deck": (".pdf",),
+              "cap": (".csv",)}
+FILE_LABELS = {"term": "Term sheet", "safe": "Existing SAFE", "model": "Financial model", "deck": "Pitch deck",
+               "cap": "Cap table"}
+METRIC_LABELS = {"cash": "Cash", "monthly_burn": "Monthly burn", "arr": "ARR", "mrr": "MRR",
+                 "runway_months": "Runway", "headcount": "Headcount", "raise_amount": "Raise amount"}
+GLOSSARY = {
+    "liq_pref_multiple": "Liquidation preference: in a sale, the investor gets this multiple of its money back "
+                         "before founders and staff get anything.",
+    "participating": "Participation: after taking its preference, a participating investor also shares in what is "
+                     "left, as if it held ordinary shares too.",
+    "option_pool_post_pct": "Pool top-up: options for future hires are created before the new money comes in, so "
+                            "only the existing holders are diluted by them.",
+    "mfn": "MFN (most favoured nation): if the company later gives another investor better terms, this holder can "
+           "take them too.",
+    "pro_rata": "Pro rata: the investor's right to buy enough shares in later rounds to keep its percentage.",
+}
+CLAUSE_KEYS = {"Liquidation preference": "liq_pref_multiple", "Participation": "participating",
+               "Option pool": "option_pool_post_pct", "MFN": "mfn", "Pro rata": "pro_rata"}
+TERM_GROUPS = {
+    "Price and amount": ("instrument", "investment_amount", "valuation_cap", "discount", "pre_money_valuation",
+                         "option_pool_post_pct"),
+    "Preference": ("liq_pref_multiple", "participating", "participation_cap_multiple"),
+    "Governance and rights": ("anti_dilution", "pro_rata", "mfn", "board_seats_investor", "founder_vesting_months"),
+}
+NEEDED = {"priced": ("investment_amount", "pre_money_valuation", "option_pool_post_pct", "liq_pref_multiple"),
+          "safe": ("investment_amount", "valuation_cap")}
+CAP_TEMPLATE = ("name,cls,shares,invested,valuation_cap,discount\n"
+                "Founder A,common,4500000,0,,\nFounder B,common,4500000,0,,\nESOP,pool,1000000,0,,\n"
+                "Angel 1,safe,0,250000,6000000,0.2\n")
+SEVERITY = {"high": "more than 20 % apart", "medium": "5 to 20 % apart"}
+PLAN_SOURCES = {"llm": "AI model", "llm+repair": "AI model, after one self-correction", "regex": "pattern matching"}
+UPLOAD_FIX = "Fix the file and upload it again, or try the sample company to see how Round Check works."
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str, next_step: str = "", **details):
+        super().__init__(message)
+        self.status, self.code, self.message, self.next_step, self.details = status, code, message, next_step, details
+
+    def body(self) -> dict:
+        return {"error": {"code": self.code, "message": self.message, "next_step": self.next_step,
+                          "details": self.details}}
+
+
+def needs(msg: str, **details) -> ApiError:
+    return ApiError(422, "needs_input", msg, "Go back to Confirm terms, re-open them and type the value from "
+                                             "your document.", **details)
+
+
+def bad(msg: str, **details) -> ApiError:
+    return ApiError(422, "validation", msg, **details)
+
+
+# ---------------------------------------------------------------- small helpers (app.py 102-123, 380-426, 666-671)
+def eur(x) -> str:
+    return "not computed" if x is None else f"€{x:,.0f}"
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _same(a, b) -> bool:
+    na, nb = _num(a), _num(b)
+    if na is not None and nb is not None:
+        return abs(na - nb) < 1e-9
+    return a == b
+
+
+def clean(t: Term) -> bool:
+    """Quote verified and the value read from it; a keyword-read yes/no or category keeps its own tick."""
+    low = t.source == "regex" and (t.key in BOOL_KEYS or t.key in CHOICE_OPTS)
+    return t.status == "found" and bool(t.quote) and t.value is not None and not low
+
+
+def off_by(guess, actual):
+    return None if actual is None else abs(guess - actual) / abs(actual) if actual else 0.0
+
+
+def far_off(rel) -> bool:
+    return rel is not None and round(rel, 2) >= 0.2
+
+
+def input_kind(key: str) -> str:
+    return ("choice" if key in CHOICE_OPTS else "bool" if key in BOOL_KEYS else "int" if key in INT_KEYS
+            else "pct" if key in PCT_KEYS else "mult" if key in MULT_KEYS else "money")
+
+
+def coerce_input(key: str, v):
+    """A value typed by the founder, checked like the Streamlit widgets did."""
+    if v is None:
+        return None
+    label, kind = TERM_LABELS.get(key, key), input_kind(key)
+    if kind == "choice":
+        if v not in CHOICE_OPTS[key]:
+            raise bad(f"{label}: choose one of {', '.join(CHOICE_OPTS[key].values())}.")
+        return v
+    if kind == "bool":
+        if not isinstance(v, bool):
+            raise bad(f"{label}: answer yes or no.")
+        return v
+    n = _num(v)
+    if n is None or n < 0 or (kind == "pct" and n > 1):
+        raise bad(f"{label}: type a number{' between 0 and 1 (a fraction: 0.12 = 12 %)' if kind == 'pct' else ' of 0 or more'}.")
+    return int(n) if kind == "int" else n
+
+
+def subjects_for(labels: list[str]) -> list[str]:
+    """Same subject rule as app.py decision_cards: repeated labels get ' (2)' and so on."""
+    return [lb if labels.count(lb) == 1 else f"{lb} ({n + 1})" for n, lb in enumerate(labels)]
+
+
+_OLLAMA = {"at": 0.0, "up": False}
+
+
+def ollama_running() -> bool:
+    """1 s probe, cached for a minute (app.py 157-163)."""
+    if time.time() - _OLLAMA["at"] > 60:
+        try:
+            _OLLAMA["up"] = llm.ollama_up()
+        except Exception:  # noqa: BLE001 - advisory
+            _OLLAMA["up"] = False
+        _OLLAMA["at"] = time.time()
+    return _OLLAMA["up"]
+
+
+# ---------------------------------------------------------------- one founder's session
+class Session:
+    def __init__(self):
+        self.id = str(uuid.uuid4())
+        self.lock = threading.Lock()
+        self.touched = time.time()
+        self.keys: dict[str, str] = {}
+        self.mode = "hosted" if self.hosted_providers() else "no_llm"  # no key anywhere: start in No-LLM mode
+        self.log = S.new_log()
+        self.docs = self.terms = self.safe_doc_terms = self.confirmed = self.safe_doc_confirmed = None
+        self.result = self.reveal_view = self.conflicts = self.clauses = None
+        self.unchecked: list[str] = []
+        self.notices: list[str] = []
+        self.safe_caps: dict[str, float] = {}
+        self.calls: list = []
+        self.clause_cost20: dict[str, float | None] = {}
+        self.wi_plan = self.wi_rows = None
+        self.wi_id, self.wi_question = 0, ""
+
+    # ---------------------------------------------------------------- settings (app.py 134-191, 1156-1183)
+    def note(self, msg: str):
+        if msg not in self.notices:
+            self.notices.append(msg)
+
+    def hosted_providers(self) -> list[str]:
+        return list(dict.fromkeys(n for n, _, _, env in llm.PROVIDERS if env and llm._key(n, env, self.keys)))
+
+    def effective_mode(self) -> str:
+        if self.mode == "local" and not ollama_running():  # Ollama stopped: fall back, as the sidebar did
+            self.mode = "hosted"
+        return self.mode
+
+    def llm_kwargs(self) -> dict:
+        return {"api_keys": dict(self.keys), "local_only": self.effective_mode() == "local"}
+
+    def use_llm(self) -> bool:
+        return self.effective_mode() != "no_llm"
+
+    def reading_mode(self) -> str:
+        mode = self.effective_mode()
+        if mode == "no_llm":
+            return "No-LLM mode: documents are read by pattern matching on this server; no text goes to an AI model."
+        if mode == "local":
+            return "Local only: documents are read by Ollama on this computer; no text leaves it."
+        hosted = self.hosted_providers()
+        if hosted:
+            return f"Free AI models ({', '.join(hosted)}) read the documents; pattern matching is the fallback."
+        return "No AI key is set up, so documents will be read by pattern matching only (the same as No-LLM mode)."
+
+    def settings(self) -> dict:
+        mode = self.effective_mode()
+        present = {p: bool(llm._key(p, env, self.keys)) for p, env in
+                   (("groq", "GROQ_API_KEY"), ("gemini", "GEMINI_API_KEY"), ("openrouter", "OPENROUTER_API_KEY"))}
+        return {"mode": mode, "ollama_available": ollama_running(), "keys_present": present,
+                "hosted_providers": self.hosted_providers(), "reading_mode": self.reading_mode()}
+
+    def update_settings(self, mode: str | None, keys: dict | None) -> dict:
+        for p, v in (keys or {}).items():
+            if v is None:
+                continue
+            if v.strip():
+                self.keys[p] = v.strip()
+            else:
+                self.keys.pop(p, None)
+        if mode == "local" and not ollama_running():
+            raise ApiError(422, "mode_unavailable", "Ollama is not running on this computer, so local-only mode is off.",
+                           "Start Ollama and try again, or use No-LLM mode.")
+        if mode:
+            self.mode = mode
+        return self.settings()
+
+    # ---------------------------------------------------------------- shell (app.py 1140-1153)
+    def gate(self, step: int) -> str | None:
+        return {
+            0: None if self.docs else "Load the sample or read your files first.",
+            1: None if self.log.get("guesses") else "Lock your guesses first.",
+            2: None if self.confirmed else "Confirm every term first.",
+            3: None if self.result else "The maths has to run first.",
+            4: None if self.conflicts is not None and len(S.decided(self.log, "conflict")) >= len(self.conflicts)
+            else "Decide every conflict first.",
+            5: None if self.clauses is not None
+            and len(S.decided(self.log, "clause")) >= sum(c.differs for c in self.clauses)
+            and (S.acknowledged(self.log) or all(c.differs for c in self.clauses))
+            else "Decide every differing clause and tick the matching-clauses card first.",
+        }.get(step)
+
+    def unlocked_step(self) -> int:
+        return next((i for i in range(6) if self.gate(i)), 6)
+
+    def require(self, step: int):
+        at = self.unlocked_step()
+        if at < step:
+            raise ApiError(409, "step_locked", self.gate(at), f"Finish the {STEPS[at].lower()} step first.",
+                           unlocked_step=at)
+
+    def snapshot(self) -> dict:
+        at = self.unlocked_step()
+        calls = self.calls
+        return {"session_id": self.id, "unlocked_step": at, "blocked_reason": self.gate(at) if at < 6 else None,
+                "steps": STEPS, "files": self.files_summary(), "settings": self.settings(),
+                "notices": list(self.notices),
+                "ai_usage": {"calls": len(calls),
+                             "tokens": sum(c.prompt_tokens + c.completion_tokens for c in calls),
+                             "providers": sorted({c.provider for c in calls if c.ok}) or ["none"], "cost_eur": 0},
+                "disclaimer": FOOTER}
+
+    # ---------------------------------------------------------------- extraction with fallback (app.py 194-225)
+    def run_extract(self, fn, pages: list[str], what: str):
+        use_llm, calls, warnings = self.use_llm(), self.calls, []
+        n0 = len(calls)
+        try:
+            out = fn(pages, use_llm=use_llm, warnings=warnings,
+                     **({"call_log": calls, **self.llm_kwargs()} if use_llm else {}))
+        except Exception as e:  # noqa: BLE001 - LLM path broke unexpectedly: retry without it
+            if not use_llm:
+                raise
+            logging.exception("AI extraction of the %s failed", what)
+            self.note(f"AI reading of the {what} failed ({type(e).__name__}); Round Check switched to pattern "
+                      "matching. Check each value against its quote.")
+            return fn(pages, use_llm=False, warnings=warnings)
+        for w in warnings:
+            if "no LLM answered" not in w:
+                self.note(f"Reading the {what}: {w.split(': ', 1)[-1]}")
+        new = calls[n0:]
+        for c in [c for c in new if not c.ok and (getattr(c, "note", "") or c.error)]:
+            err = getattr(c, "note", "") or c.error
+            why = ("rate-limited (429)" if "429" in err else "not reachable" if "connect" in err.lower()
+                   else f"failed ({err[:60]})")
+            then = "used the next provider" if any(x.ok for x in new) else "used pattern matching"
+            self.note(f"Reading the {what}: {c.provider} {why}; {then}.")
+        if use_llm and not any(c.ok for c in calls[n0:]):
+            last = calls[-1] if len(calls) > n0 else None
+            why = ("no AI provider is set up" if last is None
+                   else "Ollama is not running on this computer" if last.provider == "ollama"
+                   and "connect" in last.error.lower() else f"{last.provider} returned an error")
+            self.note(f"AI reading of the {what} was not available ({why}), so Round Check used pattern matching "
+                      "only. Check each value against its quote. To use AI, add a free key or start Ollama.")
+        return out
+
+    # ---------------------------------------------------------------- step 0: files (app.py 229-274)
+    def files_summary(self) -> dict | None:
+        d = self.docs
+        if not d:
+            return None
+        return {"source": d["source"], "files": d["files"], "term_pages": len(d["term_pages"]),
+                "safe_pages": len(d["safe_pages"]), "model_metrics": len(d["facts"]),
+                "deck_pages": len(d["deck_pages"]), "cap_holders": len(d["cap"])}
+
+    def load_sample(self) -> dict:
+        names = {"term": "term_sheet.pdf", "safe": "safe.pdf", "model": "model.xlsx", "deck": "deck.pdf",
+                 "cap": "cap_table.csv"}
+        missing = [n for n in names.values() if not (SAMPLE / n).exists()]
+        if missing:
+            raise ApiError(400, "bad_file", f"Sample files are missing ({', '.join(missing)}).",
+                           "Run `python sample/make_sample.py` once, then try again.")
+        return self.read_docs({k: (n, (SAMPLE / n).read_bytes()) for k, n in names.items()}, "sample company")
+
+    def read_docs(self, files: dict, source: str) -> dict:
+        """files: kind -> (filename, bytes) or None. Parses in memory; the bytes are not kept."""
+        if self.docs:
+            raise ApiError(409, "already_locked", "Files were already read for this session.",
+                           "Start over to use different files.")
+        need = [FILE_LABELS[k] for k in ("term", "model", "cap") if not files.get(k)]
+        if need:
+            raise ApiError(400, "missing_file", "Still needed before Round Check can read your files: "
+                           + ", ".join(need) + ".", "The existing SAFE and the deck are optional.", missing=need)
+        for kind, v in files.items():
+            if not v:
+                continue
+            name, data = v
+            if not name.lower().endswith(FILE_TYPES[kind]):
+                raise ApiError(400, "bad_file", f"{name} is not a {' or '.join(e.lstrip('.').upper() for e in FILE_TYPES[kind])} "
+                               f"file, which the {FILE_LABELS[kind].lower()} needs.", UPLOAD_FIX, file=name)
+            if not data:
+                raise ApiError(400, "bad_file", f"{name} is empty (0 bytes).", UPLOAD_FIX, file=name)
+            if len(data) > MAX_MB * 1024 * 1024:
+                raise ApiError(400, "file_too_large", f"{name} is {len(data) / 1024 / 1024:.0f} MB; the limit is "
+                               f"{MAX_MB} MB per file.", "Save a smaller copy (for example without embedded images) "
+                               "and upload it again.", file=name, limit_mb=MAX_MB)
+
+        def step(kind, fn):
+            name = files[kind][0]
+            try:
+                return fn(io.BytesIO(files[kind][1]))
+            except (ValueError, KeyError) as e:
+                raise ApiError(400, "bad_file", f"Could not read {name}: {e}", UPLOAD_FIX, file=name) from None
+            except Exception:  # noqa: BLE001
+                logging.exception("Could not read %s", name)
+                raise ApiError(400, "bad_file", f"Could not read {name}. It may be damaged or password-protected.",
+                               f"Open it, save a fresh copy as {Path(name).suffix.upper().lstrip('.')} and upload it "
+                               "again. Or try the sample company first.", file=name) from None
+
+        def doc_pages(kind):
+            return step(kind, parse.docx_pages if files[kind][0].lower().endswith(".docx") else parse.pdf_pages)
+
+        docs = {"source": source, "files": {k: v[0] for k, v in files.items() if v}}
+        docs["term_pages"] = doc_pages("term")
+        docs["safe_pages"] = doc_pages("safe") if files.get("safe") else []
+        docs["facts"] = step("model", parse.read_model)
+        docs["deck_pages"] = step("deck", parse.pdf_pages) if files.get("deck") else []
+        docs["cap"], docs["safe_terms"] = step(
+            "cap", lambda b: S.parse_cap_table(b.read().decode("utf-8-sig", errors="replace")))
+        if not any(h.cls == "common" for h in docs["cap"]):
+            raise ApiError(400, "bad_file", "The cap table needs at least one holder with cls 'common' (for example "
+                           "Founder A).", "Download the cap-table template to see the layout.")
+        if not sum(h.shares for h in docs["cap"]):
+            raise ApiError(400, "bad_file", "The cap table has no shares: every row has 0 in the shares column.",
+                           "Fill in the shares each holder owns today and upload it again.")
+        if not docs["facts"]:
+            self.note("No cash, burn or other metrics were found in the model: Round Check looks for labels such as "
+                      "'Cash' or 'Monthly burn' with a number to their right. You can type cash and burn on the "
+                      "Reveal step instead, and the deck-vs-model check will have less to compare.")
+        self.docs = docs
+        self.log = {**self.log, "files": docs["files"], "cap_table": [asdict(h) for h in docs["cap"]]}
+        return self.files_summary()
+
+    # ---------------------------------------------------------------- step 1: guesses (app.py 335-376)
+    def guesses_view(self) -> dict:
+        self.require(1)
+        cap = self.docs["cap"]
+        total = sum(h.shares for h in cap)
+        commons = list(dict.fromkeys(h.name for h in cap if h.cls == "common"))
+        holders = [{"name": n, "ownership_pct": sum(h.shares for h in cap if h.name == n) / total * 100}
+                   for n in commons]
+        return {"locked": self.locked_guesses(), "holders": holders,
+                "default_holder": "Founder A" if "Founder A" in commons else commons[0],
+                "example_values": dict(zip(("dilution_pts", "payout_20m", "runway_months"), EXAMPLE_GUESSES))}
+
+    def locked_guesses(self) -> dict | None:
+        g = self.log.get("guesses")
+        return g and {**g, "example_note": EXAMPLE_NOTE if g.get("example_values") else None}
+
+    def lock_guesses(self, holder: str, dil: float, pay: float, run: float) -> dict:
+        self.require(1)
+        if self.log.get("guesses"):
+            raise ApiError(409, "already_locked", "Your guesses are already locked and can no longer change.")
+        if holder not in {h.name for h in self.docs["cap"] if h.cls == "common"}:
+            raise bad(f"{holder} is not a common holder in your cap table.")
+        try:
+            g = S.lock_guesses(holder, dil, pay, run, example_values=(dil, pay, run) == EXAMPLE_GUESSES)
+        except ValueError as e:
+            raise bad(str(e)) from None
+        self.log = {**self.log, "guesses": g}
+        return self.locked_guesses()
+
+    # ---------------------------------------------------------------- step 2: terms (app.py 428-566)
+    def read_terms(self, pages, what, keys) -> list[Term]:
+        found = {t.key: t for t in self.run_extract(extract.extract_terms, pages, what)}
+        return [found.get(k) or Term(k, None, status="not_found", source="regex") for k in keys]
+
+    def missing_terms(self, terms: list[Term]) -> list[str]:
+        inst = next((t.value for t in terms if t.key == "instrument"), None)
+        try:
+            return list(extract.expected_missing(terms, inst))
+        except Exception:  # noqa: BLE001 - advisory: fall back to the maths' own needs
+            logging.exception("expected_missing failed")
+            need = NEEDED["safe" if str(inst or "").startswith("safe") else "priced"]
+            return [t.key for t in terms if t.status == "not_found" and t.key in need]
+
+    def doc_list(self) -> list[tuple[str, str, list[Term]]]:
+        f = self.docs["files"]
+        out = [("term", f["term"], self.terms)]
+        if self.docs["safe_pages"]:
+            out.append(("safe", f["safe"], self.safe_doc_terms))
+        return out
+
+    def terms_view(self) -> dict:
+        self.require(2)
+        has_safe = bool(self.docs["safe_pages"])
+        if self.terms is None or (has_safe and self.safe_doc_terms is None):
+            self.terms = self.read_terms(self.docs["term_pages"], "term sheet", TERM_KEYS)
+            if has_safe:
+                self.safe_doc_terms = self.read_terms(self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
+        docs = []
+        for kind, name, terms in self.doc_list():
+            groups = []
+            for gname, keys in TERM_GROUPS.items():
+                cards = [{"key": t.key, "label": TERM_LABELS.get(t.key, t.key), "input": input_kind(t.key),
+                          "options": [{"value": v, "label": lb} for v, lb in CHOICE_OPTS[t.key].items()]
+                          if t.key in CHOICE_OPTS else None,
+                          "value": t.value, "quote": t.quote or "", "page": t.page, "status": t.status,
+                          "source": t.source, "source_label": SOURCE_LABELS.get(t.source, t.source),
+                          "group_tick_ok": clean(t), "safe_only": t.key in SAFE_ONLY, "glossary": GLOSSARY.get(t.key)}
+                         for t in terms if t.key in keys]
+                if cards:
+                    groups.append({"name": gname, "terms": cards})
+            title = f"From the {'term sheet' if kind == 'term' else 'existing SAFE'} ({name})"
+            docs.append({"doc": kind, "filename": name, "title": title, "groups": groups})
+        missing = [k for _, _, ts in self.doc_list() for k in self.missing_terms(ts)]
+        rows = None
+        if self.confirmed:
+            rows = [{"document": name, "key": t.key, "label": TERM_LABELS.get(t.key, t.key), "value": t.value,
+                     "status": t.status, "page": t.page}
+                    for name, ts in self.confirmed_docs() for t in ts]
+        return {"confirmed": bool(self.confirmed), "missing": list(dict.fromkeys(TERM_LABELS.get(k, k) for k in missing)),
+                "documents": docs, "confirmed_terms": rows}
+
+    def confirmed_docs(self) -> list[tuple[str, list[Term]]]:
+        f = self.docs["files"]
+        return [(f["term"], self.confirmed)] + ([(f["safe"], self.safe_doc_confirmed)] if self.safe_doc_confirmed else [])
+
+    def _review(self, terms: list[Term], sub: dict):
+        """app.py term_cards without widgets: (values {key: (value, absent)}, unchecked labels, group ticks, n/a)."""
+        given = sub.get("values") or {}
+        group_ticks, own = set(sub.get("group_ticks") or []), set(sub.get("own_ticks") or [])
+        values, unchecked, ticks, na = {}, [], {}, set()
+        for gname, keys in TERM_GROUPS.items():
+            grouped = []
+            for t in [t for t in terms if t.key in keys]:
+                found = t.status != "not_found" and bool(t.quote)
+                inp = given.get(t.key)
+                val = coerce_input(t.key, inp["value"]) if inp is not None else t.value
+                absent = bool(inp and inp.get("not_in_document")) and not found
+                if t.key in SAFE_ONLY and not found and values.get("instrument", (None,))[0] == "priced":
+                    values[t.key] = (None, True)  # a SAFE-only term a priced document does not state
+                    na.add(t.key)
+                    continue
+                if clean(t) and _same(val, t.value):
+                    grouped.append(t.key)
+                    values[t.key] = (val, False)
+                    continue
+                values[t.key] = (val, absent)
+                if not (t.key in own and (val is not None or absent)):
+                    unchecked.append(TERM_LABELS.get(t.key, t.key))
+            if grouped:
+                if gname in group_ticks:
+                    ticks[gname] = grouped
+                else:
+                    unchecked += [TERM_LABELS[k] for k in grouped]
+        return values, unchecked, ticks, na
+
+    def confirm_terms(self, documents: dict) -> dict:
+        self.terms_view() if self.terms is None else self.require(2)
+        if self.confirmed:
+            raise ApiError(409, "already_locked", "Terms are already confirmed.", "Re-open them to change a value.")
+        reviews, unchecked = {}, []
+        for kind, name, terms in self.doc_list():
+            reviews[kind] = self._review(terms, documents.get(kind) or {})
+            unchecked += [f"{lb} ({name})" for lb in reviews[kind][1]]
+        if unchecked:
+            total = sum(len(ts) for _, _, ts in self.doc_list())
+            raise bad(f"{total - len(unchecked)} of {total} terms reviewed: tick each group and card first. "
+                      "There is no approve-all.", unchecked=unchecked)
+
+        def confirm(terms, values):
+            out = []
+            for t in terms:
+                val, absent = values[t.key]
+                if absent:
+                    out.append(Term(t.key, None, t.quote, t.page, "not_found", "founder"))
+                elif _same(val, t.value):
+                    out.append(Term(t.key, val, t.quote, t.page, "confirmed", t.source))
+                else:
+                    out.append(Term(t.key, val, t.quote, t.page, "edited", "founder"))
+            return out
+
+        self.confirmed = confirm(self.terms, reviews["term"][0])
+        self.safe_doc_confirmed = confirm(self.safe_doc_terms, reviews["safe"][0]) if "safe" in reviews else None
+        at, files = S.now_iso(), self.docs["files"]
+        names = {"term": files["term"], "safe": files.get("safe")}
+        by = {(names[k], key): "n/a for a priced round" for k, r in reviews.items() for key in r[3]}
+        by.update({(names[k], key): f"group tick: {g}" for k, r in reviews.items() for g, ks in r[2].items()
+                   for key in ks})
+        self.log = {**self.log,
+                    "terms": [{**asdict(t), "document": name, "confirmed_at": at,
+                               "checked_by": by.get((name, t.key), "own tick")}
+                              for name, ts in self.confirmed_docs() for t in ts],
+                    "term_group_ticks": [{"document": names[k], "group": g, "terms": ks, "at": at}
+                                         for k, r in reviews.items() for g, ks in r[2].items()]}
+        return self.terms_view()
+
+    def reopen_terms(self) -> dict:
+        self.require(2)
+        self.confirmed = self.safe_doc_confirmed = self.result = self.reveal_view = None
+        self.conflicts = self.clauses = self.wi_plan = self.wi_rows = None
+        self.unchecked, self.clause_cost20 = [], {}
+        self.log = {**self.log, "terms": [], "maths": None, "decisions": []}
+        return self.terms_view()
+
+    # ---------------------------------------------------------------- step 3: maths (app.py 575-691)
+    def compute(self, over: dict | None = None, safe_over: dict | None = None, drop_safes: bool = False) -> dict:
+        t = {**{x.key: x.value for x in self.confirmed}, **(over or {})}
+        cap, assumptions = list(self.docs["cap"]), []
+        amount = _num(t.get("investment_amount"))
+        inst = t.get("instrument") or ("safe_post" if t.get("valuation_cap") and not t.get("pre_money_valuation")
+                                       else "priced")
+        if not t.get("instrument"):
+            assumptions.append(f"No instrument was confirmed; calculated as: {CHOICE_OPTS['instrument'][inst]}.")
+
+        def need(*keys):
+            missing = [TERM_LABELS[k] for k in keys if _num(t.get(k)) is None]
+            if missing:
+                raise needs(f"The maths needs: {', '.join(missing)}.", missing=missing)
+
+        pending = [] if drop_safes else [h for h in cap if h.cls == "safe" and h.shares <= 0]
+        base = [h for h in cap if not (h.cls == "safe" and h.shares <= 0)]
+        doc = {**{x.key: x.value for x in self.safe_doc_confirmed or []}, **(safe_over or {})}
+        earlier = []
+        pre_doc = doc.get("instrument") == "safe_pre"
+        safe_terms = self.docs["safe_terms"]
+        pre_amounts = ([h.invested for h in pending if pre_doc and h.name not in safe_terms]
+                       + ([amount] if inst == "safe_pre" and amount else []))
+        for h in pending:
+            known = safe_terms.get(h.name)
+            scap = (known or {}).get("valuation_cap") or _num(doc.get("valuation_cap")) or self.safe_caps.get(h.name)
+            if not scap:
+                raise ApiError(422, "needs_input", f"{h.name} holds a SAFE with no shares yet. Enter its valuation cap "
+                               "so it can be converted in this round.", "Type the cap from that SAFE document.",
+                               safe_cap_holders=[h.name])
+            disc = known["discount"] if known else (_num(doc.get("discount")) or 0.0)
+            if safe_over and "discount" in safe_over:
+                disc = safe_over["discount"]
+            if pre_doc and not known:
+                scap = maths.effective_post_money_cap(scap, pre_amounts)
+                assumptions.append(f"{h.name}'s SAFE is pre-money: approximate. Calculated as post-money with an "
+                                   f"effective cap of €{scap:,.0f} (pre-money cap + all pre-money SAFE amounts).")
+            earlier.append((h.name, h.invested, scap, disc))
+            src = "the cap table" if known else ("the existing SAFE document" if _num(doc.get("valuation_cap"))
+                                                 else "the value you typed")
+            assumptions.append(f"{h.name}'s SAFE (€{h.invested:,.0f}, cap €{scap:,.0f}"
+                               + (f", discount {disc:.0%}" if disc else "") + f", from {src}) converts in this round.")
+
+        if inst.startswith("safe"):
+            need("investment_amount", "valuation_cap")
+            vcap = float(t["valuation_cap"])
+            if inst == "safe_pre":
+                vcap = maths.effective_post_money_cap(vcap, pre_amounts)
+                assumptions.append(f"Pre-money SAFE: approximate. Calculated as a post-money SAFE with an effective "
+                                   f"cap of €{vcap:,.0f} (pre-money cap €{float(t['valuation_cap']):,.0f} + all "
+                                   f"pre-money SAFE amounts €{sum(pre_amounts):,.0f}).")
+            res = maths.convert_post_money_safes(base, [*earlier, ("New SAFE investor", amount, vcap,
+                                                                   _num(t.get("discount")) or 0.0)])
+        else:
+            need("investment_amount", "pre_money_valuation")
+            pre = float(t["pre_money_valuation"])
+            pool = _num(t.get("option_pool_post_pct"))
+            liq = _num(t.get("liq_pref_multiple"))
+
+            def run(round_price):
+                conv = maths.convert_post_money_safes(base, earlier, round_price) if earlier else None
+                out = maths.priced_round(conv.post if conv else base, pre, amount, pool or 0.0,
+                                         1.0 if liq is None else liq, bool(t.get("participating")),
+                                         _num(t.get("participation_cap_multiple")))
+                out.notes = (conv.notes if conv else []) + out.notes
+                return out
+
+            res = run(None)
+            if any(d for *_, d in earlier):
+                # shortcut: one re-run with the round price from the cap-only pass; exact when the cap applies
+                res = run(res.price_per_share)
+            if pool is None:
+                assumptions.append("No option-pool target in the document: no pool top-up calculated.")
+            if liq is None:
+                assumptions.append("No liquidation preference in the document: calculated as 1x non-participating.")
+        holder = self.log["guesses"]["holder"]
+        table = maths.waterfall_table(res.post, EXITS)
+        total = sum(h.shares for h in self.docs["cap"])
+        before = {}
+        for h in self.docs["cap"]:
+            before[h.name] = before.get(h.name, 0.0) + h.shares / total
+        return {"instrument": inst, "res": res, "holder": holder, "table": table, "assumptions": assumptions,
+                "facts": {f.metric: f for f in self.docs["facts"]}, "amount": amount, "before": before,
+                "dilution_pts": maths.dilution(before, res.ownership_after, holder) * 100,
+                "payout_20m": next(row for row in table if row["exit"] == 20e6).get(holder, 0.0)}
+
+    def driver_paths(self, r: dict, runway, burn) -> dict:
+        no_pref = {"liq_pref_multiple": 0.0, "participating": False, "participation_cap_multiple": None}
+        if r["instrument"] == "priced":
+            layers = [("the new investor's stake", self.compute({**no_pref, "option_pool_post_pct": 0.0}, drop_safes=True)),
+                      ("the earlier SAFE converting", self.compute({**no_pref, "option_pool_post_pct": 0.0})),
+                      ("the option-pool top-up", self.compute(no_pref)),
+                      ("the liquidation preference and participation", r)]
+        else:
+            layers = [("the new SAFE", self.compute(drop_safes=True)), ("the earlier SAFE converting", r)]
+        own0 = r["before"].get(r["holder"], 0.0)
+        out = {"dilution_pts": (0.0, [(n, x["dilution_pts"]) for n, x in layers]),
+               "payout_20m": (own0 * 20e6, [(n, x["payout_20m"]) for n, x in layers])}
+        if runway is not None:
+            out["runway_months"] = (0.0, [("the new money from this round", r["amount"] / burn),
+                                          ("the cash already in the bank", runway)])
+        return out
+
+    def reveal(self, safe_caps: dict, cash_typed, burn_typed) -> dict:
+        self.require(3)
+        self.safe_caps.update({k: float(v) for k, v in (safe_caps or {}).items() if v})
+        r = self.compute()
+        res, g, f = r["res"], self.log["guesses"], r["facts"]
+        cash = f["cash"].value if "cash" in f else cash_typed
+        burn = f["monthly_burn"].value if "monthly_burn" in f else burn_typed
+        runway = maths.runway_months(cash, r["amount"], burn) if cash is not None and burn else None
+        r["runway_months"] = runway
+        specs = [("dilution_pts", "Your dilution", "pts", g["dilution_pts"], r["dilution_pts"]),
+                 ("payout_20m", "Your payout at a €20M exit", "EUR", g["payout_20m"], r["payout_20m"]),
+                 ("runway_months", "Runway after the round", "months", g["runway_months"], runway)]
+        try:
+            paths = self.driver_paths(r, runway, burn)
+        except (ValueError, ApiError):  # attribution is extra: the reveal still shows without it
+            logging.exception("Guess-gap attribution failed")
+            paths = {}
+        gaps, gap_log, gloss = [], [], {}
+        for key, label, unit, guess, actual in specs:
+            why = S.gap_driver(guess, *paths[key]) if key in paths and actual is not None else None
+            rel = off_by(guess, actual)
+            gaps.append({"metric": key, "label": label, "unit": unit, "guess": guess, "maths": actual,
+                         "gap": None if actual is None else guess - actual, "off_rel": rel, "far_off": far_off(rel),
+                         "matches": actual is not None and abs(guess - actual) < 1e-9,
+                         "main_driver": why and why["driver"], "driver_share": why["share"] if why else 0.0,
+                         "parts": why["parts"] if why else []})
+            gap_log.append({"metric": key, "guess": guess, "maths": actual,
+                            "gap": None if actual is None else guess - actual,
+                            "main_driver": why and why["driver"], "driver_share": why and why["share"],
+                            "terms": why and why["parts"]})
+            k = next((k for w, k in (("pool", "option_pool_post_pct"), ("preference", "liq_pref_multiple"))
+                      if why and why["driver"] and w in why["driver"]), None)
+            if k:
+                gloss[k] = GLOSSARY[k]
+        before = r["before"]
+        names = list(dict.fromkeys([*before, *res.ownership_after]))
+        doc = (maths.__doc__ or "").split("Modelling choices", 1)
+        view = {
+            "instrument": r["instrument"], "holder": r["holder"],
+            "far_count": sum(x["far_off"] for x in gaps),
+            "example_note": EXAMPLE_NOTE if g.get("example_values") else None,
+            "gaps": gaps, "assumptions": r["assumptions"],
+            "ownership": [{"holder": n, "before_pct": before.get(n, 0) * 100,
+                           "after_pct": res.ownership_after.get(n, 0) * 100,
+                           "change_pts": (res.ownership_after.get(n, 0) - before.get(n, 0)) * 100} for n in names],
+            "waterfall": {"exits": EXITS, "rows": [{"exit": row["exit"],
+                                                     "payouts": {k: v for k, v in row.items() if k != "exit"}}
+                                                    for row in r["table"]]},
+            "runway": {"cash": cash, "monthly_burn": burn, "amount": r["amount"], "months": runway,
+                       "new_money_months": r["amount"] / burn if burn and r["amount"] else None,
+                       "cells": [f"{METRIC_LABELS[m]}: {f[m].cell}" for m in ("cash", "monthly_burn") if m in f],
+                       "missing": [m for m, v in (("cash", cash), ("monthly_burn", burn)) if v is None]},
+            "price_per_share": res.price_per_share, "new_pool_shares": res.new_pool_shares, "notes": res.notes,
+            "modelling_choices": doc[1].split(":", 1)[-1].strip() if len(doc) == 2 else "",
+            "glossary": gloss,
+        }
+        self.result, self.reveal_view = r, view
+        self.log = {**self.log, "maths": {
+            "instrument": r["instrument"], "holder": r["holder"], "dilution_pts": r["dilution_pts"],
+            "payout_20m": r["payout_20m"], "runway_months": runway, "price_per_share": res.price_per_share,
+            "new_pool_shares": res.new_pool_shares, "ownership_before": before,
+            "ownership_after": res.ownership_after, "waterfall": r["table"], "assumptions": r["assumptions"],
+            "notes": res.notes}, "guess_gaps": gap_log}
+        return view
+
+    # ---------------------------------------------------------------- decisions (app.py 826-856)
+    def decision_for(self, kind: str, subject: str) -> dict | None:
+        return next((d for d in self.log["decisions"] if d["kind"] == kind and d["subject"] == subject), None)
+
+    def decide(self, kind: str, subjects: list[str], items: list, subject: str, choice: str, reason: str,
+               extra) -> dict:
+        if subject not in subjects:
+            raise bad(f"There is no item called {subject!r} to decide here.", subjects=subjects)
+        if subject in S.decided(self.log, kind):
+            raise ApiError(409, "already_locked", f"{subject} is already decided.")
+        try:
+            self.log = S.add_decision(self.log, kind, subject, choice or "", reason, extra(items[subjects.index(subject)]))
+        except ValueError as e:
+            raise bad(str(e)) from None
+        return self.log["decisions"][-1]
+
+    # ---------------------------------------------------------------- step 4: conflicts (app.py 859-900)
+    def ensure_conflicts(self):
+        if self.conflicts is not None:
+            return
+        if not self.docs["deck_pages"]:
+            self.conflicts = []
+            return
+        claims = self.run_extract(extract.extract_claims, self.docs["deck_pages"], "deck")
+        self.conflicts = reconcile.reconcile(claims, self.docs["facts"], self.confirmed)
+        self.unchecked = reconcile.unchecked(claims, self.docs["facts"], self.confirmed)
+        self.log = {**self.log, "not_checked": self.unchecked}
+
+    def conflict_subjects(self) -> list[str]:
+        return subjects_for([METRIC_LABELS.get(c.metric, c.metric) for c in self.conflicts])
+
+    def conflicts_view(self) -> dict:
+        self.require(4)
+        self.ensure_conflicts()
+        subs = self.conflict_subjects()
+        items = [{"subject": s, "metric": c.metric, "label": METRIC_LABELS.get(c.metric, c.metric),
+                  "severity": c.severity, "severity_label": SEVERITY.get(c.severity, "small gap"),
+                  "deck_value": c.deck_value, "deck_quote": c.deck_quote or "", "deck_page": c.deck_page,
+                  "model_value": c.model_value, "model_cell": c.model_cell or "", "explanation": c.explanation,
+                  "context": c.context or "", "basis_differs": bool(c.basis_differs),
+                  "decision": self.decision_for("conflict", s)} for s, c in zip(subs, self.conflicts)]
+        return {"deck_uploaded": bool(self.docs["deck_pages"]),
+                "not_checked": [METRIC_LABELS.get(m, m) for m in self.unchecked],
+                "choices": [{"value": k, "label": v} for k, v in S.CHOICES["conflict"].items()], "items": items,
+                "decided": sum(i["decision"] is not None for i in items), "total": len(items)}
+
+    def decide_conflict(self, subject, choice, reason, cell) -> dict:
+        self.require(4)
+        self.ensure_conflicts()
+        return self.decide("conflict", self.conflict_subjects(), self.conflicts, subject, choice, reason,
+                           lambda c: {"deck_quote": c.deck_quote, "deck_page": c.deck_page, "model_cell": c.model_cell,
+                                      "deck_value": c.deck_value, "model_value": c.model_value, "context": c.context,
+                                      **({"model_cell_to_fix": cell.strip()} if cell else {})})
+
+    # ---------------------------------------------------------------- step 5: clauses (app.py 903-988)
+    def clause_cost(self, c) -> str:
+        swap = CL.standard_swap(c.clause)
+        r0 = self.result
+        if not (c.differs and swap and r0):
+            return ""
+        over, label = swap
+        holder, scenario = r0["holder"], ""
+        try:
+            if "anti_dilution" in over:  # only visible in a down round: model one next to the other
+                if r0["instrument"] != "priced":
+                    return ""
+                res = r0["res"]
+                kw = {"conversion_price": res.price_per_share, "new_amount": r0["amount"]}
+                a = maths.down_round(res.post, "Investor 1", method="full_ratchet", **kw)
+                b = maths.down_round(res.post, "Investor 1", method="broad_weighted", **kw)
+                t0, t1, own0, own1 = (maths.waterfall_table(a.post, EXITS), maths.waterfall_table(b.post, EXITS),
+                                      a.ownership_after, b.ownership_after)
+                scenario = (f" (scenario: a next round at half this round's price raising another "
+                            f"EUR {r0['amount']:,.0f})")
+            else:
+                r1 = self.compute(None, over) if c.clause.endswith("(existing SAFE)") else self.compute(over)
+                t0, t1, own0, own1 = r0["table"], r1["table"], r0["res"].ownership_after, r1["res"].ownership_after
+        except (ValueError, ApiError):
+            logging.exception("Clause cost for %s could not be computed", c.clause)
+            return ""
+        deltas = [(x["exit"], y.get(holder, 0.0) - x.get(holder, 0.0)) for x, y in zip(t0, t1)]
+        if not scenario:  # the down-round scenario is not this round: kept out of the report's 20M total
+            self.clause_cost20[c.clause] = dict(deltas).get(20e6)
+        return CL.cost_line(label, holder, deltas, (own1.get(holder, 0.0) - own0.get(holder, 0.0)) * 100, scenario)
+
+    def ensure_clauses(self):
+        if self.clauses is None:
+            self.clause_cost20 = {}
+            self.clauses = [replace(c, cost=self.clause_cost(c)) for c in
+                            CL.compare(self.confirmed) + [replace(c, clause=f"{c.clause} (existing SAFE)")
+                                                          for c in CL.compare(self.safe_doc_confirmed or [])]]
+
+    def differing(self) -> list:
+        return [c for c in self.clauses if c.differs]
+
+    def clauses_view(self) -> dict:
+        self.require(5)
+        self.ensure_clauses()
+        diff = self.differing()
+        subs = subjects_for([c.clause for c in diff])
+        ack = next((d for d in self.log["decisions"] if d["kind"] == "ack"), None)
+        gl = lambda c: GLOSSARY.get(CLAUSE_KEYS.get(c.clause.replace(" (existing SAFE)", "")))  # noqa: E731
+        items = [{"subject": s, "clause": c.clause, "standard": c.standard, "standard_source": c.standard_source,
+                  "found_quote": c.found_quote or "", "page": c.page, "what_changes": c.what_changes,
+                  "cost": c.cost, "cost_20m": self.clause_cost20.get(c.clause) if c.cost else None,
+                  "glossary": gl(c), "decision": self.decision_for("clause", s)} for s, c in zip(subs, diff)]
+        return {"choices": [{"value": k, "label": v} for k, v in S.CHOICES["clause"].items()],
+                "matching": [{"clause": c.clause, "page": c.page, "what_changes": c.what_changes, "glossary": gl(c)}
+                             for c in self.clauses if not c.differs],
+                "acknowledged_at": ack and ack["at"], "differing": items,
+                "decided": sum(i["decision"] is not None for i in items), "total": len(items)}
+
+    def acknowledge(self) -> dict:
+        self.require(5)
+        self.ensure_clauses()
+        matching = [c.clause for c in self.clauses if not c.differs]
+        if not matching:
+            raise bad("No clause matches the public standard, so there is nothing to acknowledge.")
+        if S.acknowledged(self.log):
+            raise ApiError(409, "already_locked", "The matching clauses are already acknowledged.")
+        self.log = S.acknowledge_matching(self.log, matching)
+        return self.log["decisions"][-1]
+
+    def decide_clause(self, subject, choice, reason) -> dict:
+        self.require(5)
+        self.ensure_clauses()
+        diff = self.differing()
+        return self.decide("clause", subjects_for([c.clause for c in diff]), diff, subject, choice, reason,
+                           lambda c: {"quote": c.found_quote, "page": c.page, "what_changes": c.what_changes,
+                                      "standard_source": c.standard_source, "differs": c.differs, "cost": c.cost})
+
+    # ---------------------------------------------------------------- step 6a: what-if agent (app.py 992-1051)
+    def _current(self):
+        return {x.key: x.value for x in self.confirmed}, self.result["instrument"], self.result["holder"]
+
+    def plan_view(self) -> dict | None:
+        p = self.wi_plan
+        if p is None:
+            return None
+        inst = self.result["instrument"]
+        return {"plan_id": self.wi_id, "source": p.source, "source_label": PLAN_SOURCES.get(p.source, p.source),
+                "scenarios": [{"name": sc.name, "changes": [{"key": c.key, "value": c.value,
+                                                             "description": W.describe(c.key, c.value),
+                                                             "from_question": c.from_question} for c in sc.changes]}
+                              for sc in p.scenarios],
+                "problems": list(p.problems),
+                "placeholder": ("What if the cap is 12M with no discount?" if inst.startswith("safe")
+                                else "What if participation is capped at 2x, or 1x non-participating?")}
+
+    def whatif_plan(self, question: str) -> dict:
+        self.require(6)
+        cur, inst, _ = self._current()
+        use = self.use_llm()
+        self.wi_plan = W.plan(question, inst, cur, use_llm=use,
+                              **({"call_log": self.calls, **self.llm_kwargs()} if use else {}))
+        self.wi_id, self.wi_rows, self.wi_question = self.wi_id + 1, None, question
+        return self.plan_view()
+
+    def results_view(self) -> dict | None:
+        if self.wi_rows is None:
+            return None
+        holder = self.result["holder"]
+        rows = []
+        for r in self.wi_rows:
+            ok = "error" not in r
+            rows.append({"name": r["name"], "changes": r["changes"],
+                         "ownership": r.get("ownership"), "ownership_delta_pts": r.get("ownership_delta_pts"),
+                         "payout_deltas": [{"exit": e, "delta": d} for e, d in r.get("payout_deltas", {}).items()],
+                         "effect": W.effect_line(r, holder), "error": None if ok else r["error"],
+                         "decision": self.decision_for("whatif", r["name"]) if ok else None})
+        return {"holder": holder, "base_ownership": self.result["res"].ownership_after.get(holder, 0.0),
+                "exits": EXITS, "rows": rows}
+
+    def whatif_run(self, plan_id: int, confirmed: bool) -> dict:
+        self.require(6)
+        if self.wi_plan is None or plan_id != self.wi_id:
+            raise ApiError(409, "stale_plan", "This plan is not the latest one.", "Read the latest plan and confirm it.")
+        if not confirmed:
+            raise bad("Tick 'These are the changes I meant' first.")
+        if not self.wi_plan.scenarios:
+            raise bad("The plan has no scenario to calculate.", "Ask the question again with a term change.")
+        self.wi_rows = W.run(self.wi_plan.scenarios, self.compute, self.result, self.result["holder"], EXITS)
+        return self.results_view()
+
+    def whatif_decide(self, subject, choice, reason) -> dict:
+        self.require(6)
+        good = [r for r in self.wi_rows or [] if "error" not in r]
+        holder = self.result["holder"]
+        return self.decide("whatif", subjects_for([r["name"] for r in good]), good, subject, choice, reason,
+                           lambda r: {"changes": r["changes"], "effect": W.effect_line(r, holder),
+                                      "question": self.wi_question})
+
+    def sensitivity(self) -> dict:
+        self.require(6)
+        cur, inst, holder = self._current()
+        rows = W.sensitivity(self.compute, self.result, inst, cur, holder, 20e6)
+        return {"holder": holder, "exit": 20e6,
+                "rows": [{"name": r["name"], "payout_delta": r["payout_deltas"][20e6],
+                          "ownership_delta_pts": r["ownership_delta_pts"]} for r in rows]}
+
+    # ---------------------------------------------------------------- step 6: report (app.py 1055-1137)
+    def report(self) -> dict:
+        self.require(6)
+        m, g = self.log.get("maths") or {}, self.log["guesses"]
+        differing = [c.clause for c in self.clauses or [] if c.differs]
+        costed = {k: self.clause_cost20[k] for k in differing if self.clause_cost20.get(k) is not None}
+        drivers = {x["metric"]: x.get("main_driver") for x in self.log.get("guess_gaps") or []}
+        rows = S.guess_gaps(g, m)
+        return {
+            "holder": g["holder"],
+            "summary": {"dilution_pts": m.get("dilution_pts"), "payout_20m": m.get("payout_20m"),
+                        "runway_months": m.get("runway_months"), "conflicts": len(self.conflicts or []),
+                        "differing_clauses": len(differing),
+                        "standard_terms_delta_20m": sum(costed.values()) if costed else None,
+                        "costed_clauses": len(costed), "not_costed": [k for k in differing if k not in costed],
+                        "example_note": EXAMPLE_NOTE if g.get("example_values") else None},
+            "guess_gaps": [{**r, "main_driver": drivers.get(k)}
+                           for r, k in zip(rows, ("dilution_pts", "payout_20m", "runway_months"))],
+            "decisions": [{"type": d["Type"], "item": d["Item"], "choice": d["Your choice"], "reason": d["Reason"],
+                           "at": d["At (UTC)"]} for d in S.decisions_table(self.log)],
+            "negotiate_markdown": S.negotiate_markdown(self.log),
+            "ai_calls": [asdict(c) for c in self.calls],
+            "decision_count": len(self.log["decisions"]),
+        }
+
+    def negotiate_md(self) -> str:
+        self.require(6)
+        return S.negotiate_markdown(self.log)
+
+    def log_json(self) -> str:
+        self.require(6)
+        return S.to_json({**self.log, "ai_calls": [asdict(c) for c in self.calls], "notices": self.notices,
+                          "disclaimer": FOOTER, "exported_at": S.now_iso()})
+
+
+# ---------------------------------------------------------------- session store
+class Store:
+    """shortcut: in-memory, single worker, lost on restart; move to Redis if this ever runs on more than one worker."""
+    MAX, IDLE = 200, 2 * 3600
+
+    def __init__(self):
+        self.items: OrderedDict[str, Session] = OrderedDict()
+        self.lock = threading.Lock()
+
+    def create(self) -> Session:
+        s = Session()
+        with self.lock:
+            self._evict()
+            self.items[s.id] = s
+        return s
+
+    def get(self, sid: str) -> Session:
+        with self.lock:
+            self._evict()
+            s = self.items.get(sid)
+            if s is None:
+                raise ApiError(404, "session_not_found", "This session has expired or does not exist.",
+                               "Start again with the sample company or your files.")
+            self.items.move_to_end(sid)
+            s.touched = time.time()
+            return s
+
+    def drop(self, sid: str):
+        with self.lock:
+            self.items.pop(sid, None)
+
+    def _evict(self):
+        now = time.time()
+        for sid in [k for k, s in self.items.items() if now - s.touched > self.IDLE]:
+            del self.items[sid]
+        while len(self.items) >= self.MAX:
+            self.items.popitem(last=False)

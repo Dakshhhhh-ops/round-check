@@ -7,3 +7,5 @@ __pycache__
 .env
 .streamlit/secrets.toml
 uploads
+web/frontend/node_modules
+web/frontend/dist

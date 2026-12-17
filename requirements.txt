@@ -6,3 +6,6 @@ requests>=2.31
 pandas>=2.0
 altair>=5
 fpdf2>=2.7
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
