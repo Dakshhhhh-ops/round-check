@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import io
 import logging
+import os
 import re
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -19,6 +20,9 @@ ROOT = Path(__file__).parent
 SAMPLE = ROOT / "sample"
 STEPS = ["Files", "Your guesses", "Confirm terms", "Reveal", "Conflicts", "Clauses", "Report"]
 EXITS = [2e6, 5e6, 10e6, 20e6, 50e6]
+# Editable starting values so the form is never blank; the log records whether the founder changed them
+EXAMPLE_GUESSES = (10.0, 5_000_000.0, 12.0)
+EXAMPLE_NOTE = "Your guesses were the example values, not your own, so these gaps say little about your intuition."
 FOOTER = "Not legal or financial advice. Round Check shows facts and quotes; you decide."
 
 TERM_LABELS = {
@@ -34,6 +38,7 @@ CHOICE_OPTS = {
     "instrument": {"priced": "Priced round", "safe_post": "Post-money SAFE", "safe_pre": "Pre-money SAFE"},
     "anti_dilution": {"broad_weighted": "Broad-based weighted average", "full_ratchet": "Full ratchet", "none": "None"},
 }
+SOURCE_LABELS = {"regex": "pattern matching", "llm": "an AI model", "founder": "you"}
 BOOL_KEYS = {"participating", "pro_rata", "mfn"}
 INT_KEYS = {"board_seats_investor", "founder_vesting_months"}
 PCT_KEYS = {"discount", "option_pool_post_pct"}
@@ -69,6 +74,15 @@ TERM_GROUPS = {
 NEEDED = {"priced": ("investment_amount", "pre_money_valuation", "option_pool_post_pct", "liq_pref_multiple"),
           "safe": ("investment_amount", "valuation_cap")}
 EXPLAINED: set[str] = set()  # the script re-runs on every interaction, so this resets per screen
+MAX_MB = 20  # same as server.maxUploadSize in .streamlit/config.toml; checked again here for direct uploads
+# Readable contrast: Streamlit draws captions and quotes at 60 % opacity (about 4.2:1 on this background).
+# #52606D on #FAFAF7 is about 6.1:1, above WCAG AA for 14 px text.
+CSS = """<style>
+[data-testid="stCaptionContainer"] { opacity: 1 !important; color: #52606D !important; }
+[data-testid="stMarkdownContainer"] blockquote { border-left-color: #2F5D8A !important; }
+[data-testid="stMarkdownContainer"] blockquote, [data-testid="stMarkdownContainer"] blockquote * {
+  color: #1F2933 !important; opacity: 1 !important; }
+</style>"""
 
 st.set_page_config(page_title="Round Check", page_icon=":material/fact_check:", layout="centered")
 ss = st.session_state
@@ -87,6 +101,11 @@ def mod(name: str):
 
 def eur(x) -> str:
     return "not computed" if x is None else f"€{x:,.0f}"
+
+
+def eur_short(x) -> str:
+    """Compact EUR for wide tables, so 6 columns fit a phone screen."""
+    return (f"€{x / 1e6:.1f}M" if abs(x) >= 1e6 else f"€{x / 1e3:.0f}k" if abs(x) >= 1e3 else f"€{x:,.0f}")
 
 
 def num(x) -> str:
@@ -115,6 +134,44 @@ def note(msg: str):
 def init():
     for k, v in DEFAULTS.items():
         ss.setdefault(k, v() if callable(v) else v)
+    if "no_llm" not in ss:  # no key anywhere: start in No-LLM mode instead of trying providers that cannot answer
+        ss.no_llm = not hosted_providers()
+
+
+CAP_TEMPLATE = ("name,cls,shares,invested,valuation_cap,discount\n"
+                "Founder A,common,4500000,0,,\nFounder B,common,4500000,0,,\nESOP,pool,1000000,0,,\n"
+                "Angel 1,safe,0,250000,6000000,0.2\n")
+
+
+def hosted_providers() -> list[str]:
+    """Free hosted providers with a key: typed in the sidebar, an environment variable or st.secrets."""
+    try:
+        llm = mod("llm")
+        keys = llm_kwargs()["api_keys"]
+        return list(dict.fromkeys(n for n, _, _, env in llm.PROVIDERS if env and llm._key(n, env, keys)))
+    except Exception:  # advisory only
+        logging.exception("Could not check the AI keys")
+        return []
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def ollama_running() -> bool:
+    """1 s probe, cached for a minute: on Streamlit Community Cloud there is no Ollama and this is False."""
+    try:
+        return mod("llm").ollama_up()
+    except Exception:
+        return False
+
+
+def reading_mode() -> str:
+    if ss.get("no_llm"):
+        return "No-LLM mode: documents are read by pattern matching on this server; no text goes to an AI model."
+    if ss.get("local_only"):
+        return "Local only: documents are read by Ollama on this computer; no text leaves it."
+    hosted = hosted_providers()
+    if hosted:
+        return (f"Free AI models ({', '.join(hosted)}) read the documents; pattern matching is the fallback.")
+    return ("No AI key is set up, so documents will be read by pattern matching only (the same as No-LLM mode).")
 
 
 # safe_doc_*: the optional existing-SAFE document; calls: this session's AI call log
@@ -145,7 +202,7 @@ def run_extract(fn, pages: list[str], what: str):
         if not use_llm:
             raise
         logging.exception("AI extraction of the %s failed", what)
-        note(f"AI reading of the {what} failed ({type(e).__name__}); Round Check switched to regex mode. "
+        note(f"AI reading of the {what} failed ({type(e).__name__}); Round Check switched to pattern matching. "
              "Check each value against its quote.")
         return fn(pages, use_llm=False)
     for w in warnings:  # "no LLM answered" is covered by the friendlier note below
@@ -156,14 +213,14 @@ def run_extract(fn, pages: list[str], what: str):
         err = getattr(c, "note", "") or c.error
         why = ("rate-limited (429)" if "429" in err else "not reachable" if "connect" in err.lower()
                else f"failed ({err[:60]})")
-        then = "used the next provider" if any(x.ok for x in new) else "used regex"
+        then = "used the next provider" if any(x.ok for x in new) else "used pattern matching"
         note(f"Reading the {what}: {c.provider} {why}; {then}.")
     if use_llm and not any(c.ok for c in calls[n0:]):
         last = calls[-1] if len(calls) > n0 else None  # raw errors stay in the AI call log on the Report step
         why = ("no AI provider is set up" if last is None
                else "Ollama is not running on this computer" if last.provider == "ollama"
                and "connect" in last.error.lower() else f"{last.provider} returned an error")
-        note(f"AI reading of the {what} was not available ({why}), so Round Check used regex matching only. "
+        note(f"AI reading of the {what} was not available ({why}), so Round Check used pattern matching only. "
              "Check each value against its quote. To use AI, add a free key in the sidebar or start Ollama.")
     return out
 
@@ -173,17 +230,26 @@ def read_docs(files: dict, source: str):
     """files: kind -> (filename, bytes). Parses in memory; bytes are not kept."""
     parse = mod("parse")
     docs = {"source": source, "files": {k: v[0] for k, v in files.items() if v}}
+    fix = "Fix the file and upload it again, or try the sample company to see how Round Check works."
+    # the uploaders' type= lists already refuse wrong extensions, in the browser and on the server
+    for name, data in [v for v in files.values() if v]:
+        if not data:
+            raise Friendly(f"{name} is empty (0 bytes). {fix}")
+        if len(data) > MAX_MB * 1024 * 1024:
+            raise Friendly(f"{name} is {len(data) / 1024 / 1024:.0f} MB; the limit is {MAX_MB} MB per file. "
+                           "Save a smaller copy (for example without embedded images) and upload it again.")
 
     def step(kind, fn):
         name = files[kind][0]
         try:
             return fn(io.BytesIO(files[kind][1]))
         except (ValueError, KeyError) as e:
-            raise Friendly(f"Could not read {name}: {e}") from None
+            raise Friendly(f"Could not read {name}: {e} {fix}") from None
         except Exception:
             logging.exception("Could not read %s", name)
-            raise Friendly(f"Could not read {name}. Check it is a valid, unprotected "
-                           f"{Path(name).suffix.upper().lstrip('.')} file and try again.") from None
+            raise Friendly(f"Could not read {name}. It may be damaged or password-protected: open it, save a "
+                           f"fresh copy as {Path(name).suffix.upper().lstrip('.')} and upload it again. "
+                           "Or try the sample company first.") from None
 
     def doc_pages(kind):
         return step(kind, parse.docx_pages if files[kind][0].lower().endswith(".docx") else parse.pdf_pages)
@@ -195,10 +261,15 @@ def read_docs(files: dict, source: str):
     docs["cap"], docs["safe_terms"] = step(
         "cap", lambda b: S.parse_cap_table(b.read().decode("utf-8-sig", errors="replace")))
     if not any(h.cls == "common" for h in docs["cap"]):
-        raise Friendly("The cap table needs at least one holder with cls 'common' (for example Founder A).")
+        raise Friendly("The cap table needs at least one holder with cls 'common' (for example Founder A). "
+                       "Download the cap-table template on this page to see the layout.")
+    if not sum(h.shares for h in docs["cap"]):
+        raise Friendly("The cap table has no shares: every row has 0 in the shares column. "
+                       "Fill in the shares each holder owns today and upload it again.")
     if not docs["facts"]:
-        note("No cash, burn or other metrics were found in the model by label search. "
-             "You can type cash and burn on the Reveal step.")
+        note("No cash, burn or other metrics were found in the model: Round Check looks for labels such as "
+             "'Cash' or 'Monthly burn' with a number to their right. You can type cash and burn on the Reveal "
+             "step instead, and the deck-vs-model check will have less to compare.")
     ss.docs = docs
     ss.log = {**ss.log, "files": docs["files"], "cap_table": [asdict(h) for h in docs["cap"]]}
 
@@ -216,23 +287,26 @@ def step_files():
             reset_all()
             st.rerun()
         return
+    if st.button("Try the sample company", type="primary", width="stretch"):
+        names = {"term": "term_sheet.pdf", "safe": "safe.pdf", "model": "model.xlsx", "deck": "deck.pdf",
+                 "cap": "cap_table.csv"}
+        missing = [n for n in names.values() if not (SAMPLE / n).exists()]
+        if missing:
+            raise Friendly(f"Sample files are missing ({', '.join(missing)}). "
+                           "Run `python sample/make_sample.py` once, then try again.")
+        read_docs({k: (n, (SAMPLE / n).read_bytes()) for k, n in names.items()}, "sample company")
+        ss.step = 1  # one click from the opening screen to the first checkpoint
+        st.rerun()
+    st.caption("Nordlys Robotics SAS is made up: a seed term sheet, an earlier SAFE held by Angel 1, a financial "
+               "model, a pitch deck and a cap table. No upload or key needed; about 7 short steps.")
     st.write("Round Check reads your round documents, then asks you to guess the key numbers before it shows "
              "the maths. You check every value it reads and make every decision yourself.")
-    mode = st.radio("How do you want to start?",
-                    ["Try the sample company (Nordlys Robotics, synthetic)", "Upload my own files"])
-    if mode.startswith("Try"):
-        st.caption("Nordlys Robotics SAS is made up: a seed term sheet, an earlier SAFE held by Angel 1, a financial "
-                   "model, a pitch deck and a cap table.")
-        if st.button("Load the sample company", type="primary"):
-            names = {"term": "term_sheet.pdf", "safe": "safe.pdf", "model": "model.xlsx", "deck": "deck.pdf",
-                     "cap": "cap_table.csv"}
-            missing = [n for n in names.values() if not (SAMPLE / n).exists()]
-            if missing:
-                raise Friendly(f"Sample files are missing ({', '.join(missing)}). "
-                               "Run `python sample/make_sample.py` once, then try again.")
-            read_docs({k: (n, (SAMPLE / n).read_bytes()) for k, n in names.items()}, "sample company")
-            st.rerun()
-        return
+    st.caption(f"Reading mode: {reading_mode()} Change it in the sidebar (on a phone, the » button at the top left).")
+    with st.expander("Or upload your own files"):
+        upload_form()
+
+
+def upload_form():
     term = st.file_uploader("Term sheet or SAFE (PDF or DOCX)", type=["pdf", "docx"])
     model = st.file_uploader("Financial model (XLSX)", type=["xlsx"])
     safe = st.file_uploader("Existing SAFE already signed (PDF or DOCX, optional)", type=["pdf", "docx"],
@@ -241,15 +315,20 @@ def step_files():
     cap = st.file_uploader("Cap table (CSV with columns name, cls, shares, invested)", type=["csv"],
                            help="cls is one of common, pool, preferred, safe. Use labels like "
                                 "'Founder A' or 'Angel 1', not real names.")
-    st.caption("Use labels like \"Founder A\", not real names. Text PDFs only: scanned PDFs cannot be read.")
-    ready = bool(term and model and cap)
-    if st.button("Read my files", type="primary", disabled=not ready):
+    st.download_button("Download a cap-table template (CSV)", CAP_TEMPLATE, "cap_table_template.csv", "text/csv")
+    st.caption(f"Use labels like \"Founder A\", not real names. Text PDFs only: scanned PDFs cannot be read. "
+               f"Up to {MAX_MB} MB per file.")
+    needed = [lb for lb, f in (("Term sheet or SAFE", term), ("Financial model", model), ("Cap table", cap)) if not f]
+    if needed:
+        st.info("Still needed before Round Check can read your files: " + ", ".join(needed) + ". "
+                "The existing SAFE and the deck are optional.")
+    if st.button("Read my files", type="primary", disabled=bool(needed)):
         files = {k: (f.name, f.getvalue()) if f else None
                  for k, f in {"term": term, "safe": safe, "model": model, "deck": deck, "cap": cap}.items()}
-        read_docs(files, "your files")
+        with st.spinner("Reading your files..."):
+            read_docs(files, "your files")
+        ss.step = 1
         st.rerun()
-    if not ready:
-        st.caption("Term sheet, model and cap table are needed; the existing SAFE and the deck are optional.")
 
 
 # ---------------------------------------------------------------- step 1: guesses
@@ -262,6 +341,8 @@ def step_guesses():
         c[0].metric("Dilution", f"{g['dilution_pts']:.1f} pts")
         c[1].metric("Payout at a €20M exit", eur(g["payout_20m"]))
         c[2].metric("Runway after the round", f"{g['runway_months']:.1f} months")
+        if g.get("example_values"):
+            st.warning(EXAMPLE_NOTE)
         return
     st.write("Before Round Check shows any results, write down what you expect. "
              "Comparing your guess with the maths shows where your intuition and the terms differ.")
@@ -272,20 +353,26 @@ def step_guesses():
     total = sum(h.shares for h in cap)
     own = sum(h.shares for h in cap if h.name == holder) / total * 100 if total else 0
     st.info(f"From your cap table: {holder} owns {own:.2f} % of the company today (fully diluted).")
+    ex = EXAMPLE_GUESSES
     with st.form("guesses"):
+        st.markdown("**Example values are filled in: change them to your own guess.** Rough is fine.")
         dil = st.number_input("Dilution: how many percentage points of ownership will you lose in this round?",
-                              min_value=0.0, max_value=100.0, value=None, step=0.5, format="%.1f",
+                              min_value=0.0, max_value=100.0, value=ex[0], step=0.5, format="%.1f",
                               help=f"Example: going from {own:.0f} % to {max(own - 8, 0):.0f} % is 8 points.")
         pay = st.number_input("Payout to you if the company is sold for €20M after this round (EUR)",
-                              min_value=0.0, value=None, step=100_000.0, format="%.0f")
+                              min_value=0.0, value=ex[1], step=100_000.0, format="%.0f")
         run = st.number_input("Runway after the round, in months (cash plus new money, at today's burn)",
-                              min_value=0.0, value=None, step=1.0, format="%.1f")
-        st.caption("Once locked, these guesses cannot be edited. Rough is fine.")
-        if st.form_submit_button("Lock my guesses", type="primary"):
+                              min_value=0.0, value=ex[2], step=1.0, format="%.1f")
+        st.caption("Once locked, these guesses cannot be edited. Tab moves to the next box. If you keep the "
+                   "examples, the reveal and the report say so.")
+        if st.form_submit_button("Lock my guesses and continue", type="primary"):
             if None in (dil, pay, run):
-                st.error("Fill in all three guesses before locking.")
+                st.error("Fill in all three guesses before locking: " + ", ".join(
+                    n for n, v in (("dilution", dil), ("payout", pay), ("runway", run)) if v is None) + " is empty.")
             else:
-                ss.log = {**ss.log, "guesses": S.lock_guesses(holder, dil, pay, run)}
+                ss.log = {**ss.log, "guesses": S.lock_guesses(holder, dil, pay, run,
+                                                              example_values=(dil, pay, run) == ex)}
+                ss.step += 1  # locking is this step's only job: go straight to Confirm terms
                 st.rerun()
 
 
@@ -318,7 +405,10 @@ def term_input(t: Term, p: str = ""):
         return None if out is None else out / 100
     if k in MULT_KEYS:
         return st.number_input(label, min_value=0.0, step=0.25, format="%.2f", value=n, key=key)
-    return st.number_input(label, min_value=0.0, step=10_000.0, format="%.0f", value=n, key=key)
+    out = st.number_input(label, min_value=0.0, step=10_000.0, format="%.0f", value=n, key=key)
+    if out is not None:  # the box cannot show thousands separators
+        st.caption(f"= {eur(out)}")
+    return out
 
 
 def _same(a, b) -> bool:
@@ -359,7 +449,7 @@ def term_cards(terms: list[Term], p: str) -> tuple[dict, int, dict]:
                     explain(t.key)
                     if found:
                         st.markdown(blockquote(t.quote))
-                        st.caption(f"Page {t.page} · read by {t.source}")
+                        st.caption(f"Page {t.page} · read by {SOURCE_LABELS.get(t.source, t.source)}")
                     val = term_input(t, p)
                     if clean(t) and _same(val, t.value):
                         grouped.append(t.key)
@@ -458,7 +548,7 @@ def step_terms():
         safe_values, safe_done, all_ticks[files["safe"]] = term_cards(ss.safe_doc_terms, "safe_")
         done, total = done + safe_done, total + len(ss.safe_doc_terms)
     st.progress(done / total, text=f"{done} of {total} terms reviewed")
-    if st.button("Confirm all reviewed terms", type="primary", disabled=done < total):
+    if st.button("Confirm all reviewed terms and see the maths", type="primary", disabled=done < total):
         ss.confirmed = confirm(ss.terms, values)
         ss.safe_doc_confirmed = confirm(ss.safe_doc_terms, safe_values) if has_safe else None
         at = S.now_iso()
@@ -474,9 +564,11 @@ def step_terms():
                             for t in ts],
                   "term_group_ticks": [{"document": doc, "group": g, "terms": ks, "at": at}
                                        for doc, gs in all_ticks.items() for g, ks in gs.items()]}
+        ss.step += 1  # confirming is this step's only job: go straight to the reveal
         st.rerun()
     if done < total:
-        st.caption("The confirm button unlocks when every group and card is ticked. There is no approve-all.")
+        st.caption(f"The confirm button unlocks when every group and card is ticked ({total - done} to go). "
+                   "There is no approve-all.")
 
 
 # ---------------------------------------------------------------- step 3: reveal
@@ -649,6 +741,8 @@ def step_reveal():
             ("Runway after the round", g["runway_months"], runway, lambda x: f"{x:.1f} months")]
     far = sum(far_off(off_by(gu, ac)) for _, gu, ac, _ in gaps)
     st.subheader(f"{far} of {len(gaps)} guesses are 20 % or more away from the maths")
+    if g.get("example_values"):
+        st.warning(EXAMPLE_NOTE)
     try:
         paths = driver_paths(r, runway, cash, burn)
     except (ValueError, Friendly):  # attribution is extra: the reveal still shows without it
@@ -685,14 +779,20 @@ def step_reveal():
             for row in r["table"] for k, v in row.items() if k != "exit"]
     df = pd.DataFrame(long)
     wide = df.pivot(index="Holder", columns="Exit", values="Payout (EUR)")[[f"€{e / 1e6:g}M" for e in EXITS]]
-    st.dataframe(wide.map(eur).reset_index(), hide_index=True, width="stretch")
+    st.caption("Columns are the sale price of the company; cells are what each holder receives, after "
+               "liquidation preferences. Rounded: exact figures are in the decision log.")
+    st.dataframe(wide.map(eur_short).reset_index(), hide_index=True, width="stretch")
     order = [f"€{e / 1e6:g}M" for e in EXITS]
     chart = alt.Chart(df[df["Payout (EUR)"] > 0]).mark_bar().encode(
         x=alt.X("Exit:N", sort=order, title="Exit value", axis=alt.Axis(labelAngle=0)),
-        y=alt.Y("Payout (EUR):Q", stack="zero", title="Payout (EUR)"),
-        color=alt.Color("Holder:N", scale=alt.Scale(scheme="tableau10")),
+        y=alt.Y("Payout (EUR):Q", stack="zero", title="Payout (EUR)",
+                axis=alt.Axis(labelExpr="'€' + datum.value / 1e6 + 'M'")),
+        color=alt.Color("Holder:N", scale=alt.Scale(scheme="tableau10"),
+                        legend=alt.Legend(orient="bottom", columns=3)),
         tooltip=["Exit", "Holder", alt.Tooltip("Payout (EUR):Q", format=",.0f")],
-    ).properties(height=320, title="Payout per holder after liquidation preferences")
+    ).properties(height=320, title="Payout per holder at each exit value").configure_axis(
+        labelFontSize=14, titleFontSize=14).configure_legend(labelFontSize=14, titleFontSize=14).configure_title(
+        fontSize=16)
     st.altair_chart(chart, width="stretch")
 
     st.subheader("Runway bought")
@@ -781,15 +881,16 @@ def step_conflicts():
 
     def render(c):
         sev = {"high": "red", "medium": "orange", "low": "gray"}.get(c.severity, "gray")
-        st.markdown(f"**{METRIC_LABELS.get(c.metric, c.metric)}** :{sev}-badge[{c.severity}]")
+        gap = {"high": "more than 20 % apart", "medium": "5 to 20 % apart"}.get(c.severity, "small gap")
+        st.markdown(f"**{METRIC_LABELS.get(c.metric, c.metric)}** :{sev}-badge[{gap}]")
         a, b = st.columns(2)
         with a:
             st.markdown("**Deck**" + (f" · page {c.deck_page}" if c.deck_page else ""))
             st.markdown(blockquote(c.deck_quote or "(no quote)"))
-            st.caption(f"Value: {num(c.deck_value)}")
+            st.markdown(f"Deck says: **{num(c.deck_value)}**")
         with b:
-            st.markdown(f"**Model** · {md_escape(c.model_cell) or 'computed'}")
-            st.markdown(f"Value: {num(c.model_value)}")
+            st.markdown(f"**Model** · {md_escape(c.model_cell.replace(',', ', ')) or 'computed'}")
+            st.markdown(f"Model says: **{num(c.model_value)}**")
             st.caption(md_escape(c.explanation))
         if c.context:
             st.markdown((":violet-badge[basis differs] " if c.basis_differs else "") + md_escape(c.context))
@@ -970,23 +1071,42 @@ def report_summary():
                      f"(sum over {len(costed)} costed clause{'s' if len(costed) != 1 else ''}).")
     if missing := [k for k in differing if k not in costed]:
         lines.append(f"Not costed in this total: {md_escape(', '.join(missing))}.")
+    if ss.log["guesses"].get("example_values"):
+        lines.append(f"_{EXAMPLE_NOTE}_")
     st.markdown("  \n".join(lines))
+
+
+def downloads():
+    md = S.negotiate_markdown(ss.log)
+    full = {**ss.log, "ai_calls": [asdict(c) for c in ss.calls], "notices": ss.notices,
+            "disclaimer": FOOTER, "exported_at": S.now_iso()}
+    st.markdown("**Take it with you.** The negotiate list is for your reply to the investor and your lawyer; "
+                f"the decision log keeps all {len(ss.log['decisions'])} decisions, your locked guesses, the "
+                "confirmed terms and the maths. Nothing is kept here after you close the tab.")
+    a, b = st.columns(2)
+    a.download_button("Download negotiate list (Markdown)", md, "round-check-negotiate-list.md", "text/markdown",
+                      width="stretch")
+    b.download_button("Download decision log (JSON)", S.to_json(full), "round-check-decision-log.json",
+                      "application/json", width="stretch")
+    return md
 
 
 def step_report():
     st.header("Report")
     report_summary()
+    md = downloads()
     step_whatif()
     st.subheader("Your guesses vs the maths")
     m = ss.log.get("maths") or {}
     rows = S.guess_gaps(ss.log["guesses"], m)
-    st.dataframe(pd.DataFrame([{"Metric": r["metric"], "Unit": r["unit"],
-                                **{col: None if r[k] is None else round(r[k], 0 if r["unit"] == "EUR" else 1)
-                                   for col, k in (("Your guess", "guess"), ("Maths", "maths"), ("Gap", "gap"))},
-                                "Off by": None if r["gap_rel"] is None else f"{abs(r['gap_rel']):.0%}"}
+
+    def fmt(x, unit):
+        return "not computed" if x is None else eur(x) if unit == "EUR" else f"{x:,.1f} {unit}"
+    st.dataframe(pd.DataFrame([{"Metric": r["metric"], "Your guess": fmt(r["guess"], r["unit"]),
+                                "Maths": fmt(r["maths"], r["unit"])
+                                + ("" if r["gap_rel"] is None else f" ({abs(r['gap_rel']):.0%} off)")}
                                for r in rows]),
-                 hide_index=True, width="stretch",
-                 column_config={c: st.column_config.NumberColumn(format="localized") for c in ("Your guess", "Maths", "Gap")})
+                 hide_index=True, width="stretch")
     drivers = [g for g in ss.log.get("guess_gaps") or [] if g.get("main_driver")]
     if drivers:
         st.caption("Main driver of each gap: " + "; ".join(
@@ -995,24 +1115,16 @@ def step_report():
 
     st.subheader("Your decisions")
     rows = S.decisions_table(ss.log)
-    if rows:
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    if rows:  # item, choice and reason first so they stay on screen on a phone
+        st.dataframe(pd.DataFrame(rows)[["Item", "Your choice", "Reason", "Type", "At (UTC)"]], hide_index=True,
+                     width="stretch")
     else:
         st.caption("No conflicts or differing clauses needed a decision.")
 
-    st.subheader("Negotiate list")
-    md = S.negotiate_markdown(ss.log)
-    with st.expander("Preview", expanded=True):
-        st.markdown(md)
-    st.download_button("Download negotiate list (Markdown)", md, "round-check-negotiate-list.md", "text/markdown")
+    with st.expander("Preview the negotiate list"):
+        st.markdown(re.sub(r"^(#{1,2}) ", lambda h: "#" * (len(h[1]) + 3) + " ", md, flags=re.M))
 
     calls = ss.calls
-    full = {**ss.log, "ai_calls": [asdict(c) for c in calls], "notices": ss.notices,
-            "disclaimer": FOOTER, "exported_at": S.now_iso()}
-    st.subheader("Decision log")
-    st.caption(f"{len(ss.log['decisions'])} decisions, your locked guesses, the confirmed terms and the maths.")
-    st.download_button("Download decision log (JSON)", S.to_json(full), "round-check-decision-log.json",
-                       "application/json")
 
     st.subheader("AI calls")
     if calls:
@@ -1021,7 +1133,7 @@ def step_report():
                                     "OK": c.ok, "Error": c.error[:80]} for c in calls]),
                      hide_index=True, width="stretch")
     else:
-        st.caption("No AI calls were made in this session: values were read by regex matching.")
+        st.caption("No AI calls were made in this session: values were read by pattern matching.")
 
 
 # ---------------------------------------------------------------- shell
@@ -1045,12 +1157,18 @@ def sidebar():
     with st.sidebar:
         st.markdown("### Round Check")
         st.caption("Files are processed in memory for this session only and are not stored.")
-        st.toggle("No-LLM mode (regex only)", key="no_llm",
-                  help="Reads documents with pattern matching only. Nothing leaves this machine.")
-        st.toggle("Local only (Ollama)", key="local_only", disabled=bool(ss.get("no_llm")),
-                  help="Uses a model running on this computer through Ollama, if it is installed.")
+        st.toggle("No-LLM mode (no AI)", key="no_llm",
+                  help="Reads documents with pattern matching only. No text is sent to any AI model.")
+        local = not ss.get("no_llm") and ollama_running()
+        if not local and ss.get("local_only"):
+            ss.local_only = False
+        st.toggle("Local only (Ollama)", key="local_only", disabled=not local,
+                  help="Uses a model running on this computer through Ollama. "
+                       + ("" if ollama_running() else "Ollama is not running here, so this is off."))
+        st.caption(reading_mode())
         with st.expander("Free AI keys (optional)"):
-            st.caption("Kept in this browser session's memory only; never saved or logged.")
+            st.caption("Kept in this browser session's memory only; never saved or logged."
+                       + (" Switch off No-LLM mode to use a key." if ss.get("no_llm") else ""))
             for p, label in (("groq", "Groq API key"), ("gemini", "Gemini API key"), ("openrouter", "OpenRouter API key")):
                 st.text_input(label, type="password", key=f"key_{p}", disabled=bool(ss.get("no_llm") or ss.get("local_only")))
         calls = ss.get("calls") or []
@@ -1066,13 +1184,14 @@ def sidebar():
 
 
 def main():
+    st.html(CSS)
     init()
     sidebar()
     step = ss.step
     st.title("Round Check")
-    st.markdown(f"**Step {step + 1} of {len(STEPS)}: {STEPS[step].lower()}**")
-    st.progress(step / (len(STEPS) - 1),
-                text=" › ".join(f"**{s}**" if i == step else s for i, s in enumerate(STEPS)))
+    # one progress indicator: step number, the step names (current one bold) and the bar
+    st.progress((step + 1) / len(STEPS), text=f"**Step {step + 1} of {len(STEPS)}: {STEPS[step].lower()}** · "
+                + " › ".join(f"**{s}**" if i == step else s for i, s in enumerate(STEPS)))
     for n in ss.notices:
         st.warning(n)
     try:
@@ -1092,7 +1211,7 @@ def main():
         st.rerun()
     if step < len(STEPS) - 1:
         why = gate(step)
-        if nxt.button("Next", type="primary", disabled=bool(why), width="stretch"):
+        if nxt.button(f"Next: {STEPS[step + 1].lower()}", type="primary", disabled=bool(why), width="stretch"):
             ss.step += 1
             st.rerun()
         if why:

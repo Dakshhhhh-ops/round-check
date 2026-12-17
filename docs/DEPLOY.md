@@ -26,7 +26,7 @@ All three have free tiers and need no card. Copy each key straight into the Secr
 | `GEMINI_API_KEY` | aistudio.google.com → Get API key → Create API key |
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys → Create Key (the app only calls `:free` models) |
 
-The app tries Groq, then Gemini, then OpenRouter (3 `:free` models in turn, listed in `roundcheck/llm.py`), and skips any provider that has no key. Local Ollama comes last and is skipped on the hosted app, because its 1-second probe of `127.0.0.1:11434` gets no answer there. One key is enough. Two or three keep the app going when one free tier hits its rate limit while several judges use it at once. Whatever document a judge uploads goes to the providers you gave keys for; see [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md#privacy).
+The app tries Groq, then Gemini, then OpenRouter (3 `:free` models in turn, listed in `roundcheck/llm.py`), and skips any provider that has no key. Local Ollama comes last and is skipped on the hosted app, because its 1-second probe of `127.0.0.1:11434` gets no answer there. The app reads keys with `st.secrets` (or environment variables); it writes nothing to disk. One key is enough. Two or three keep the app going when one free tier hits its rate limit while several judges use it at once. Whatever document a judge uploads goes to the providers you gave keys for; see [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md#privacy).
 
 ### Deploy, click by click
 
@@ -51,8 +51,10 @@ The app tries Groq, then Gemini, then OpenRouter (3 `:free` models in turn, list
    - Click **Save**.
 7. Click **Deploy**. The first build takes a few minutes, because it installs `requirements.txt` (app dependencies only; pytest lives in `requirements-dev.txt`).
 8. Smoke test in a private/incognito window, so you see what a judge sees:
-   - Choose **Try the sample company** → **Load the sample company**. Values should appear with their sources.
-   - Turn on **No-LLM mode** in the sidebar and load the sample again. It should be instant and need no key.
+   - The sidebar and the opening screen say which reading mode is on: "Free AI models (groq, gemini, ...) read the documents" when the secrets are set, or "No-LLM mode" when no key is set. With no key at all the app starts in No-LLM mode by itself, so it never waits on a provider that cannot answer.
+   - Click **Try the sample company** (one click; it opens the guesses step). Values should appear with their sources on the Confirm terms step.
+   - Click **Start over**, turn on **No-LLM mode (no AI)** in the sidebar and try the sample again. It should be instant and need no key.
+   - **Local only (Ollama)** is greyed out on the hosted app: the app probes `127.0.0.1:11434` once a minute with a 1-second timeout, and there is no Ollama there.
 9. Put the URL in the Devpost submission (`docs/DEVPOST.md`, "Live app") and in the README's "Try it" line, replacing the "link after deploy" placeholder.
 
 **Changing keys later:** open your workspace → the app's **⋮** menu → **Settings** → **Secrets** → edit → **Save**. The app restarts with the new values. Don't redeploy just to rotate a key.
@@ -96,13 +98,18 @@ Community Cloud puts an app to sleep after **12 hours without traffic**. A sleep
 
 On 18 Dec, open the app, load the sample once with keys and once in No-LLM mode, and check that each free key still works. Free tiers sometimes rotate models or limits.
 
+### Install and cold start, checked 18 Dec 2026
+
+- **Fresh venv:** `python -m venv` in an empty scratch folder, then `pip install -r requirements.txt`: installed cleanly, `pip check` found no broken requirements. It resolved streamlit 1.68.0, pandas 3.1.2, altair 6.4.0, pdfplumber 0.11.11, openpyxl 3.1.5, python-docx 1.2.0, fpdf2 2.9.0, requests 2.34.2. The full sample flow (`drive()` from `scripts/time_app_run.py`, AppTest, No-LLM) then ran to the Report step in that venv with no exception. Only Python 3.14.3 was available on the test laptop, not the 3.12 that Community Cloud defaults to.
+- **Cold start:** from `streamlit run app.py` to the opening screen in a headless browser, 16.9 s on the first start of the fresh venv and 8.5 s on the second; one click on **Try the sample company** to the guesses step took 1.5 s and 1.4 s. Measured on the Windows laptop while it was busy with other work (a video render and OneDrive sync), with no key set, so the app started in No-LLM mode. Community Cloud adds its own wake-up time for a sleeping app (see below).
+
 ---
 
 ## 2. Keyless fallback (always available)
 
 No judge ever needs a paid account:
 
-- **Sample + No-LLM mode:** turn on **No-LLM mode (regex only)** in the sidebar and choose **Try the sample company**. Extraction uses pattern matching only: no network calls, no key, instant. Every number still shows its source page, and all the maths, reconciliation and clause checks work.
+- **Sample + No-LLM mode:** turn on **No-LLM mode (no AI)** in the sidebar (it is already on when the host has no key) and click **Try the sample company**. Extraction uses pattern matching only: no network calls, no key, instant. Every number still shows its source page, and all the maths, reconciliation and clause checks work.
 - **Bring your own key:** sidebar → **Free AI keys (optional)** → paste a free Groq, Gemini or OpenRouter key. It stays in that browser session's memory and is never saved or logged. A key pasted there is used before the host's secrets.
 - **Automatic fallback:** if the hosted keys are missing, rate-limited or rejected, the app moves on to the next provider. If none answers, it says so and keeps the regex (No-LLM) result, so the run still finishes.
 

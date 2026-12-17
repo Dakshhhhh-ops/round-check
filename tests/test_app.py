@@ -1,4 +1,5 @@
 """End to end: the Streamlit app on the sample company in No-LLM mode, driven by streamlit.testing AppTest."""
+import io
 import json
 import sys
 from pathlib import Path
@@ -10,7 +11,30 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 pytest.importorskip("streamlit.testing.v1")
-from time_app_run import drive  # noqa: E402  (same flow as the timing script)
+from time_app_run import Flow, drive  # noqa: E402  (same flow as the timing script)
+
+EXAMPLE = "Your guesses were the example values, not your own"
+
+T = 300  # generous AppTest timeout: the full suite runs PDF parsing many times and can be slow under load
+AI_KEYS = ("GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY")
+
+
+@pytest.fixture(autouse=True)
+def _isolated(monkeypatch):
+    """Each test starts keyless with empty Streamlit caches and an empty module call log."""
+    import streamlit as st
+    from roundcheck import llm
+    for k in AI_KEYS:
+        monkeypatch.delenv(k, raising=False)
+    st.cache_data.clear()
+    llm.CALL_LOG.clear()
+    yield
+    st.cache_data.clear()
+
+
+def progress(at) -> str:
+    return at.get("progress")[0].proto.text
+
 
 GOLD = json.loads((ROOT / "sample" / "gold.json").read_text(encoding="utf-8"))
 G = GOLD["maths"]
@@ -21,7 +45,7 @@ def checks(f, step):
     if step == "terms":
         assert any(i.startswith("N/A for a priced round") for i in f.infos)
         assert not any(c.key in ("rv_valuation_cap", "rv_discount", "rv_mfn") for c in at.checkbox)
-        assert any(m.value == "**Step 3 of 7: confirm terms**" for m in at.markdown)
+        assert progress(at).startswith("**Step 4 of 7: reveal**")  # confirming moves straight on
         groups = ss["log"]["term_group_ticks"]
         assert {(g["document"], g["group"]) for g in groups} == {
             ("term_sheet.pdf", "Price and amount"), ("term_sheet.pdf", "Preference"),
@@ -69,7 +93,8 @@ def checks(f, step):
         assert not at.exception and not at.error
         downloads = at.get("download_button")
         assert len(downloads) == 2
-        assert any(m.value == "**Step 7 of 7: report**" for m in at.markdown)
+        assert progress(at).startswith("**Step 7 of 7: report**")
+        assert not any(EXAMPLE in m.value for m in at.markdown)  # the founder typed their own guesses
         summary = next(m.value for m in at.markdown if m.value.startswith("Deck vs model conflicts"))
         assert "conflicts: **5**" in summary and "standard: **4**" in summary
         assert "3 costed clauses" in summary and "Not costed" in summary and "MFN" in summary
@@ -87,7 +112,7 @@ def checks(f, step):
 
 @pytest.fixture(scope="module")
 def flow():
-    return drive(ROOT / "app.py", checks=checks)
+    return drive(ROOT / "app.py", checks=checks, timeout=T)
 
 
 def test_full_flow_matches_gold_and_renders_report(flow):
@@ -122,7 +147,7 @@ def test_short_and_duplicate_reasons_are_refused():
         raise _Stop
 
     with pytest.raises(_Stop):
-        drive(ROOT / "app.py", checks=on_conflicts)
+        drive(ROOT / "app.py", checks=on_conflicts, timeout=T)
 
 
 def test_whatif_agent_on_the_report_step(flow):
@@ -153,7 +178,7 @@ def _to_terms_step(f, step):
     """checks() hook: stop after the guesses are locked and open the Confirm terms step."""
     if step != "guesses":
         return False
-    f.next()
+    f.goto(2)
     return True
 
 
@@ -189,7 +214,7 @@ def test_group_tick_and_edited_value_needs_its_own_tick():
         raise _Stop
 
     with pytest.raises(_Stop):
-        drive(ROOT / "app.py", checks=on_terms)
+        drive(ROOT / "app.py", checks=on_terms, timeout=T)
 
 
 def test_missing_terms_warning_on_confirm_step():
@@ -208,15 +233,135 @@ def test_missing_terms_warning_on_confirm_step():
         raise _Stop
 
     with pytest.raises(_Stop):
-        drive(ROOT / "app.py", checks=on_terms)
+        drive(ROOT / "app.py", checks=on_terms, timeout=T)
 
 
 def test_cold_start_with_no_key_at_all(monkeypatch):
     """First load with no API key and the default settings: no error, the meter reads 0 calls and EUR 0."""
-    for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY"):
-        monkeypatch.delenv(k, raising=False)
     from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=T).run()
     assert not at.exception and not at.error
-    assert any(m.value == "**Step 1 of 7: files**" for m in at.markdown)
+    assert progress(at).startswith("**Step 1 of 7: files**")
     assert any(c.value == "This session: 0 AI calls · 0 tokens · provider: none · €0" for c in at.sidebar.caption)
+
+
+# ---------------------------------------------------------------- upload error paths
+SAMPLE = ROOT / "sample"
+GOOD = {"term": ("term_sheet.pdf", (SAMPLE / "term_sheet.pdf").read_bytes()),
+        "model": ("model.xlsx", (SAMPLE / "model.xlsx").read_bytes()),
+        "cap": ("cap_table.csv", (SAMPLE / "cap_table.csv").read_bytes())}
+UPLOADER = {"term": "Term sheet or SAFE", "model": "Financial model", "cap": "Cap table", "deck": "Pitch deck"}
+
+
+def _upload(**files):
+    """Upload own files (sample files unless overridden; None leaves one out) and click Read my files."""
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=T).run()
+    for kind, f in {**GOOD, **files}.items():
+        if f is not None:
+            up = next(u for u in at.file_uploader if u.label.startswith(UPLOADER[kind]))
+            up.set_value((f[0], f[1], "application/octet-stream"))
+    at.run()
+    read = next(b for b in at.button if b.label == "Read my files")
+    if not read.disabled:
+        read.click().run()
+    assert not at.exception, [e.value for e in at.exception]  # never a traceback
+    return at
+
+
+def _blank_pdf() -> bytes:
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()  # a page with no text: what a scan without OCR looks like to a text reader
+    return bytes(pdf.output())
+
+
+@pytest.mark.parametrize("files, expect", [
+    # a wrong extension is refused by the uploader itself (type=); a wrong file behind a right extension is not
+    ({"model": ("model.xlsx", b"name,cls,shares,invested\nFounder A,common,1,0\n")}, "save a fresh copy as XLSX"),
+    ({"term": ("term.docx", (SAMPLE / "term_sheet.pdf").read_bytes())}, "save a fresh copy as DOCX"),
+    ({"term": ("term.pdf", b"")}, "is empty (0 bytes)"),
+    ({"term": ("term.pdf", b"%PDF-1.4 this is not really a pdf")}, "may be damaged or password-protected"),
+    ({"term": ("scan.pdf", _blank_pdf())}, "no text layer"),
+    ({"cap": ("cap.csv", b"who,what\nA,1\n")}, "missing the column(s) name, cls, shares, invested"),
+    ({"cap": ("cap.csv", b"name,cls,shares,invested\nFounder A,boss,100,0\n")}, "Row 2: cls must be one of"),
+    ({"cap": ("cap.csv", b"name,cls,shares,invested\nFounder A,common,lots,0\n")}, "must be numbers"),
+    ({"cap": ("cap.csv", b"name,cls,shares,invested\nFounder A,common,0,0\n")}, "The cap table has no shares"),
+    ({"model": ("model.xlsx", b"PK\x03\x04 not a workbook")}, "may be damaged"),
+    ({"deck": ("deck.pdf", b"%PDF-1.4" + b"0" * (21 * 1024 * 1024))}, "the limit is 20 MB"),
+])
+def test_bad_upload_gives_a_plain_message_and_a_way_forward(files, expect):
+    at = _upload(**files)
+    errors = [e.value for e in at.error]
+    assert len(errors) == 1 and expect in errors[0], errors
+    assert at.session_state["docs"] is None
+    assert any(w in errors[0] for w in ("upload it again", "sample company", "template")), errors[0]
+
+
+def test_missing_file_keeps_read_disabled_and_names_it():
+    at = _upload(cap=None)
+    assert next(b for b in at.button if b.label == "Read my files").disabled
+    assert any("Still needed" in i.value and "Cap table" in i.value for i in at.info)
+    assert not at.error
+
+
+def test_model_with_no_labelled_cells_still_loads_and_says_what_to_do():
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.active.append([1, 2, 3])  # numbers only, no labels
+    buf = io.BytesIO()
+    wb.save(buf)
+    at = _upload(model=("numbers.xlsx", buf.getvalue()))
+    assert not at.error and at.session_state["docs"] is not None
+    assert any("No cash, burn or other metrics" in w.value and "Reveal" in w.value for w in at.warning)
+
+
+def test_no_key_starts_in_no_llm_mode_and_says_so():
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=T).run()
+    assert at.session_state["no_llm"] is True
+    assert any(c.value.startswith("No-LLM mode:") for c in at.sidebar.caption)
+    assert any("Reading mode: No-LLM mode" in c.value for c in at.caption)
+
+
+# ---------------------------------------------------------------- cold-judge path
+def test_opening_screen_one_click_sample_and_progress_on_every_step():
+    f = Flow(ROOT / "app.py", T).run()
+    first = f.at.button[0]
+    assert first.label == "Try the sample company" and first.proto.type == "primary"
+    assert progress(f.at).startswith("**Step 1 of 7: files**") and "Report" in progress(f.at)
+    assert not any(m.value.startswith("**Step ") for m in f.at.markdown)  # one indicator, not two
+    f.click("Try the sample company")  # one click: loaded and on the first checkpoint
+    assert f.at.session_state["docs"] is not None and f.at.session_state["step"] == 1
+    assert progress(f.at).startswith("**Step 2 of 7: your guesses**")
+
+
+def test_example_guesses_are_prefilled_editable_and_flagged_when_kept():
+    def on_guess(f, step):
+        if step != "files":
+            return
+        boxes = [n.value for n in f.at.number_input]
+        assert boxes == [10.0, 5_000_000.0, 12.0]  # pre-filled, editable
+        assert any("Example values are filled in: change them to your own guess" in m.value for m in f.at.markdown)
+        f.click("Lock my guesses")  # still a required click before any maths
+        g = f.at.session_state["log"]["guesses"]
+        assert g["example_values"] is True and g["dilution_pts"] == 10.0
+        assert f.at.session_state["result"] is None  # nothing computed before the lock
+        raise _Stop
+
+    with pytest.raises(_Stop):
+        drive(ROOT / "app.py", checks=on_guess, timeout=T)
+
+
+def test_kept_examples_are_named_on_reveal_and_report():
+    """Lock the examples unchanged, finish the flow: the reveal, the report and the negotiate list say so."""
+    def on_step(f, step):
+        if step == "reveal":
+            assert any(EXAMPLE in w.value for w in f.at.warning)
+        if step == "report":
+            assert any(EXAMPLE in m.value for m in f.at.markdown)
+            assert "Guesses were the example values, not your own." in S.negotiate_markdown(f.at.session_state["log"])
+
+    from roundcheck import session as S
+    f = drive(ROOT / "app.py", guesses=None, checks=on_step, timeout=T)
+    assert f.at.session_state["log"]["guesses"]["example_values"] is True

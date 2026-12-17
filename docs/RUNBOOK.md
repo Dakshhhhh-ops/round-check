@@ -34,7 +34,7 @@ Turn on "Local only (Ollama)" in the sidebar. Only Ollama is called. Settings:
 
 ## No-LLM mode
 
-Turn on "No-LLM mode (regex only)" in the sidebar. No model is called; the what-if step uses its regex planner. Use it to demo with no network.
+Turn on "No-LLM mode (no AI)" in the sidebar (with no key the app starts in it). No model is called; the what-if step uses its regex planner. Use it to demo with no network.
 
 ## When something fails
 

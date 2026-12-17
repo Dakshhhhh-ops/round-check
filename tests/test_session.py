@@ -49,7 +49,9 @@ def test_deck_right_with_cell_ok():
 
 def test_lock_guesses():
     g = s.lock_guesses("Founder A", 8, 5_000_000, 18, at="t")
-    assert g == {"holder": "Founder A", "dilution_pts": 8.0, "payout_20m": 5e6, "runway_months": 18.0, "locked_at": "t"}
+    assert g == {"holder": "Founder A", "dilution_pts": 8.0, "payout_20m": 5e6, "runway_months": 18.0, "locked_at": "t",
+                 "example_values": False}
+    assert s.lock_guesses("Founder A", 10, 5e6, 12, at="t", example_values=True)["example_values"] is True
     with pytest.raises(ValueError):
         s.lock_guesses("Founder A", 120, 1, 1)
     with pytest.raises(ValueError):

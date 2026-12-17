@@ -620,10 +620,9 @@ def test_extract_many_runs_in_parallel_and_keeps_logs_per_document(monkeypatch):
         return ({"terms": []} if kw["purpose"] != "extract_claims" else {"claims": []}), None
     monkeypatch.setattr(extract, "chat_json", chat)
     log, warns = [], []
-    t0 = time.perf_counter()
     out = extract.extract_many({"ts": ("terms", TERM_SHEET), "safe": ("terms", [SAFE]), "deck": ("claims", DECK)},
                                call_log=log, warnings=warns, max_workers=3)
-    assert peak[0] >= 2 and time.perf_counter() - t0 < 0.55  # 3 x 0.2 s sequential would be 0.6 s+
+    assert peak[0] >= 2  # two calls were inside at once; no wall-clock check, it failed on a busy laptop
     assert set(out) == {"ts", "safe", "deck"}
     assert by_key(out["safe"])["valuation_cap"].value == 8_000_000
     assert [c.purpose for c in log][-1] == "extract_claims"  # merged in input order: ts, safe, deck

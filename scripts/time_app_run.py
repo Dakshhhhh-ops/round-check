@@ -60,6 +60,13 @@ class Flow:
         self.actions["clicks"] += count
         return self.run()
 
+    def goto(self, step: int):
+        """Click Next until the app shows step (0-based). Steps that finish with one primary button
+        (lock guesses, confirm terms) move on by themselves, so they need no Next click."""
+        while self.at.session_state["step"] < step:
+            self.next()
+        return self
+
     def next(self):
         self.actions["next"] += 1
         try:
@@ -99,17 +106,18 @@ def drive(app: Path, guesses=(8.0, 7.5e6, 18.0), timeout: int = 120, checks=None
         f.run()
         f.at.toggle(key="no_llm").set_value(True)
         f.run()
-        f.click("Load the sample company")
+        labels = [b.label for b in f.at.button]  # older app.py (--before): a radio, then "Load the sample company"
+        f.click("Try the sample company" if "Try the sample company" in labels else "Load the sample company")
 
     def lock():
-        f.next()
-        for box, v in zip(f.at.number_input, guesses):
+        f.goto(1)
+        for box, v in zip(f.at.number_input, guesses or ()):  # None: lock the pre-filled examples unchanged
             box.set_value(v)
-        f.actions["guesses"] += len(guesses)
+        f.actions["guesses"] += len(guesses or ())
         f.click("Lock my guesses")
 
     def terms():
-        f.next()
+        f.goto(2)
         boxes = [c.key for c in f.at.checkbox]
         # "Not in" first, then own ticks and one tick per group of clean values
         for key in [k for k in boxes if "nd_" in k] + [k for k in boxes if "rv_" in k or "grp_" in k]:
@@ -119,15 +127,15 @@ def drive(app: Path, guesses=(8.0, 7.5e6, 18.0), timeout: int = 120, checks=None
         f.click("Confirm all reviewed terms")
 
     def reveal():
-        f.next()
+        f.goto(3)
 
     def conflicts():
-        f.next()
+        f.goto(4)
         while any(r.key.startswith("conflict_c_") for r in f.at.radio):
             f.decide("conflict", "model_right", next(why))
 
     def clauses():
-        f.next()
+        f.goto(5)
         if any(c.key == "ack_matching" for c in f.at.checkbox):
             f.at.checkbox(key="ack_matching").check()
             f.actions["ticks"] += 1
@@ -136,7 +144,7 @@ def drive(app: Path, guesses=(8.0, 7.5e6, 18.0), timeout: int = 120, checks=None
             f.decide("clause", "negotiate", next(why))
 
     def report():
-        f.next()
+        f.goto(6)
 
     for name, fn in (("files", files), ("guesses", lock), ("terms", terms), ("reveal", reveal),
                      ("conflicts", conflicts), ("clauses", clauses), ("report", report)):
