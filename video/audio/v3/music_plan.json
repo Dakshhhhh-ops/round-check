@@ -1,0 +1,19 @@
+{
+ "name": "round_check_paper_v3",
+ "style": "kora",
+ "bpm": 80,
+ "arc": {},
+ "end": 176.833,
+ "sections": [
+  {"name": "intro", "target": 0.0, "scene": "B01-B02 the EUR 20M question, her guess vs her terms"},
+  {"name": "myth", "target": 16.97, "scene": "B03-B04 title, Trados"},
+  {"name": "voyage", "target": 31.6, "scene": "B05-B07 files, guesses locked, every value quoted"},
+  {"name": "cloud_lift", "target": 60.5, "scene": "B08-B09 the reveal, conflicts and clauses"},
+  {"name": "voyage_b", "target": 84.3, "scene": "B10-B11 what-if agent, planted injection"},
+  {"name": "hood", "target": 127.7, "scene": "B12 under the hood"},
+  {"name": "proof", "target": 142.9, "scene": "B13 held-out results"},
+  {"name": "recap", "target": 159.6, "scene": "B14 recap"},
+  {"name": "close", "target": 168.3, "scene": "B15 callback and end card"}
+ ],
+ "events": {"final_pluck": 172.6}
+}

@@ -37,7 +37,7 @@ Founders do this check by hand in a spreadsheet. We automated the reading and th
 6. You ask "what if?" in your own words ("participation capped at 2x, or 1x non-participating?"). The what-if agent turns the question into scenarios, each change tied to your exact words. You confirm the reading, the round maths runs each scenario, and you see your ownership and payout change at every exit, plus which single term moves your payout most. You can add a scenario to the negotiate list with a reason.
 7. You download a negotiate list, a JSON decision log and a token log.
 
-On the synthetic sample (Nordlys Robotics SAS), Founder A goes from 45 % to 32.4 % and runway from 11 to 31 months. At a 20M exit Founder A gets EUR 6.68M; the demo guess was EUR 7.5M. The deck claims €600k ARR; the model's MRR × 12 gives €456k. It gives no advice, and every screen says so.
+On the synthetic sample (Nordlys Robotics SAS), Founder A goes from 45 % to 32.4 % and runway from 11 to 31 months. At a 20M exit Founder A gets EUR 6.68M; the demo guess was EUR 7.5M. The deck claims €600k ARR; the model's MRR × 12 gives €456k. One clause carries most of the money: the term sheet's 1x participating preference (3x cap) instead of the market-standard 1x non-participating ([CRV](https://www.crv.com/content/liquidation-preference)) costs Founder A EUR 693,758 at a 20M exit and EUR 737,118 at 10M (computed on the synthetic sample, not money anyone has saved). It gives no advice, and every screen says so.
 
 ## How we built it
 

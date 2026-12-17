@@ -1,274 +1,171 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { AbsoluteFill, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
-import { ThreeCanvas } from "@remotion/three";
-import * as THREE from "three";
+import React from "react";
+import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { L, F, GUESS, eur, eurM } from "./look";
-import { kt, BEATS } from "./timing";
-import { CamRig, GlowPoints, Halo, Pool, camAt, fitFont, rnd, sampleText, useProjector, type CamKey, type V3 } from "./three";
-import { MeshReflectorMaterial } from "@react-three/drei";
-import { Chip, Tag, env, ramp } from "./global";
+import { kt } from "./timing";
+import { Chip, Ground, Sheet, Tag, ramp } from "./global";
 
-/** B01/B02 (mode "open") and B15 (mode "close"): the €20M exit as gold particles pouring through glass basins.
- *  Investor basin (preference + participation) fills first; Founder A's glass stops below her amber guess line.
- *  Heights are euros (same scale in every glass); every value from facts.json, her guess from shots.json. */
+/** B01/B02 (mode "open") and B15 (mode "close"): the €20M exit written large, then an ink waterfall ledger where the
+ *  money runs down the rows (investors' preference first, then the rest). Founder A's row fills to her real payout,
+ *  her amber guess sits beside it and the gap is marked in red. Every value from facts.json, her guess from shots.json. */
 const S = F.sample;
-const KM = 0.3;                       // world units per €1M
-const N = 6000, DUST = 420;
-const TEXT_Y = 3.4, TEXT_W = 6.6;     // camera at z 7.5, fov 35 → 6.6 units ≈ 1500 px
-const FUN: V3 = [0, 2.95, 0];
 const others = S.exit - S.investor_20m - S.payout_20m;
-const B = {
-  inv: { x: 0, y: 0, r: 1.35, h: 2.4, v: S.investor_20m, col: L.amber },
-  fa: { x: -2.9, y: -3.4, r: 0.8, h: 2.8, v: S.payout_20m, col: L.green, rim: "#9FB6D6" },
-  ot: { x: 2.9, y: -3.4, r: 0.95, h: 2.8, v: others, col: "#C9A55A" },
-};
-type BK = keyof typeof B;
-
-const useFont = (font: string) => {
-  const [ok, set] = useState(false);
-  const [h] = useState(() => delayRender("font " + font));
-  useEffect(() => { document.fonts.load(`900 100px ${font}`).then(() => { set(true); continueRender(h); }).catch(() => { set(true); continueRender(h); }); }, [font, h]);
-  return ok;
-};
+const gap = GUESS.payout_20m - S.payout_20m;
+const SX = 120, SY = 200, SW = 1180, SH = 700;     // the ledger sheet
+const BX = 640, BW = 560;                           // bar track = the whole exit
+const TX = 600;                                     // the ink trunk the money runs down
+const px = (v: number) => (v / S.exit) * BW;
+const ROWS = [
+  { y: 450, title: "Investors", sub: `${S.liq_pref}x preference + participation`, v: S.investor_20m, tone: L.ink },
+  { y: 610, title: "Founder A", sub: `owns ${S.founder_after_pct}% fully diluted`, v: S.payout_20m, tone: L.green },
+  { y: 770, title: "Everyone else", sub: "rest of the cap table", v: others, tone: L.steel },
+];
+const ink = (k: number) => ({ pathLength: 1, strokeDasharray: 1, strokeDashoffset: 1 - k });
+const IO = Easing.inOut(Easing.quad);
 
 export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mode, dur }) => {
   const f = useCurrentFrame();
-  const { fps, width: W, height: H } = useVideoConfig();
-  const fontOk = useFont(L.font);
+  const { fps } = useVideoConfig();
   const open = mode === "open";
-  const sc = open ? "B01" : "B15";
   const t = f / fps;
+  const s = (sec: number) => sec * fps;
   // beat-driven times (seconds into this scene)
-  const tShatter = open ? kt(sc, "B01", "euros", 3.2) + 0.3 : -99;
-  const tHome = open ? kt(sc, "B01", "home", 5.6) - 0.5 : -99;
-  const tPour0 = tShatter + 0.7;
-  const tPour1 = open ? Math.max(tPour0 + 5, kt(sc, "B02", "less", 6.2)) : -50;
-  const tMid = tPour0 + 0.42 * (tPour1 - tPour0);
-  const tGuess = open ? kt(sc, "B02", "guessed", 1.0) : 0.4;
-  const tMaths = open ? Math.max(tGuess + 1.5, kt(sc, "B02", "less", 5.2)) : 1.2;
-  const tEnd = open ? 999 : kt(sc, "B15", "signs", 4.4) + 0.4;
-  const T = open ? t : t + 200;      // close: everything already settled
+  const tFig = open ? kt("B01", "B01", "€20M", 2.04) : -99;
+  const tAsk = tFig + 2.1;
+  const tMove = open ? Math.max(tAsk + 1.6, 6.0) : -99;
+  const tInv = tMove + 1.1;
+  const tGuess = open ? kt("B01", "B02", "€7.5M", 3.05) : -99;
+  const tPay = open ? kt("B01", "B02", "€6.68M", 6.76) : kt("B15", "B15", "€6.68M", 0.7);
+  const tRest = open ? Math.min(tInv + 2.2, tPay - 2.5) : -99;
+  const tGap = open ? tPay + 0.6 : -99;
+  const tEnd = open ? 999 : kt("B15", "B15", "signs", 4.4) + 0.4;
 
-  const pts = useMemo(() => (fontOk ? sampleText("€20,000,000", L.font, N, TEXT_W, 3) : []), [fontOk]);
-  const parts = useMemo(() => {
-    const nInv = Math.round((N * S.investor_20m) / S.exit), nFa = Math.round((N * S.payout_20m) / S.exit);
-    const low: BK[] = [];
-    for (let j = 0; j < N - nInv; j++) low.push(j < nFa ? "fa" : "ot");
-    const mix = low.map((g, j) => ({ g, k: rnd(j * 3.7 + 11) })).sort((a, b) => a.k - b.k).map((x) => x.g);
-    const cnt = { inv: 0, fa: 0, ot: 0 };
-    const tot = { inv: nInv, fa: nFa, ot: N - nInv - nFa };
-    return Array.from({ length: N }, (_, i) => {
-      const g: BK = i < nInv ? "inv" : mix[i - nInv];
-      const j = cnt[g]++;
-      const b = B[g];
-      const lvl = (j / tot[g]) * (b.v / 1e6) * KM;
-      const a = rnd(i * 1.7) * Math.PI * 2, rr = Math.sqrt(rnd(i * 2.3)) * b.r * 0.82;
-      const frac = g === "inv" ? j / nInv : (i - nInv) / (N - nInv);
-      return { g, slot: [b.x + Math.cos(a) * rr, b.y + 0.06 + lvl + (rnd(i * 5.1) - 0.5) * 0.06, Math.sin(a) * rr] as V3,
-        rel: g === "inv" ? tPour0 + frac * (tMid - tPour0) : tMid + frac * (tPour1 - tMid),
-        dir: [rnd(i * 9.1) - 0.5, rnd(i * 4.3) - 0.35, rnd(i * 6.7) - 0.5] as V3, side: g === "fa" ? -1 : 1 };
-    });
-  }, [tPour0, tMid, tPour1]);
+  // the figure: counts up to €20,000,000 on the word, then moves up into the ledger header
+  const cnt = ramp(f, s(0.5), s(tFig - 0.5), Easing.out(Easing.cubic));
+  const m = open ? ramp(f, s(tMove), s(0.9)) : 1;
+  const fig = open ? eur(Math.round((S.exit * cnt) / 1e4) * 1e4) : eur(S.exit);
+  const sheetK = open ? ramp(f, s(tMove + 0.2), s(0.7)) : 1;
+  const ask = open ? ramp(f, s(tAsk), s(0.4)) * (1 - ramp(f, s(tMove - 0.2), s(0.4))) : 0;
 
-  const keys: CamKey[] = open ? [
-    { t: 0, pos: [0, TEXT_Y, 7.9], look: [0, TEXT_Y, 0] },
-    { t: tShatter, pos: [0, TEXT_Y, 7.3], look: [0, TEXT_Y, 0] },
-    { t: tShatter + 1.8, pos: [3.6, 2.6, 12.5], look: [0, 0.9, 0] },
-    { t: tMid, pos: [6.5, 0.8, 14.5], look: [0, -0.7, 0] },
-    { t: tGuess + 0.6, pos: [-1.6, 0.2, 12.5], look: [-1.0, -1.2, 0] },
-    { t: tMaths + 0.4, pos: [-3.2, -0.8, 7.4], look: [-2.6, -1.9, 0] },
-    { t: dur / fps, pos: [-3.7, -1.0, 6.3], look: [-2.9, -1.9, 0] },
-  ] : [
-    { t: 0, pos: [-7.5, 1.5, 10.5], look: [-1.4, -1.6, 0] },
-    { t: tEnd, pos: [-4.0, -0.9, 6.4], look: [-2.9, -1.9, 0] },
-    { t: dur / fps + 1, pos: [-3.4, -0.4, 9.5], look: [-2.9, -1.2, 0] },
-  ];
-  const cam = camAt(t, keys);
-  const grid = useMemo(() => { const g = new THREE.PolarGridHelper(12, 24, 10, 96, "#3a3f8a", "#1c2150"); g.position.y = -3.41; return g; }, []);
-  const proj = useProjector(W, H, cam);
+  // ledger fills: investors' preference first, then the rest lands on the spoken payout
+  const u1 = open ? ramp(f, s(tInv), s(1.8)) : 1;
+  const u2 = open ? ramp(f, s(tRest), s(tPay - tRest), IO) : 1;
+  const fills = [u1, u2, u2];
+  const trunk1 = open ? ramp(f, s(tInv - 0.4), s(0.5)) : 1, trunk2 = open ? ramp(f, s(tRest - 0.4), s(0.6)) : 1;
+  const rowK = (i: number) => (open ? ramp(f, s(tMove + 0.5 + i * 0.15), s(0.4)) : 1);
+  const guessK = open ? ramp(f, s(tGuess), s(0.4)) : 1;
+  const payK = ramp(f, s(tPay), s(0.4));
+  const gapK = open ? ramp(f, s(tGap), s(0.5)) : 1;
+  const strike = open ? ramp(f, s(tGap), s(0.4)) : 1;
 
-  const landed = { inv: 0, fa: 0, ot: 0 };
-  const fill = (pos: Float32Array, col: Float32Array, size: Float32Array, alpha: Float32Array) => {
-    const gold = [1, 0.78, 0.3];
-    for (let i = 0; i < N; i++) {
-      const p = parts[i], p0 = pts[i] ?? [0, 0];
-      const home: V3 = [p0[0], TEXT_Y + p0[1], 0];
-      let x = home[0], y = home[1], z = 0, c = gold, s = 0.3, al = T < tShatter - 0.04 ? 0 : 0.95;
-      const travel = 0.85, fall = p.g === "inv" ? 0.5 : 1.0;
-      if (T >= tShatter) {
-        const b = Math.min(1, (T - tShatter) / 0.9), e = 1 - Math.pow(1 - b, 3);
-        const amp = 0.4 + rnd(i * 8.8) * 1.3;
-        x = home[0] + p.dir[0] * amp * e + Math.sin(T * 1.3 + i) * 0.04;
-        y = home[1] + p.dir[1] * amp * e - 0.25 * e + Math.cos(T * 1.1 + i) * 0.04;
-        z = p.dir[2] * amp * 1.4 * e;
-      }
-      if (T >= p.rel - travel) {
-        const u = Math.min(1, (T - (p.rel - travel)) / travel), q = u * u * (3 - 2 * u);
-        const cx = x * 0.25, cy = Math.max(y, FUN[1]) + 0.9;
-        x = (1 - q) * (1 - q) * x + 2 * (1 - q) * q * cx + q * q * FUN[0];
-        y = (1 - q) * (1 - q) * y + 2 * (1 - q) * q * cy + q * q * FUN[1];
-        z = (1 - q) * (1 - q) * z + q * q * FUN[2];
-        s = 0.3 - 0.06 * q;
-      }
-      if (T >= p.rel) {
-        const u = Math.min(1, (T - p.rel) / fall), sl = p.slot;
-        if (p.g === "inv") {
-          x = FUN[0] + (sl[0] - FUN[0]) * u; z = FUN[2] + (sl[2] - FUN[2]) * u; y = FUN[1] - (FUN[1] - sl[1]) * u * u;
-        } else {
-          const rim: V3 = [p.side * (B.inv.r + 0.05), B.inv.y + B.inv.h + 0.05, 0.2];
-          if (u < 0.3) { const v = u / 0.3; x = FUN[0] + (rim[0] - FUN[0]) * v; y = FUN[1] + (rim[1] - FUN[1]) * v + Math.sin(v * Math.PI) * 0.25; z = rim[2] * v; }
-          else { const v = (u - 0.3) / 0.7; x = rim[0] + (sl[0] - rim[0]) * (1 - (1 - v) * (1 - v)); y = rim[1] - (rim[1] - sl[1]) * v * v; z = rim[2] + (sl[2] - rim[2]) * v; }
-        }
-        if (u >= 1) {
-          landed[p.g]++;
-          c = p.g === "inv" ? [1, 0.66, 0.12] : p.g === "fa" ? [0.24, 1, 0.56] : [0.62, 0.55, 0.38];
-          s = 0.22; al = p.g === "ot" ? 0.45 : 0.85;
-          y += Math.sin(T * 2 + i) * 0.01;
-        }
-      }
-      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
-      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
-      size[i] = s; alpha[i] = al;
-    }
-    for (let d = 0; d < DUST; d++) {
-      const i = N + d;
-      pos[i * 3] = (rnd(d * 3.1) - 0.5) * 34; pos[i * 3 + 1] = (rnd(d * 5.7) - 0.5) * 18 + Math.sin(t * 0.3 + d) * 0.3 + ((t * 0.12 + rnd(d)) % 1) * 0.6;
-      pos[i * 3 + 2] = -6 - rnd(d * 7.9) * 18;
-      const hue = rnd(d * 2.2);   // warm gold, cyan, violet bokeh
-      const dc = hue > 0.6 ? [1, 0.7, 0.25] : hue > 0.3 ? [0.18, 0.9, 1] : [0.49, 0.36, 1];
-      col[i * 3] = dc[0]; col[i * 3 + 1] = dc[1]; col[i * 3 + 2] = dc[2];
-      size[i] = 0.5 + rnd(d) * 1.1; alpha[i] = 0.3;
-    }
-  };
-
-  const level = (g: BK) => (landed[g] / Math.max(1, parts.filter((p) => p.g === g).length)) * (B[g].v / 1e6) * KM;
-  // run the fill once here so the liquid levels below match the particles of this frame
-  const bufs = useMemo(() => [new Float32Array((N + DUST) * 3), new Float32Array((N + DUST) * 3), new Float32Array(N + DUST), new Float32Array(N + DUST)] as const, []);
-  if (pts.length) fill(...bufs);
-  const lv = { inv: level("inv"), fa: level("fa"), ot: level("ot") };
-  const lowA = Math.min(1, lv.fa / 1.2);
-
-  const guessY = B.fa.y + (GUESS.payout_20m / 1e6) * KM, mathsY = B.fa.y + (S.payout_20m / 1e6) * KM;
-  const guessK = ramp(f, tGuess * fps, 18), mathsK = ramp(f, tMaths * fps, 18);
-  const gap = GUESS.payout_20m - S.payout_20m;
-  const [tx, ty] = [W / 2, H / 2];
-  const slam = open ? ramp(f, 0.25 * fps, 9) : 0;
-  const textA = open ? (t < tShatter ? slam : 0) : 0;
-  const flash = open ? env(f, tShatter * fps, tShatter * fps + 12, 2, 10) : 0;
-  const shake = open && t > 0.25 && t < 0.55 ? Math.sin(f * 7) * 10 * (1 - (t - 0.25) / 0.3) : 0;
-  const lbl = (p: V3, a: number, title: string, sub: string, tone: string, align: "left" | "right" | "center" = "center") => {
-    const [x, y] = proj(p);
-    return <div style={{ position: "absolute", left: x, top: y, translate: align === "center" ? "-50% -100%" : align === "left" ? "0 -50%" : "-100% -50%",
-      opacity: a, textAlign: align === "right" ? "right" : align === "left" ? "left" : "center", whiteSpace: "nowrap" }}>
-      <div style={{ fontFamily: L.font, fontWeight: 900, fontSize: 52, letterSpacing: 1, color: tone, textShadow: `0 0 24px ${tone}aa` }}>{title}</div>
-      {sub && <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: 32, color: L.steel }}>{sub}</div>}
-    </div>;
-  };
-  const lowK = ramp(f, (tMid + 0.3) * fps, 15) * env(f, 0, (open ? 99999 : tEnd * fps), 1, 12);
-  const invK = ramp(f, Math.max(tShatter + 1.4, BEATS.B02.start - BEATS.B01.start + 1.3) * fps, 15) * (open ? 1 - ramp(f, (tGuess + 0.2) * fps, 12) : 0);
+  // camera: slow constant push; at the payout it leans in on her row
+  const push = 1 + 0.03 * (f / dur) + (open ? 0.09 * ramp(f, s(tPay - 0.5), s(3.5), IO) : 0.12 * ramp(f, 0, s(tEnd), IO));
+  const fa = ROWS[1];
+  const gx = BX + px(GUESS.payout_20m), pxEnd = BX + px(S.payout_20m);
+  const endK = open ? 0 : ramp(f, s(tEnd), s(0.6));
 
   return (
     <AbsoluteFill>
-      <ThreeCanvas width={W} height={H} camera={{ fov: 35, position: cam.pos, near: 0.1, far: 200 }} flat gl={{ antialias: true, alpha: true }}>
-        <CamRig {...cam} />
-        <fog attach="fog" args={["#0B0D24", 16, 42]} />
-        <ambientLight intensity={0.3} />
-        <pointLight position={[0, 3, 3]} intensity={45} color={L.amber} />
-        <pointLight position={[-3, -1, 3]} intensity={30 * (0.4 + 0.6 * lowA)} color={L.green} />
-        <pointLight position={[4, 6, -4]} intensity={30} color={L.cyan} />
-        <pointLight position={[-6, 4, -5]} intensity={30} color={L.violet} />
-        {/* light pools + halos: fake bloom over each glass, scaled by what has landed */}
-        <Pool position={[B.inv.x, -3.39, 0]} color={L.amber} size={9} k={0.25 + 0.45 * Math.min(1, lv.inv / 1.2)} />
-        <Pool position={[B.fa.x, -3.39, 0]} color={L.green} size={6.5} k={0.15 + 0.6 * Math.min(1, lv.fa / 1.2)} />
-        <Pool position={[B.ot.x, -3.39, 0]} color="#C9A55A" size={6} k={0.1 + 0.25 * Math.min(1, lv.ot / 1.2)} />
-        {lv.inv > 0.05 && <Halo position={[B.inv.x, B.inv.y + lv.inv, 0]} color={L.amber} size={6} k={0.45} />}
-        {lv.fa > 0.05 && <Halo position={[B.fa.x, B.fa.y + lv.fa, 0]} color={L.green} size={4.5} k={0.5} />}
-        {(Object.keys(B) as BK[]).map((k) => <Basin key={k} {...B[k]} level={lv[k]} glow={k === "inv" ? 1 : k === "fa" ? 0.9 : 0.35} />)}
-        {/* guess line (amber) and maths line (green) on Founder A's glass */}
-        <Ring x={B.fa.x} y={guessY} r={B.fa.r + 0.07} color={L.amber} k={guessK} />
-        <Ring x={B.fa.x} y={mathsY} r={B.fa.r + 0.05} color={L.green} k={mathsK} />
-        <mesh position={[0, -3.42, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[40, 64]} />
-          <MeshReflectorMaterial resolution={512} blur={[260, 70]} mixBlur={0.8} mixStrength={20} mirror={0.85} roughness={0.45} metalness={0.4} color="#12153a" depthScale={0} />
-        </mesh>
-        <primitive object={grid} />
-        {pts.length > 0 && <GlowPoints n={N + DUST} focus={open && t < tShatter + 1 ? 7.4 : 11} fill={(a, b, c, d) => { a.set(bufs[0]); b.set(bufs[1]); c.set(bufs[2]); d.set(bufs[3]); }} />}
-      </ThreeCanvas>
+      <Ground />
+      <AbsoluteFill style={{ scale: `${push}`, transformOrigin: open && t < tMove ? "50% 45%" : `${pxEnd}px ${fa.y}px` }}>
+        <Sheet x={SX} y={SY} w={SW} h={SH} k={sheetK} />
+        {/* the ink: header rule, trunk, branches into each row, scale ticks, her guess and the gap */}
+        <svg width={1920} height={1080} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+          <path d={`M ${SX + 50} 368 H ${SX + SW - 50}`} stroke={L.ink} strokeWidth={2} fill="none" {...ink(ramp(f, s(tMove + 0.4), s(0.6)))} />
+          <path d={`M ${TX} 380 V ${ROWS[0].y} H ${BX - 6}`} stroke={L.ink} strokeWidth={3} fill="none" {...ink(trunk1)} />
+          <path d={`M ${TX} ${ROWS[0].y} V ${ROWS[2].y} H ${BX - 6} M ${TX} ${fa.y} H ${BX - 6}`} stroke={L.ink} strokeWidth={3} fill="none" {...ink(trunk2)} />
+          {ROWS.map((r, i) => (
+            <g key={i} opacity={rowK(i)}>
+              <line x1={BX} x2={BX + BW} y1={r.y + 26} y2={r.y + 26} stroke={L.rule} strokeWidth={1.5} strokeDasharray="4 8" />
+              <line x1={BX + BW} x2={BX + BW} y1={r.y + 18} y2={r.y + 34} stroke={L.rule} strokeWidth={1.5} />
+              <rect x={BX} y={r.y - 22} width={px(r.v) * fills[i]} height={44} fill={r.tone} opacity={i === 2 ? 0.55 : 0.9} />
+              <path d={`M ${BX - 16} ${r.y - 8} L ${BX - 4} ${r.y} L ${BX - 16} ${r.y + 8}`} stroke={L.ink} strokeWidth={3} fill="none" opacity={i ? trunk2 : trunk1} />
+            </g>
+          ))}
+          <g opacity={guessK}>
+            <path d={`M ${gx} ${fa.y - 44} L ${gx + 2} ${fa.y + 44}`} stroke={L.amber} strokeWidth={4} strokeLinecap="round" fill="none" {...ink(guessK)} />
+          </g>
+          <g opacity={gapK}>
+            <path d={`M ${pxEnd} ${fa.y + 34} V ${fa.y + 46} H ${gx} V ${fa.y + 34}`} stroke={L.red} strokeWidth={3} fill="none" {...ink(gapK)} />
+          </g>
+        </svg>
 
-      {/* the number, slammed in as crisp type, then it shatters into the particles */}
-      {open && textA > 0 && fontOk && (
-        <div style={{ position: "absolute", left: tx, top: ty, translate: `calc(-50% + ${shake}px) -50%`, scale: `${1 + (1 - slam) * 0.7}`, opacity: textA,
-          fontFamily: L.font, fontWeight: 900, fontSize: fitFont("€20,000,000", L.font, TEXT_W * (H / (2 * 7.9 * Math.tan((17.5 * Math.PI) / 180)))),
-          lineHeight: 1, whiteSpace: "nowrap", color: L.gold, textShadow: `0 0 60px ${L.amber}aa, 0 0 140px ${L.amber}55` }}>€20,000,000</div>
-      )}
-      {open && <AbsoluteFill style={{ background: `radial-gradient(50% 40% at 50% 50%, ${L.gold}, transparent 70%)`, opacity: flash * 0.7, mixBlendMode: "screen" }} />}
-      {open && (
-        <div style={{ position: "absolute", left: 0, right: 0, top: 60, textAlign: "center", opacity: env(f, tHome * fps, (BEATS.B02.start + 1.2 - BEATS.B01.start) * fps, 8, 12),
-          scale: `${1.04 - 0.04 * ramp(f, tHome * fps, 20)}`, fontFamily: L.font, fontWeight: 900, fontSize: 128, letterSpacing: -3, color: L.ink,
-          textShadow: "0 0 30px #000, 0 8px 40px rgba(0,0,0,.95)" }}>What do you <span style={{ color: L.amber }}>take home?</span></div>
-      )}
-      {open && <div style={{ position: "absolute", left: 96, top: 64, opacity: ramp(f, 0.4 * fps, 12) * (1 - ramp(f, tHome * fps, 10)) }}>
-        <Tag text={`exit · ${F.company} · synthetic`} tone={L.amber} /></div>}
+        {/* ledger header: the figure lands here */}
+        <div style={{ position: "absolute", left: interpolate(m, [0, 1], [960, SX + 52]), top: interpolate(m, [0, 1], [400, SY + 40]),
+          translate: `${-50 * (1 - m)}% 0`, textAlign: m < 0.5 ? "center" : "left", whiteSpace: "nowrap" }}>
+          <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: interpolate(m, [0, 1], [34, 28]), letterSpacing: 4, color: L.steel,
+            opacity: ramp(f, s(0.3), s(0.4)) }}>EXIT PRICE</div>
+          <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: interpolate(m, [0, 1], [190, 76]), lineHeight: 1.02, letterSpacing: -2,
+            color: L.ink, opacity: open ? ramp(f, s(0.4), s(0.3)) : 1 }}>{fig}</div>
+          {open && m < 1 && (
+            <svg width={1300} height={20} style={{ display: "block", margin: "6px auto 0", opacity: 1 - m }}>
+              <path d="M 10 10 C 400 4, 900 16, 1290 8" stroke={L.navy} strokeWidth={5} strokeLinecap="round" fill="none" {...ink(ramp(f, s(tFig), s(0.6)))} />
+            </svg>
+          )}
+        </div>
+        <div style={{ position: "absolute", right: 1920 - SX - SW + 52, top: SY + 92, fontFamily: L.mono, fontSize: 28, color: L.steel, opacity: sheetK }}>
+          paid out in this order ↓</div>
+        <div style={{ position: "absolute", left: 0, right: 0, top: 690, textAlign: "center", opacity: ask, translate: `0 ${(1 - ask) * 12}px`,
+          fontFamily: L.serif, fontSize: 84, color: L.ink }}>What do you <span style={{ color: L.navy, fontStyle: "italic" }}>take home?</span></div>
 
-      {lbl([B.inv.x, B.inv.y + B.inv.h + 0.5, 0], invK, "INVESTOR", `${S.liq_pref}x preference + participation`, L.amber)}
-      {lbl(open ? [B.fa.x, B.fa.y - 0.15, 1.0] : [B.fa.x - B.fa.r - 0.25, B.fa.y + 1.2, 0], lowK * (open ? 1 - ramp(f, (tMaths + 0.2) * fps, 10) : 1), "FOUNDER A", `owns ${S.founder_after_pct}% fully diluted`, L.green, open ? "center" : "right")}
-      {lbl([B.ot.x, B.ot.y - 0.15, 1.0], lowK * 0.8 * (open ? 1 - ramp(f, (tGuess + 0.2) * fps, 10) : 1), "EVERYONE ELSE", "", L.steel, "center")}
+        {ROWS.map((r, i) => (
+          <React.Fragment key={i}>
+            <div style={{ position: "absolute", left: SX + 52, top: r.y - 44, opacity: rowK(i), translate: `0 ${(1 - rowK(i)) * 12}px` }}>
+              <div style={{ fontFamily: L.font, fontWeight: 600, fontSize: 46, lineHeight: 1.05, color: i === 1 ? L.green : L.ink }}>{r.title}</div>
+              <div style={{ fontFamily: L.mono, fontSize: 26, lineHeight: 1.2, color: L.steel, maxWidth: 400 }}>{r.sub}</div>
+            </div>
+            <div style={{ position: "absolute", right: 1920 - SX - SW + 40, top: r.y - 30, fontFamily: L.mono, fontWeight: 500, fontSize: 44,
+              color: r.tone, opacity: rowK(i) * (fills[i] > 0 ? 1 : 0) }}>{eurM(Math.round((r.v * fills[i]) / 1e4) * 1e4)}</div>
+          </React.Fragment>
+        ))}
+        <div style={{ position: "absolute", left: gx - 6, top: fa.y - 92, opacity: guessK, fontFamily: L.serif, fontStyle: "italic", fontSize: 32,
+          color: L.amber, whiteSpace: "nowrap" }}>her guess</div>
+        <div style={{ position: "absolute", left: pxEnd - 30, top: fa.y + 52, opacity: gapK, fontFamily: L.mono, fontWeight: 500, fontSize: 30, color: L.red }}>
+          {"−" + eur(gap)}</div>
 
-      {/* her guess vs the maths */}
-      <div style={{ position: "absolute", right: 110, top: 130, display: "flex", flexDirection: "column", gap: 26, alignItems: "flex-end",
-        opacity: open ? 1 : 1 - ramp(f, tEnd * fps, 12) }}>
-        <Chip k={guessK} label="her guess" value={eurM(GUESS.payout_20m)} tone={L.amber} size={110} />
-        <Chip k={mathsK} label="the terms say" value={eurM(S.payout_20m)} tone={L.green} size={110} />
-        <div style={{ opacity: ramp(f, (tMaths + 0.6) * fps, 12), fontFamily: L.mono, fontWeight: 700, fontSize: 44, color: L.red, textShadow: `0 0 20px ${L.red}88` }}>
-          {"−" + eur(gap)} at a {eurM(S.exit)} exit</div>
-      </div>
+        {/* right margin: her guess against what the terms pay */}
+        <div style={{ position: "absolute", left: 1370, top: 250, display: "flex", flexDirection: "column", gap: 30, alignItems: "flex-start" }}>
+          <div style={{ position: "relative" }}>
+            <Chip k={guessK} label="her guess" value={eurM(GUESS.payout_20m)} tone={L.amber} size={96} />
+            <svg width={340} height={80} style={{ position: "absolute", left: 10, top: 60, overflow: "visible" }}>
+              <path d="M 6 50 C 100 40, 220 30, 320 18" stroke={L.red} strokeWidth={6} strokeLinecap="round" fill="none" {...ink(strike)} />
+            </svg>
+          </div>
+          <Chip k={payK} label="her terms pay" value={eurM(S.payout_20m)} tone={L.green} size={open ? 96 : 120} />
+          <div style={{ opacity: gapK, translate: `0 ${(1 - gapK) * 12}px`, fontFamily: L.mono, fontWeight: 500, fontSize: 44, color: L.red }}>
+            {"−" + eur(gap)}
+            <div style={{ fontFamily: L.serif, fontStyle: "italic", fontSize: 32, color: L.steel, maxWidth: 420 }}>less than she guessed, at a {eurM(S.exit)} exit</div>
+          </div>
+        </div>
+      </AbsoluteFill>
+      <div style={{ position: "absolute", left: 96, top: 64, opacity: ramp(f, s(0.2), s(0.4)) * (1 - endK) }}>
+        <Tag text={`exit · ${F.company} · synthetic`} tone={L.amber} /></div>
 
-      {!open && <EndCard k={ramp(f, tEnd * fps, 18)} f={f - tEnd * fps} />}
+      {!open && <EndCard k={endK} f={f - s(tEnd)} />}
     </AbsoluteFill>
   );
 };
 
-const Basin: React.FC<{ x: number; y: number; r: number; h: number; col: string; rim?: string; level: number; glow: number }> = ({ x, y, r, h, col, rim, level, glow }) => (
-  <group position={[x, y, 0]}>
-    <mesh position={[0, h / 2, 0]}>
-      <cylinderGeometry args={[r, r * 0.92, h, 64, 1, true]} />
-      <meshPhysicalMaterial color="#b8d4ff" emissive={col} emissiveIntensity={0.08} transparent opacity={0.16} roughness={0.05} metalness={0.3} side={THREE.DoubleSide} depthWrite={false} />
-    </mesh>
-    <mesh position={[0, h, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r, 0.03, 12, 96]} /><meshBasicMaterial color={rim ?? col} toneMapped={false} transparent opacity={rim ? 0.7 : 0.6 + 0.4 * glow} /></mesh>
-    <mesh position={[0, 0.01, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[r * 0.92, 0.02, 12, 96]} /><meshBasicMaterial color="#9fb6d6" transparent opacity={0.5} /></mesh>
-    {level > 0.01 && (
-      <mesh position={[0, level / 2 + 0.02, 0]}>
-        <cylinderGeometry args={[r * 0.9, r * 0.88, level, 64]} />
-        <meshStandardMaterial color={col} emissive={col} emissiveIntensity={0.6 * glow + 0.2} transparent opacity={0.4} depthWrite={false} />
-      </mesh>
-    )}
-    {level > 0.01 && (
-      <mesh position={[0, level + 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[r * 0.9, 64]} />
-        <meshBasicMaterial color={col} toneMapped={false} transparent opacity={0.35 + 0.4 * glow} blending={THREE.AdditiveBlending} depthWrite={false} />
-      </mesh>
-    )}
-  </group>
-);
-
-const Ring: React.FC<{ x: number; y: number; r: number; color: string; k: number }> = ({ x, y, r, color, k }) =>
-  k <= 0 ? null : (
-    <mesh position={[x, y, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[0.6 + 0.4 * k, 0.6 + 0.4 * k, 1]}>
-      <torusGeometry args={[r, 0.035, 12, 96, Math.PI * 2 * k]} />
-      <meshBasicMaterial color={color} />
-    </mesh>
-  );
-
+/** End card after the Ulysses one: the name on paper, a navy rule, the serif claim, the repo in a mono box. */
 export const EndCard: React.FC<{ k: number; f: number }> = ({ k, f }) => {
   if (k <= 0) return null;
   const r = (d: number) => ramp(f, d, 14);
+  const rise = (d: number): React.CSSProperties => ({ opacity: r(d), translate: `0 ${(1 - r(d)) * 12}px` });
   return (
-    <AbsoluteFill style={{ background: `rgba(4,5,9,${0.78 * k})`, justifyContent: "center", alignItems: "center", flexDirection: "column", gap: 30 }}>
-      <div style={{ fontFamily: L.font, fontWeight: 900, fontSize: 190, letterSpacing: -6, lineHeight: 0.9, color: L.ink, opacity: r(0),
-        scale: `${1.06 - 0.06 * r(0)}`, textShadow: `0 0 80px ${L.amber}55` }}>ROUND <span style={{ color: L.amber }}>CHECK</span></div>
-      <div style={{ fontFamily: L.font, fontWeight: 700, fontSize: 56, color: L.green, opacity: r(8), textShadow: `0 0 30px ${L.green}66` }}>Check the round before you sign.</div>
-      <div style={{ fontFamily: L.mono, fontWeight: 700, fontSize: 46, color: L.ink, opacity: r(16), marginTop: 26 }}>github.com/Dakshhhhh-ops/round-check</div>
-      <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: 32, color: L.steel, opacity: r(22) }}>synthetic data · not legal or financial advice</div>
+    <AbsoluteFill style={{ opacity: k }}>
+      <Ground />
+      <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", flexDirection: "column", paddingBottom: 60 }}>
+        <div style={{ fontFamily: L.font, fontWeight: 600, fontSize: 168, letterSpacing: 18, lineHeight: 1, color: L.ink,
+          clipPath: `inset(0 ${(1 - ramp(f, 4, 20)) * 100}% 0 0)` }}>ROUND CHECK</div>
+        <svg width={900} height={30} style={{ marginTop: 18 }}>
+          <path d="M 20 15 H 880" stroke={L.navy} strokeWidth={4} fill="none" {...ink(ramp(f, 12, 18))} />
+          <circle cx={450} cy={15} r={8} fill={L.sheet} stroke={L.navy} strokeWidth={4} opacity={r(22)} />
+        </svg>
+        <div style={{ ...rise(20), marginTop: 18, fontFamily: L.serif, fontSize: 60, color: L.steel }}>
+          Check the round <span style={{ color: L.navy }}>before</span> you sign.</div>
+        <div style={{ ...rise(32), marginTop: 50, fontFamily: L.mono, fontWeight: 500, fontSize: 44, color: L.ink, background: L.sheet,
+          border: `2px solid ${L.ink}`, padding: "12px 30px" }}>github.com/Dakshhhhh-ops/round-check</div>
+        <div style={{ ...rise(40), marginTop: 26, fontFamily: L.mono, fontSize: 30, color: L.steel }}>synthetic data · not legal or financial advice</div>
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };

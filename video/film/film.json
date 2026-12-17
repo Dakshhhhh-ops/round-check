@@ -6,14 +6,14 @@
  "height": 1080,
  "captions": "captions/captions.json",
  "theme": {
-  "bg": "#07080B",
-  "surface": "#121826",
-  "fg": "#F4F1EA",
-  "muted": "#8FA3B8",
-  "accent": "#FFB020",
-  "accent2": "#3DFF8F",
-  "good": "#3DFF8F",
-  "bad": "#FF4D4D",
+  "bg": "#F4F2EC",
+  "surface": "#FBFAF7",
+  "fg": "#121518",
+  "muted": "#4B525A",
+  "accent": "#9A4F00",
+  "accent2": "#1E6B3A",
+  "good": "#1E6B3A",
+  "bad": "#A3361F",
   "display": "InterTight",
   "mono": "IBMPlexMono"
  },
@@ -353,7 +353,7 @@
      "sets": [
       "heldout2_regex"
      ],
-     "tone": "#8FA3B8"
+     "tone": "#4B525A"
     },
     {
      "label": "Free model + checks",
@@ -361,7 +361,7 @@
      "sets": [
       "heldout2_hosted"
      ],
-     "tone": "#3DFF8F",
+     "tone": "#1E6B3A",
      "word": "model"
     }
    ],

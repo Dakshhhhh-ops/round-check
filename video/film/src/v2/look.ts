@@ -1,24 +1,40 @@
-import { loadFont as interTight } from "@remotion/google-fonts/InterTight";
-import { loadFont as mono } from "@remotion/google-fonts/IBMPlexMono";
+import { loadFont } from "@remotion/fonts";
+import { staticFile } from "remotion";
 import facts from "../../public/facts.json";
 import shots from "../../../shots.json";
 
-const display = interTight("normal", { weights: ["700", "800", "900"], subsets: ["latin"] });
-const code = mono("normal", { weights: ["500", "700"], subsets: ["latin"] });
+// v3 look (paper ledger, after the Ulysses film): IBM Plex Sans Condensed display, Source Serif 4 for quotes and
+// story lines, IBM Plex Mono for numbers and provenance. OFL fonts in public/fonts, loaded offline.
+const faces = [
+  { family: "Plex Cond", file: "ibm-plex-sans-condensed-latin-500-normal.woff2", weight: "500" },
+  { family: "Plex Cond", file: "ibm-plex-sans-condensed-latin-600-normal.woff2", weight: "600" },
+  { family: "Plex Mono", file: "ibm-plex-mono-latin-400-normal.woff2", weight: "400" },
+  { family: "Plex Mono", file: "ibm-plex-mono-latin-500-normal.woff2", weight: "500" },
+  { family: "Source Serif", file: "source-serif-4-latin-opsz-normal.woff2", weight: "200 900" },
+];
+for (const f of faces) loadFont({ family: f.family, url: staticFile(`fonts/${f.file}`), weight: f.weight, format: "woff2" }).catch(() => undefined);
 
-/** v2 look (BEATS.md): near-black, amber = her guess / warnings, green = verified / money that reaches her. */
+/** Paper ledger palette. Navy = the product's own primary (#2F5D8A family) and "checked by code";
+ *  amber-brown = her guesses / her decisions; green = verified money that reaches her; red ink = refusals, stamps.
+ *  Old v2 key names are kept so every scene still compiles: bg/ink/steel/amber/green/red/gold/cyan/violet. */
 export const L = {
-  bg: "#05060F",
-  ink: "#F4F1EA",
-  steel: "#8FA3B8",
-  amber: "#FFB020",
-  green: "#3DFF8F",
-  red: "#FF4D4D",
-  gold: "#FFC94D",
-  cyan: "#2EE6FF",
-  violet: "#7C5CFF",
-  font: display.fontFamily,
-  mono: code.fontFamily,
+  paper: "#F4F2EC",
+  sheet: "#FBFAF7",
+  hairline: "#CFCAB9",
+  rule: "#8C8574",
+  bg: "#F4F2EC",
+  ink: "#121518",
+  steel: "#4B525A",
+  navy: "#1F4E8C",
+  amber: "#9A4F00",
+  green: "#1E6B3A",
+  red: "#A3361F",
+  gold: "#9A4F00",
+  cyan: "#1F4E8C",
+  violet: "#CFCAB9",
+  font: `"Plex Cond", "Arial Narrow", sans-serif`,
+  serif: `"Source Serif", Georgia, serif`,
+  mono: `"Plex Mono", Consolas, monospace`,
 };
 
 export const F = facts as any;

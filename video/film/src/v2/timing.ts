@@ -1,4 +1,5 @@
 import raw from "@v2timing";
+import caps from "../../public/captions/captions.json";
 
 /** Beat times. Source: video/v2/timing.json (script agent) when it exists, else BEATS.md targets.
  *  Accepted shapes: {beats:[{id,start,end,keys?|words?}]}, [{id,start,end,...}], or {B01:{start,end,...}}.
@@ -35,8 +36,17 @@ export const fromTimingFile = Object.keys((raw as object) ?? {}).length > 0;
 export const filmEnd = Math.max(...Object.values(BEATS).map((b) => b.end));
 
 /** Seconds after the start of `scene` (a beat id) when `word` is spoken in beat `beat`; fallback = seconds into that beat. */
+/** First time `word` is spoken inside beat b (captions.json has every word): exact match, else same 4-letter stem
+ *  ("locks" finds "locked"). undefined when the voice never says it. */
+const spoken = (b: Beat, word: string): number | undefined => {
+  const w = norm(word);
+  const inBeat = (caps as { text: string; startMs: number }[]).filter((x) => x.startMs / 1000 >= b.start && x.startMs / 1000 < b.end);
+  const hit = inBeat.find((x) => norm(x.text) === w) ?? (w.length >= 4 ? inBeat.find((x) => norm(x.text).startsWith(w.slice(0, 4))) : undefined);
+  return hit ? hit.startMs / 1000 : undefined;
+};
+
 export const kt = (scene: string, beat: string, word: string | undefined, fallback: number) => {
   const b = BEATS[beat];
-  const abs = word && b.keys[norm(word)] !== undefined ? b.keys[norm(word)] : b.start + fallback;
+  const abs = word && b.keys[norm(word)] !== undefined ? b.keys[norm(word)] : word ? spoken(b, word) ?? b.start + fallback : b.start + fallback;
   return abs - BEATS[scene].start;
 };

@@ -68,14 +68,19 @@ const Enter: React.FC<{ how?: string; children: React.ReactNode }> = ({ how, chi
   const f = useCurrentFrame();
   const { width: W, height: H } = useVideoConfig();
   if (how === "pour" && f < WIPE) {
-    const p = f / WIPE;
-    const clip = `polygon(0 0, ${front(p, 0, W, H)}px 0, ${front(p, H, W, H)}px ${H}px, 0 ${H}px)`;
-    return <AbsoluteFill><AbsoluteFill style={{ clipPath: clip }}>{children}</AbsoluteFill><PourOverlay p={p} /></AbsoluteFill>;
+    // signature transition: a red-pen rule draws across the page, then the next sheet slides up under it
+    const draw = ramp(f, 0, WIPE * 0.55), k = ramp(f, WIPE * 0.25, WIPE * 0.75), gone = ramp(f, WIPE * 0.6, WIPE * 0.4);
+    return <AbsoluteFill>
+      <AbsoluteFill style={{ opacity: k, translate: `0 ${(1 - k) * 40}px` }}>{children}</AbsoluteFill>
+      <svg width={W} height={H} style={{ position: "absolute", inset: 0, opacity: 1 - gone }}>
+        <path d={`M ${-20} ${H * 0.52} C ${W * 0.3} ${H * 0.5}, ${W * 0.6} ${H * 0.545}, ${W + 20} ${H * 0.51}`} fill="none" stroke={L.red}
+          strokeWidth={7} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />
+      </svg>
+    </AbsoluteFill>;
   }
   if (how === "whip" && f < 10) {
     const k = ramp(f, 0, 10);
-    return <AbsoluteFill style={{ opacity: Math.min(1, k * 2), scale: `${1.12 - 0.12 * k}`, filter: `blur(${(1 - k) * 16}px)` }}>
-      {children}<AbsoluteFill style={{ background: L.amber, opacity: (1 - k) * 0.35, mixBlendMode: "screen" }} /></AbsoluteFill>;
+    return <AbsoluteFill style={{ opacity: k, translate: `0 ${(1 - k) * 24}px` }}>{children}</AbsoluteFill>;
   }
   return <AbsoluteFill>{children}</AbsoluteFill>;
 };
@@ -85,7 +90,7 @@ export const FilmV2: React.FC = () => {
   return (
     <AbsoluteFill style={{ backgroundColor: L.bg }}>
       <Ground />
-      <AbsoluteFill style={{ filter: "saturate(1.22) contrast(1.07)" }}>
+      <AbsoluteFill>
       {film.scenes.map((s, i) => {
         const a = BEATS[s.beats[0]].start, b = BEATS[s.beats[s.beats.length - 1]].end;
         const dur = Math.round((b - a) * fps);
@@ -93,7 +98,7 @@ export const FilmV2: React.FC = () => {
         return (
           <Sequence key={s.id} from={Math.round(a * fps)} durationInFrames={dur + tail} name={`${s.id} · ${s.beats.join("+")} · ${s.type}`}>
             <Enter how={i > 0 ? film.scenes[i - 1].out : undefined}>
-              {s.type !== "money" && s.type !== "title" && s.type !== "pipeline" && <Ground tint={s.type === "proof" ? L.green : L.amber} />}
+              {s.type !== "money" && s.type !== "title" && s.type !== "pipeline" && <Ground tint={s.type === "proof" ? L.green : L.navy} />}
               <Body s={s} dur={dur} />
             </Enter>
           </Sequence>

@@ -4,61 +4,42 @@ import { L, tpl } from "./look";
 import { kt } from "./timing";
 import { ramp } from "./global";
 
-/** B14 recap: one line at a time, word by word; key words light in their meaning colour (amber = hers, green = checked / result);
- *  earlier lines step back but keep their colour accents; the last (strongest number) lands green with a light sweep. */
-const tone = (w: string, last: boolean) =>
-  /€/.test(w) ? L.gold
-  : last && /\d|caught/.test(w) ? L.green
-  : /^(guesses|locked|her|hers|decided)/i.test(w) ? L.amber
-  : /^(quoted|checked|word)/i.test(w) ? L.green
-  : /^(reason)/i.test(w) ? L.cyan : null;
+/** B14 recap, after the Ulysses "where Ulysses differs from an approval gate" list: a small mono caps kicker, each line
+ *  rises in with a small ink tick in its meaning colour (amber = hers, navy = checked by code, green = result);
+ *  older lines step back to grey; the last line (the result) lands large. */
+const GREY = "#A39E90";
+const lineTone = (i: number, n: number) => (i === n - 1 ? L.green : [L.amber, L.navy, L.amber][i % 3]);
 
 export const Recap: React.FC<{ dur: number; lines: { text: string; word?: string }[]; kicker: string }> = ({ dur, lines, kicker }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const D = dur / fps, t = f / fps;
+  const D = dur / fps;
   const at = lines.map((l, i) => kt("B14", "B14", l.word, 0.3 + (i * (D - 1.5)) / lines.length) * fps);
   const cur = at.reduce((a, x, i) => (f >= x ? i : a), -1);
-  const lineTone = (i: number) => (i === lines.length - 1 ? L.green : [L.amber, L.green, L.amber][i % 3]);
-  const ct = cur < 0 ? L.amber : lineTone(cur);
   return (
-    <AbsoluteFill style={{ padding: "90px 120px", justifyContent: "center", overflow: "hidden" }}>
-      {/* coloured light following the current line */}
-      <AbsoluteFill style={{ mixBlendMode: "screen", background: `radial-gradient(55% 35% at ${30 + Math.sin(t * 0.8) * 8}% ${45 + cur * 6}%, ${ct}33, transparent 70%),
-        radial-gradient(40% 40% at 85% 20%, ${L.violet}44, transparent 70%)` }} />
-      {Array.from({ length: 16 }, (_, i) => (
-        <div key={i} style={{ position: "absolute", height: 3, width: 300 + (i % 4) * 180, top: `${4 + i * 6.2}%`, opacity: 0.3,
-          left: `${((f * (8 + (i % 5) * 4) + i * 300) % 2600) - 600}px`, background: `linear-gradient(90deg, transparent, ${[L.amber, L.green, L.cyan, L.violet][i % 4]}, transparent)` }} />
-      ))}
-      <div style={{ fontFamily: L.mono, fontWeight: 700, fontSize: 40, letterSpacing: 8, color: L.amber, marginBottom: 30, opacity: ramp(f, 0, 10),
-        textShadow: `0 0 22px ${L.amber}aa`, translate: `${(1 - ramp(f, 0, 16)) * -40}px 0` }}>{kicker}</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 18, scale: `${1 + 0.05 * (f / dur)}`, transformOrigin: "left center" }}>
-        {lines.map((l, i) => {
-          if (f < at[i]) return null;
-          const last = i === lines.length - 1, now = i === cur;
-          const size = now ? (last ? 124 : 112) : 60;
-          const words = tpl(l.text).split(" ");
-          const lt = lineTone(i);
-          return (
-            <div key={i} style={{ display: "flex", alignItems: "stretch", gap: 28, opacity: now ? 1 : 0.72, position: "relative" }}>
-              <div style={{ flex: "none", width: now ? 10 : 6, borderRadius: 5, background: lt, boxShadow: `0 0 ${now ? 24 : 8}px ${lt}`,
-                scale: `1 ${ramp(f, at[i], 10)}`, transformOrigin: "top" }} />
-              <div style={{ fontFamily: L.font, fontWeight: 900, fontSize: size, lineHeight: 1.04, letterSpacing: now ? -3 : -1, flex: 1 }}>
-                {words.map((w, wi) => {
-                  const k = ramp(f, at[i] + wi * 2.2, 10);
-                  const c = tone(w, last);
-                  const col = c ?? (now ? L.ink : "#AFC0D4");
-                  return <span key={wi} style={{ display: "inline-block", marginRight: "0.25em", opacity: k, translate: `0 ${(1 - k) * 0.6}em`, filter: `blur(${(1 - k) * 8}px)`,
-                    color: col, textShadow: c && now ? `0 0 ${36 + 10 * Math.sin(t * 4 + wi)}px ${c}` : c ? `0 0 14px ${c}88` : undefined }}>{w}</span>;
-                })}
+    <AbsoluteFill style={{ padding: "250px 160px 0", scale: `${1 + 0.025 * (f / dur)}`, transformOrigin: "20% 50%" }}>
+      <div>
+        <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: 30, letterSpacing: 5, color: L.steel, marginBottom: 40,
+          opacity: ramp(f, 0, 9), translate: `0 ${(1 - ramp(f, 0, 9)) * 12}px` }}>{kicker}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
+          {lines.map((l, i) => {
+            if (f < at[i]) return null;
+            const last = i === lines.length - 1, now = i === cur, k = ramp(f, at[i], 9);
+            const tone = lineTone(i, lines.length);
+            const back = 1 - ramp(f, at[i + 1] ?? 1e9, 9);        // 1 while current, 0 once the next line lands
+            const ink = last ? tone : now ? L.ink : GREY;
+            return (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 30, opacity: k, translate: `0 ${(1 - k) * 12}px`, marginTop: last ? 18 : 0 }}>
+                <svg width={44} height={44} style={{ flex: "none", overflow: "visible" }}>
+                  <path d="M 6 24 L 17 35 L 39 9" fill="none" stroke={back > 0.5 || last ? tone : GREY} strokeWidth={last ? 5 : 4} strokeLinecap="round" strokeLinejoin="round"
+                    pathLength={1} strokeDasharray={1} strokeDashoffset={1 - ramp(f, at[i] + 3, 10, (x) => x)} />
+                </svg>
+                <div style={{ fontFamily: L.font, fontWeight: 600, fontSize: last ? 84 : 60, lineHeight: 1.1,
+                  color: ink }}>{tpl(l.text)}</div>
               </div>
-              {last && now && (   // green underline drawing out under the result, then breathing
-                <div style={{ position: "absolute", left: 38, bottom: -14, height: 8, borderRadius: 4, width: `${88 * ramp(f, at[i] + 12, 1.2 * fps)}%`,
-                  background: `linear-gradient(90deg, ${L.green}, ${L.cyan}, ${L.gold})`, boxShadow: `0 0 ${24 + 12 * Math.sin(t * 4)}px ${L.green}` }} />
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </AbsoluteFill>
   );

@@ -1,0 +1,165 @@
+{
+ "file": "music_bed.wav",
+ "name": "round_check_paper_v3",
+ "bpm": 80,
+ "beat_s": 0.75,
+ "bar_s": 3.0,
+ "duration": 176.833,
+ "note": "Section starts are snapped to the bar grid (half bars allowed) from each target. To re-time, edit targets in the plan and re-render, or cut/repeat whole bars inside a section (never across the close).",
+ "sections": {
+  "intro": {
+   "start": 0.0,
+   "end": 16.5,
+   "target": 0.0,
+   "scenes": "B01-B02 the EUR 20M question, her guess vs her terms",
+   "bars": 5.5,
+   "bar_starts": [
+    0.0,
+    3.0,
+    6.0,
+    9.0,
+    12.0,
+    15.0
+   ]
+  },
+  "myth": {
+   "start": 16.5,
+   "end": 31.5,
+   "target": 16.97,
+   "scenes": "B03-B04 title, Trados",
+   "bars": 5.0,
+   "bar_starts": [
+    16.5,
+    19.5,
+    22.5,
+    25.5,
+    28.5
+   ]
+  },
+  "voyage": {
+   "start": 31.5,
+   "end": 60.0,
+   "target": 31.6,
+   "scenes": "B05-B07 files, guesses locked, every value quoted",
+   "bars": 9.5,
+   "bar_starts": [
+    31.5,
+    34.5,
+    37.5,
+    40.5,
+    43.5,
+    46.5,
+    49.5,
+    52.5,
+    55.5,
+    58.5
+   ]
+  },
+  "cloud_lift": {
+   "start": 60.0,
+   "end": 84.0,
+   "target": 60.5,
+   "scenes": "B08-B09 the reveal, conflicts and clauses",
+   "bars": 8.0,
+   "bar_starts": [
+    60.0,
+    63.0,
+    66.0,
+    69.0,
+    72.0,
+    75.0,
+    78.0,
+    81.0
+   ]
+  },
+  "voyage_b": {
+   "start": 84.0,
+   "end": 127.5,
+   "target": 84.3,
+   "scenes": "B10-B11 what-if agent, planted injection",
+   "bars": 14.5,
+   "bar_starts": [
+    84.0,
+    87.0,
+    90.0,
+    93.0,
+    96.0,
+    99.0,
+    102.0,
+    105.0,
+    108.0,
+    111.0,
+    114.0,
+    117.0,
+    120.0,
+    123.0,
+    126.0
+   ]
+  },
+  "hood": {
+   "start": 127.5,
+   "end": 142.5,
+   "target": 127.7,
+   "scenes": "B12 under the hood",
+   "bars": 5.0,
+   "bar_starts": [
+    127.5,
+    130.5,
+    133.5,
+    136.5,
+    139.5
+   ]
+  },
+  "proof": {
+   "start": 142.5,
+   "end": 159.0,
+   "target": 142.9,
+   "scenes": "B13 held-out results",
+   "bars": 5.5,
+   "bar_starts": [
+    142.5,
+    145.5,
+    148.5,
+    151.5,
+    154.5,
+    157.5
+   ]
+  },
+  "recap": {
+   "start": 159.0,
+   "end": 168.0,
+   "target": 159.6,
+   "scenes": "B14 recap",
+   "bars": 3.0,
+   "bar_starts": [
+    159.0,
+    162.0,
+    165.0
+   ]
+  },
+  "close": {
+   "start": 168.0,
+   "end": 176.833,
+   "target": 168.3,
+   "scenes": "B15 callback and end card",
+   "bars": 3.0,
+   "bar_starts": [
+    168.0,
+    171.0,
+    174.0
+   ]
+  }
+ },
+ "events": {
+  "breath_before_turn": [
+   30.2,
+   31.5
+  ],
+  "swell_peaks": [
+   60.0,
+   159.0,
+   172.5
+  ],
+  "final_pluck": 172.5
+ }
+}
