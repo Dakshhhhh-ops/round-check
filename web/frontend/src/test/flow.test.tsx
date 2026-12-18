@@ -91,7 +91,7 @@ test("How it works opens with the video first, and keeps the steps when the file
 
 test("the report button waits until the server has unlocked the report", async () => {
   // on a slow connection a click before that was silently thrown back to the reveal
-  vi.spyOn(api, "reveal").mockResolvedValue({ holder: "Founder A", far_count: 0, gaps: [], ownership: [], waterfall: { exits: [], rows: [] }, runway: { cells: [], missing: [], months: 12, cash: 1, monthly_burn: 1, amount: 1, new_money_months: 1 }, price_per_share: 1, new_pool_shares: 0, notes: [], assumptions: [], modelling_choices: "", glossary: {} } as never);
+  vi.spyOn(api, "reveal").mockResolvedValue({ holder: "Founder A", far_count: 0, gaps: [], ownership: [], waterfall: { exits: [], rows: [] }, runway: { cells: [], missing: [], choices: [], months: 12, cash: 1, monthly_burn: 1, amount: 1, new_money_months: 1 }, price_per_share: 1, new_pool_shares: 0, notes: [], assumptions: [], modelling_choices: "", glossary: {} } as never);
   let unlock = () => {};
   render(<RevealPage snap={{} as Snapshot} refresh={() => new Promise<void>((r) => { unlock = r; })} go={vi.fn()} />);
   await waitFor(() => expect(api.reveal).toHaveBeenCalled());
@@ -99,4 +99,25 @@ test("the report button waits until the server has unlocked the report", async (
   expect(screen.queryByRole("button", { name: "See my report" })).toBeNull();
   unlock();
   expect(await screen.findByRole("button", { name: "See my report" })).toBeTruthy();
+});
+
+test("when the model has several cash values, one click picks the cell and the runway appears", async () => {
+  const view = (chosen_cell: string | null) => ({
+    holder: "Founder A", far_count: 0, ownership: [], waterfall: { exits: [], rows: [] }, price_per_share: 1, new_pool_shares: 0, notes: [], assumptions: [], modelling_choices: "", glossary: {}, example_note: null,
+    gaps: [{ metric: "runway_months", unit: "months", guess: 12, maths: chosen_cell ? 31 : null, main_driver: null, parts: [] }],
+    runway: { cells: [], missing: [], months: chosen_cell ? 31 : null, cash: 1100000, monthly_burn: 100000, amount: 2000000, new_money_months: 20, choices: [{ metric: "cash", chosen_cell, candidates: [
+      { value: 1100000, cell: "Summary!B2", label: "Cash", column: "Jan", sheet: "Summary", currency: "EUR" },
+      { value: 900000, cell: "Summary!D2", label: "Cash", column: "Mar", sheet: "Summary", currency: "unknown" },
+    ] }] },
+  }) as never;
+  const post = vi.spyOn(api, "reveal").mockResolvedValueOnce(view(null)).mockResolvedValue(view("Summary!B2"));
+  render(<RevealPage snap={{} as Snapshot} refresh={async () => {}} go={vi.fn()} />);
+  expect(await screen.findByText("Not calculated yet")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "See my report" })).toBeTruthy(); // nothing else is blocked
+  expect(screen.getByRole("button", { name: "900,000, Mar, Summary!D2" })).toBeTruthy();
+  expect(screen.getByLabelText("Another amount for cash")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "€1,100,000, Jan, Summary!B2" }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith({ cash: null, monthly_burn: null, cash_cell: "Summary!B2" }));
+  expect(await screen.findByText("31 months", { selector: ".result-value" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Summary!B2/ }).getAttribute("aria-pressed")).toBe("true");
 });

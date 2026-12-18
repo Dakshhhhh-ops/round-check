@@ -210,6 +210,8 @@ class RevealRequest(Model):
     safe_caps: dict[str, float] = Field(default_factory=dict)
     cash: Optional[float] = Field(default=None, ge=0)
     monthly_burn: Optional[float] = Field(default=None, ge=0)
+    cash_cell: Optional[str] = None  # one of runway.choices[].candidates[].cell
+    monthly_burn_cell: Optional[str] = None
 
 
 class GapPart(Model):
@@ -250,6 +252,22 @@ class Waterfall(Model):
     rows: list[WaterfallRow]
 
 
+class ModelCandidate(Model):
+    value: float
+    cell: str
+    label: str
+    column: str
+    sheet: str
+    currency: Literal["EUR", "USD", "GBP", "unknown"]
+
+
+class ModelChoice(Model):
+    """A value the model states more than once: the founder picks a cell or types another number."""
+    metric: Literal["cash", "monthly_burn"]
+    candidates: list[ModelCandidate]
+    chosen_cell: Optional[str]
+
+
 class Runway(Model):
     cash: Optional[float]
     monthly_burn: Optional[float]
@@ -258,6 +276,7 @@ class Runway(Model):
     new_money_months: Optional[float]
     cells: list[str]
     missing: list[Literal["cash", "monthly_burn"]]
+    choices: list[ModelChoice] = Field(default_factory=list)
 
 
 class RevealResponse(Model):

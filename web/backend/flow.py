@@ -207,7 +207,8 @@ TIMELINE = [("Files", "session_created", "files_read"), ("Your guesses", "guesse
 # what counts as one founder action the server can see
 FOUNDER_ACTIONS = ("guesses_locked", "term_document_ticks", "term_own_ticks", "term_values_edited",
                    "term_marked_not_in_document", "decisions_conflict", "decisions_clause", "decisions_whatif",
-                   "whatif_questions", "whatif_runs")
+                   "whatif_questions", "whatif_runs", "model_values_chosen")
+RUNWAY_INPUTS = ("cash", "monthly_burn")  # the two that move the runway: never guessed when the model has several
 REJECTED = ("validation", "bad_file", "file_too_large", "missing_file")
 
 
@@ -947,15 +948,46 @@ class Session:
                                           ("the cash already in the bank", runway)])
         return out
 
+    def choose_model_values(self, typed: dict, cells: dict):
+        """The founder's pick replaces the fact itself, so runway, conflicts and the log all use the same cell."""
+        facts, changed = [], []
+        for f in self.docs["facts"]:
+            cell, value = cells.get(f.metric), typed.get(f.metric)
+            new = f
+            if f.metric in RUNWAY_INPUTS and f.candidates:
+                if cell:
+                    c = next((c for c in f.candidates if c["cell"] == cell), None)
+                    if not c:
+                        raise bad(f"{cell} is not one of the {METRIC_LABELS[f.metric].lower()} values found in your model.")
+                    new = replace(f, chosen=True, **{k: c[k] for k in ("value", "cell", "label", "column", "currency")})
+                elif value is not None:
+                    new = replace(f, chosen=True, value=float(value), cell="typed by you", column="", currency="unknown")
+            facts.append(new)
+            if new != f:
+                changed.append(METRIC_LABELS[f.metric])
+        if not changed:
+            return
+        self.docs["facts"], self.conflicts = facts, None
+        self.actions["model_values_chosen"] += len(changed)
+        stale = (*changed, METRIC_LABELS["runway_months"])  # decided on the number that was just replaced
+        self.log = {**self.log, "model_values": [
+            {"metric": f.metric, "value": f.value, "cell": f.cell, "label": f.label, "column": f.column,
+             "currency": f.currency, "chosen_by": "founder", "other_cells": [c["cell"] for c in f.candidates
+                                                                             if c["cell"] != f.cell]}
+            for f in facts if f.chosen], "decisions": [
+            {**d, "superseded_at": S.now_iso()} if d["kind"] == "conflict" and d["subject"].startswith(stale)
+            and "superseded_at" not in d else d for d in self.log["decisions"]]}
+
     @step(opens="reveal_opened")
-    def reveal(self, safe_caps: dict, cash_typed, burn_typed) -> dict:
+    def reveal(self, safe_caps: dict, cash_typed, burn_typed, cells: dict | None = None) -> dict:
         self.require(3)
+        typed = {"cash": cash_typed, "monthly_burn": burn_typed}
+        self.choose_model_values(typed, cells or {})
         self.actions["reveal_runs"] += 1
         self.safe_caps.update({k: float(v) for k, v in (safe_caps or {}).items() if v})
         r = self.compute()
         res, g, f = r["res"], self.log["guesses"], r["facts"]
-        cash = f["cash"].value if "cash" in f else cash_typed
-        burn = f["monthly_burn"].value if "monthly_burn" in f else burn_typed
+        cash, burn = ((None if f[m].ambiguous else f[m].value) if m in f else typed[m] for m in RUNWAY_INPUTS)
         runway = maths.runway_months(cash, r["amount"], burn) if cash is not None and burn else None
         r["runway_months"] = runway
         specs = [("dilution_pts", "Your dilution", "pts", g["dilution_pts"], r["dilution_pts"]),
@@ -999,8 +1031,13 @@ class Session:
                                                     for row in r["table"]]},
             "runway": {"cash": cash, "monthly_burn": burn, "amount": r["amount"], "months": runway,
                        "new_money_months": r["amount"] / burn if burn and r["amount"] else None,
-                       "cells": [f"{METRIC_LABELS[m]}: {f[m].cell}" for m in ("cash", "monthly_burn") if m in f],
-                       "missing": [m for m, v in (("cash", cash), ("monthly_burn", burn)) if v is None]},
+                       "cells": [f"{METRIC_LABELS[m]}: {f[m].cell}"
+                                 + (f" ({f[m].column})" if f[m].candidates and f[m].column else "")
+                                 for m in RUNWAY_INPUTS if m in f and not f[m].ambiguous],
+                       "missing": [m for m in RUNWAY_INPUTS if m not in f and typed[m] is None],
+                       "choices": [{"metric": m, "candidates": f[m].candidates,
+                                    "chosen_cell": f[m].cell if f[m].chosen else None}
+                                   for m in RUNWAY_INPUTS if m in f and f[m].candidates]},
             "price_per_share": res.price_per_share, "new_pool_shares": res.new_pool_shares, "notes": res.notes,
             "modelling_choices": doc[1].split(":", 1)[-1].strip() if len(doc) == 2 else "",
             "glossary": gloss,
@@ -1047,8 +1084,9 @@ class Session:
             self.still_reading("deck")
             self.claims = self.take("deck", lambda: self.without_ai(extract.extract_claims, self.docs["deck_pages"], "deck"))
         claims = self.claims
-        self.conflicts = reconcile.reconcile(claims, self.docs["facts"], self.confirmed)
-        self.unchecked = reconcile.unchecked(claims, self.docs["facts"], self.confirmed)
+        facts = [f for f in self.docs["facts"] if not (f.metric in RUNWAY_INPUTS and f.ambiguous)]  # not compared yet
+        self.conflicts = reconcile.reconcile(claims, facts, self.confirmed)
+        self.unchecked = reconcile.unchecked(claims, facts, self.confirmed)
         self.log = {**self.log, "not_checked": self.unchecked}
 
     def conflict_subjects(self) -> list[str]:

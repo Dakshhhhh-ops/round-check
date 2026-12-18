@@ -152,7 +152,8 @@ def reopen_terms(sid: str):
 @app.post("/api/sessions/{sid}/reveal", response_model=M.RevealResponse)
 def reveal(sid: str, body: M.RevealRequest | None = None):
     body = body or M.RevealRequest()
-    return run(sid, lambda s: s.reveal(body.safe_caps, body.cash, body.monthly_burn))
+    return run(sid, lambda s: s.reveal(body.safe_caps, body.cash, body.monthly_burn,
+                                       {"cash": body.cash_cell, "monthly_burn": body.monthly_burn_cell}))
 
 
 # ---------------------------------------------------------------- step 4-5

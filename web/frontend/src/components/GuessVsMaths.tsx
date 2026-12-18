@@ -12,7 +12,7 @@ export function GuessVsMaths({ label, guess, maths, unit, driver }: Props) {
   return (
     <div className="result">
       <h3>{label}</h3>
-      <p className="result-value" title={fmtUnit(maths, unit)}>{fmtUnit(maths, unit, true)}</p>
+      <p className="result-value" title={fmtUnit(maths, unit)}>{maths === null ? "Not calculated yet" : fmtUnit(maths, unit, true)}</p>
       <p>You guessed <span className="guess">{fmtUnit(guess, unit, true)}</span></p>
       {gap !== null && <p className="muted">{Math.abs(gap) < 0.05 ? "Spot on" : `${fmtUnit(Math.abs(gap), unit)} ${gap > 0 ? "more" : "less"} than you guessed`}{driver ? `. Biggest reason: ${driver}.` : "."}</p>}
     </div>

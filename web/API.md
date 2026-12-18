@@ -249,12 +249,22 @@ clauses, what-if and **all decisions**. Extracted values are kept.
 `POST /api/sessions/{sid}/reveal` [RevealRequest] → `200` [RevealResponse]. Runs the round maths on the confirmed
 terms (deterministic, no AI). Body is optional:
 ```json
-{"safe_caps": {"Angel 1": 6000000}, "cash": null, "monthly_burn": null}
+{"safe_caps": {"Angel 1": 6000000}, "cash": null, "monthly_burn": null, "cash_cell": null, "monthly_burn_cell": null}
 ```
 - `safe_caps`: only needed for a cap-table SAFE holder with 0 shares whose cap is neither in the cap table nor in an
   existing SAFE document; otherwise `422 needs_input` with `details.safe_cap_holders: ["Angel 1"]`.
-- `cash` / `monthly_burn`: only used when the model did not contain them; without them runway is `null`
-  (`runway.missing: ["cash"]`).
+- `cash` / `monthly_burn`: only used when the model did not contain them, or has more than one value for them (below);
+  without them runway is `null` (`runway.missing: ["cash"]`).
+- **More than one value in the model.** When rows or columns disagree and the model does not say which column is today,
+  `runway.choices` lists every plausible cell and runway stays `null` until the founder picks. Send `cash_cell` /
+  `monthly_burn_cell` with a candidate's `cell`, or type another number in `cash` / `monthly_burn`. `422 validation` for a
+  cell that is not a candidate. The pick is kept in the session, replaces the model value everywhere (runway,
+  deck vs model) and is written to the log (`model_values`); until then that value is left out of the deck-vs-model check.
+  Picking again is allowed and marks earlier decisions on Cash, Monthly burn or Runway conflicts as superseded.
+  ```json
+  {"metric": "cash", "chosen_cell": null, "candidates": [
+    {"value": 1100000.0, "cell": "Summary!B2", "label": "Cash", "column": "Jan", "sheet": "Summary", "currency": "EUR"}, "..."]}
+  ```
 - Re-posting re-runs the maths and overwrites the reveal; it does not touch decisions.
 
 Response (sample company, priced round, Angel 1 SAFE converting, No-LLM):
@@ -285,7 +295,7 @@ Response (sample company, priced round, Angel 1 SAFE converting, No-LLM):
     {"exit": 20000000, "payouts": {"Founder A": 6677419, "Founder B": 6677419, "ESOP": 0, "Angel 1": 645161, "Investor 1": 6000000}},
     "..."]},
  "runway": {"cash": 1100000.0, "monthly_burn": 100000.0, "amount": 2000000.0, "months": 31.0,
-            "new_money_months": 20.0, "cells": ["Cash: Summary!B2", "Monthly burn: Summary!B3"], "missing": []},
+            "new_money_months": 20.0, "cells": ["Cash: Summary!B2", "Monthly burn: Summary!B3"], "missing": [], "choices": []},
  "price_per_share": 0.7207, "new_pool_shares": 664962,
  "notes": ["Investor stake = 2,000,000 / (8,000,000 + 2,000,000) = 20.00 % of post-money.", "..."],
  "modelling_choices": "text after 'Modelling choices' in the maths module docstring",
@@ -488,7 +498,7 @@ Report (done when feedback is sent). A step opened without a GET starts at the p
 `founder_minutes` = report first opened − files read: the time to a complete answer, not to every decision. `actions`
 counts what the server sees, refused inputs included (`decisions_rejected`, `term_confirm_rejected`, `uploads_rejected`,
 `guesses_rejected`). `founder_actions` is the sum of guesses_locked, term ticks/edits/not-in-document marks, decisions,
-what-if questions and runs. Nothing here leaves the session: there is no server-side aggregation.
+what-if questions and runs, and values picked from the model. Nothing here leaves the session: there is no server-side aggregation.
 `decisions` = `session.decisions_table` (the latest decision per conflict or clause). What-if entries are in the markdown
 and the log.
 `ai_calls` is empty in No-LLM mode ("No AI calls were made in this session: values were read by pattern matching.").

@@ -52,13 +52,19 @@ export type Gap = {
   guess: number; maths: number | null; gap: number | null; off_rel: number | null; far_off: boolean; matches: boolean;
   main_driver: string | null; driver_share: number; parts: { term: string; moves: number; share_of_gap: number }[];
 };
-export type RevealRequest = { safe_caps?: Record<string, number>; cash?: number | null; monthly_burn?: number | null };
+export type RevealRequest = { safe_caps?: Record<string, number>; cash?: number | null; monthly_burn?: number | null; cash_cell?: string | null; monthly_burn_cell?: string | null };
+export type RunwayInput = "cash" | "monthly_burn";
+/** A value the model states more than once: the founder picks a cell or types another number. */
+export type ModelChoice = {
+  metric: RunwayInput; chosen_cell: string | null;
+  candidates: { value: number; cell: string; label: string; column: string; sheet: string; currency: "EUR" | "USD" | "GBP" | "unknown" }[];
+};
 export type RevealResponse = {
   instrument: "priced" | "safe_post" | "safe_pre"; holder: string; far_count: number; example_note: string | null;
   gaps: Gap[]; assumptions: string[];
   ownership: { holder: string; before_pct: number; after_pct: number; change_pts: number }[];
   waterfall: { exits: number[]; rows: { exit: number; payouts: Record<string, number> }[] };
-  runway: { cash: number | null; monthly_burn: number | null; amount: number | null; months: number | null; new_money_months: number | null; cells: string[]; missing: ("cash" | "monthly_burn")[] };
+  runway: { cash: number | null; monthly_burn: number | null; amount: number | null; months: number | null; new_money_months: number | null; cells: string[]; missing: RunwayInput[]; choices: ModelChoice[] };
   price_per_share: number | null; new_pool_shares: number; notes: string[]; modelling_choices: string; glossary: Record<string, string>;
 };
 

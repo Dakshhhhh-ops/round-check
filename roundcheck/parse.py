@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+from calendar import monthrange
+from datetime import date, datetime
 
 from .types import Fact
 
@@ -76,12 +78,12 @@ def docx_pages(file) -> list[str]:
 # Order matters: "cash burn" / "cash runway" must hit burn / runway before cash.
 LABELS = [
     ("runway_months", re.compile(r"runway", re.I), "months"),
-    ("monthly_burn", re.compile(r"burn", re.I), "EUR"),
+    ("monthly_burn", re.compile(r"burn(?!\s*multiple)", re.I), "EUR"),
     ("raise_amount", re.compile(r"round size|\braise\b|raising|amount raised|fundrais", re.I), "EUR"),
     ("arr", re.compile(r"\bARR\b|annual recurring revenue", re.I), "EUR"),
     ("mrr", re.compile(r"\bMRR\b|monthly recurring revenue", re.I), "EUR"),
     ("headcount", re.compile(r"headcount|\bFTEs?\b|employees", re.I), "people"),
-    ("cash", re.compile(r"\bcash\b|bank balance|tr[ée]sorerie", re.I), "EUR"),
+    ("cash", re.compile(r"\bcash\b(?!\s*-?\s*(?:in|out)?flow)|bank balance|tr[ée]sorerie", re.I), "EUR"),
 ]
 
 
@@ -102,32 +104,182 @@ def _label_scale(label: str) -> float:
     return 1.0
 
 
-def read_model(xlsx) -> list[Fact]:
-    """Label search over every sheet of a financial model (openpyxl, cached values).
+# ---------- which column is "today"? ----------
+_MONTHS = [re.compile(rf"(?<![a-zà-ÿ])(?:{m})(?![a-zà-ÿ])", re.I) for m in (
+    "jan(?:uary|vier|v)?", "feb(?:ruary)?|f[ée]v(?:rier|r)?", "mar(?:ch|s)?", "apr(?:il)?|avr(?:il)?", "may|mai",
+    "june?|juin", "july?|juil(?:let)?", "aug(?:ust)?|ao[uû]t", "sept?(?:ember|embre)?", "oct(?:ober|obre)?",
+    "nov(?:ember|embre)?", "d[ée]c(?:ember|embre)?")]
+_ISO_MONTH = re.compile(r"(?<!\d)20\d\d[-/.](0?[1-9]|1[0-2])(?!\d)|(?<!\d)(0?[1-9]|1[0-2])[-/.]20\d\d(?!\d)")
+_YEAR = re.compile(r"(?<!\d)(20\d\d)(?!\d)")
+_SHORT_YEAR = re.compile(r"(?:[a-zà-ÿ]{3}|\bFY|\b[QTH][1-4])[\s'’.\-/]*([2-4]\d)(?!\d)", re.I)  # "Jan 26", "FY26", "Q1'26"
+_TOTAL = re.compile(r"\b(?:totals?|sum|average|avg|mean|median|ytd|ltm|ttm|cumulative|cumul|moyenne|somme|variance|change"
+                    r"|delta|growth|cagr)\b|%", re.I)
+_FORECAST = re.compile(r"\b(?:forecasts?|fcst|projected|projections?|budget|plan|planned|targets?|estimates?|estimated"
+                       r"|expected|pr[ée]vision(?:s|nel)?)\b|(?<=\d)[EFB]\b", re.I)
+_ACTUAL = re.compile(r"\b(?:actuals?|current|today|now|latest|r[ée]el)\b|(?<=\d)A\b", re.I)
+MONTH, PART_YEAR, YEAR, OTHER, TOTAL = range(5)  # what a column covers
 
-    Rule: for a cell whose text matches a metric label, take the numeric cells to its right on the same row;
-    one value -> that value; several (a time series) -> the rightmost, i.e. the latest period column.
-    Only the first matching row per metric is kept (sheet order, then row order).
+
+def _period(head: str) -> tuple[int, int | None]:
+    """(what the column covers, its last month as year * 12 + month when the header says it)."""
+    if _TOTAL.search(head):
+        return TOTAL, None
+    y = _YEAR.search(head) or _SHORT_YEAR.search(head)
+    year = int(y.group(1)) % 100 + 2000 if y else None
+    iso = _ISO_MONTH.search(head)
+    month = int(iso.group(1) or iso.group(2)) if iso else next((n for n, rx in enumerate(_MONTHS, 1) if rx.search(head)), None)
+    if month or re.search(r"\b(?:month|mois|week|m|w)\s?\d{1,3}\b", head, re.I):
+        return MONTH, year * 12 + month if year and month else None
+    if q := re.search(r"\b([QTH])([1-4])\b", head, re.I):
+        return PART_YEAR, year * 12 + int(q.group(2)) * (6 if q.group(1).upper() == "H" else 3) if year else None
+    if year or re.search(r"\bFY|\by(?:ea)?r?\s?\d\b|full year|\bannual\b", head, re.I):
+        return YEAR, year * 12 + 12 if year else None
+    return OTHER, None
+
+
+def _is_year(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and 1990 <= v <= 2100 and v == int(v)
+
+
+def _years_row(row) -> bool:
+    """Do this row's numbers head columns (2025 | 2026)? Next to a metric label they must count up by one."""
+    nums = [c.value for c in row if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)]
+    if not nums or not all(_is_year(v) for v in nums):
+        return False
+    labelled = any(_metric(c.value) for c in row)
+    return not labelled or (len(nums) > 1 and all(b - a == 1 for a, b in zip(nums, nums[1:])))
+
+
+def _head_text(v, years: bool) -> str:
+    """Header text of one cell; "" when it is a value, a bare unit or a note."""
+    if isinstance(v, (datetime, date)):
+        whole = v.day in (1, monthrange(v.year, v.month)[1])  # first or last day: the month is what matters
+        return v.strftime("%b %Y" if whole else "%d %b %Y")
+    if _is_year(v) and years:
+        return str(int(v))
+    s = " ".join(v.split()) if isinstance(v, str) else ""
+    if re.fullmatch(r"20\d\d", s):
+        return s
+    if not re.search(r"\w", s) or len(s) > 40 or _cell_number(s) is not None:
+        return ""
+    return "" if re.fullmatch(r"\(?(?:in )?(?:[km]?\s?(?:€|\$|£|eur|usd|gbp)\s?[km]?|n/?a|tbd)\)?", s, re.I) else s
+
+
+def _header(rows, years: list[bool], merged: dict, r: int, col: int) -> str:
+    """Nearest header above row r, plus the year or "Actual" / "Forecast" row that sits directly on top of it."""
+    def text(k):
+        c = rows[k][col]
+        v = merged.get((c.row, c.column), c.value)
+        return _head_text(v, (c.row, c.column) in merged or years[k])
+
+    k = next((k for k in range(r - 1, -1, -1) if text(k)), None)
+    if k is None:
+        return ""
+    parts = [text(k)]
+    while k and (t := text(k - 1)) and len(t) <= 20 and (_FORECAST.search(t) or _ACTUAL.search(t) or _YEAR.fullmatch(t)):
+        parts.append(t)
+        k -= 1
+    return " ".join(parts)
+
+
+def _currency(cell, label: str) -> str:
+    """From the cell's number format, then its text, then the row label. Two different ones are no answer."""
+    fmt = re.sub(r"\[\$([^\]-]*)[^\]]*\]", r"\1", cell.number_format or "")  # [$€-407] -> €, [$-409] is only a locale
+    for s in (fmt, cell.value if isinstance(cell.value, str) else "", label):
+        hits = {cur for cur, rx in (("EUR", r"€|\b[km]?eur(?:os?)?\b"), ("USD", r"\bUS\$|(?<![a-z])\$|\busd\b"),
+                                    ("GBP", r"£|\bgbp\b")) if re.search(rx, s, re.I)}
+        if hits:
+            return hits.pop() if len(hits) == 1 else "unknown"
+    return "unknown"
+
+
+def _pick(cols: list[tuple[int, int | None, str]], today: date) -> tuple[int, bool]:
+    """(index of the column to use, is it certain) for one row. cols: (covers, last month, header), left to right.
+
+    Certain: one column; the last one marked "Actual"; the last unmarked one before the forecast starts; or months
+    that all carry a year and are all over. Anything else does not say which column is today.
+    """
+    if len(cols) == 1:
+        return 0, True
+    now = today.year * 12 + today.month
+    ends = [e for _, e, _ in cols]
+    marks = ["A" if _ACTUAL.search(h) else "F" if _FORECAST.search(h) else "-" for *_, h in cols]
+    shape = "".join(marks)
+    past = [i for i, e in enumerate(ends) if e is not None and e <= now and marks[i] != "F"]
+    last = len(cols) - 1
+    if None not in ends:  # by date, so newest-first sheets work too
+        best = max(past, key=lambda i: ends[i]) if past else max(range(len(cols)), key=lambda i: ends[i])
+    else:
+        best = max((i for i in range(len(cols)) if marks[i] != "F"), default=last)
+    if "A" in shape and "-" not in shape:
+        real = [i for i, m in enumerate(marks) if m == "A"]
+        best = max(real, key=lambda i: (ends[i] if None not in ends else 0, i))
+        sure = True
+    elif re.fullmatch(r"-+F+", shape):
+        best = shape.index("F") - 1
+        sure = ends[best] is None or ends[best] <= now
+    else:
+        sure = "F" not in shape and None not in ends and max(ends) < now
+    # a quarter or a year may hold a sum, and its end is not today
+    return best, sure and cols[best][0] not in (PART_YEAR, YEAR)
+
+
+def _metric(v) -> tuple[str, str] | None:
+    if not isinstance(v, str) or len(v) > 60:  # labels, not notes
+        return None
+    return next(((m, u) for m, rx, u in LABELS if rx.search(v)), None)
+
+
+def _disagree(found: list[Fact]) -> bool:
+    return len({round(f.value, 2) for f in found}) > 1 or len({f.currency for f in found} - {"unknown"}) > 1
+
+
+def read_model(xlsx, today: date | None = None) -> list[Fact]:
+    """Label search over every sheet of a financial model (openpyxl, cached values). One Fact per metric.
+
+    For each cell whose text matches a metric label, the numeric cells to its right on the same row are read with the
+    header above them. Total, average and YTD columns are dropped when the row has any other column, and years when
+    it has months. `_pick` then takes the latest real period. The first matching row (sheet order, then row order) is
+    the default; when rows or columns disagree and nothing says which one is today, `candidates` lists them all.
     Units in the label ("(k€)", "in thousands") or the value ("1.2M") are applied. Burn is stored positive.
     """
     import openpyxl
     wb = openpyxl.load_workbook(xlsx, data_only=True)
-    facts: dict[str, Fact] = {}
+    today = today or date.today()
+    found: dict[str, tuple[Fact, list[Fact]]] = {}  # metric -> (default, every plausible reading)
     for ws in wb.worksheets:
-        for row in ws.iter_rows():
+        rows = list(ws.iter_rows())
+        years = [_years_row(row) for row in rows]
+        merged = {at: ws.cell(g.min_row, g.min_col).value for g in ws.merged_cells.ranges for row in g.rows for at in row}
+        for r, row in enumerate(rows):
+            if years[r]:  # "Cash plan | 2025 | 2026" is a header
+                continue
             for i, cell in enumerate(row):
-                if not isinstance(cell.value, str) or len(cell.value) > 60:  # labels, not notes
+                if not (metric := _metric(cell.value)):
                     continue
-                metric = next(((m, u) for m, rx, u in LABELS if rx.search(cell.value)), None)
-                if not metric or metric[0] in facts:
+                name, unit = metric
+                read, cols = [], []
+                for j in range(i + 1, len(row)):
+                    if _metric(row[j].value):  # the next table on the same row
+                        break
+                    if (n := _cell_number(row[j].value)) is None:
+                        continue
+                    n *= _label_scale(cell.value) if unit == "EUR" else 1.0
+                    head = _header(rows, years, merged, r, j)
+                    read.append(Fact(metric=name, value=abs(n) if name == "monthly_burn" else n, unit=unit,
+                                     cell=f"{ws.title}!{row[j].coordinate}", label=cell.value.strip(), column=head,
+                                     currency=_currency(row[j], cell.value) if unit == "EUR" else "unknown"))
+                    cols.append((*_period(head), head))
+                if not read:
                     continue
-                nums = [(c, n) for c in row[i + 1:] if (n := _cell_number(c.value)) is not None]
-                if not nums:
-                    continue
-                c, n = nums[-1]
-                n *= _label_scale(cell.value) if metric[1] == "EUR" else 1.0
-                if metric[0] == "monthly_burn":
-                    n = abs(n)
-                facts[metric[0]] = Fact(metric=metric[0], value=n, unit=metric[1],
-                                        cell=f"{ws.title}!{c.coordinate}", label=cell.value.strip())
-    return list(facts.values())
+                finest = min(k for k, *_ in cols)
+                keep = [x for x, (k, *_) in enumerate(cols) if k == finest or (k == OTHER and finest < OTHER)]
+                best, sure = _pick([cols[x] for x in keep], today)
+                read = [read[x] for x in keep]
+                default, seen = found.setdefault(name, (read[best], []))
+                seen += [read[best]] if sure else read
+    for f, seen in found.values():
+        if _disagree(seen):
+            f.candidates = [{"value": c.value, "cell": c.cell, "label": c.label, "column": c.column,
+                             "sheet": c.cell.rpartition("!")[0], "currency": c.currency} for c in seen]
+    return [f for f, _ in found.values()]
