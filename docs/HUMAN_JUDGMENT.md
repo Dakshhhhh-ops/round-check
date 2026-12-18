@@ -19,7 +19,20 @@ Round Check finds, quotes and computes. The founder decides. **Friction sits whe
 
 The app asks one question twice: **"Would you sign this round as it is?"** First on the guesses page, before any result is shown, then on the report. Both answers are optional and go into the decision log with their times. The report puts them side by side ("You changed your answer, from yes to no") and never says which answer is right.
 
-This makes the effect on a decision measurable, not claimed. `study/summarise.py --logs` counts how many people changed their answer. No founder has answered it yet, so there is no result to report.
+This makes the effect on a decision measurable, not claimed. `study/summarise.py --logs` counts how many people changed their answer.
+
+**First pilot run, 18 Dec 2026 (n=1, a student, sample company).**
+
+| | Before the numbers | After the report |
+|---|---|---|
+| Would you sign it as it is? | Yes | No |
+| Founder B's payout at a EUR 20M sale | Guessed EUR 2M | EUR 6.68M |
+| Runway | Guessed 4 months | 31 months |
+| Ownership lost | Guessed 15 points | 12.6 points |
+
+Their reason for the change: the report "highlighted a few key terms and potential red flags that I would want clarified and renegotiated before signing." Of the 9 open points they decided two: ask a lawyer about the option pool, and fix the headcount in both the deck and the model.
+
+**Limits.** This is one person, a student and not a founder, with no real money at stake. The "yes" was recorded by the app; the "no" and its reason were sent by message afterwards, so they are not in the log. They ticked both documents 16 seconds after the terms page opened, which is too fast to have compared every quote. That tick is the weakest checkpoint in this run.
 
 ## Past problems behind each checkpoint
 

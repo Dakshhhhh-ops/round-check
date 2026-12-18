@@ -26,7 +26,7 @@ Round Check reads a founder's term sheet, financial model, pitch deck and cap ta
 | **What comes out** | Dilution, payout at each sale price, runway, the cost of each unusual clause, conflicts between deck and model, and a list to negotiate |
 | **Effort** | 8 actions from opening the app to the full report on the sample; 11 when typing your own guesses |
 | **Cost** | EUR 0 per run: free AI models, a local model, or no AI at all |
-| **Time saved** | Not measured with people yet (n=0). The [study kit](study/PROTOCOL.md) is ready, and we claim no minutes until it has run |
+| **Time saved** | Not measured: nobody has timed the same check by hand yet. In a [first pilot run](docs/TIME_SAVED.md#first-pilot-run-18-dec-2026) (n=1, a student, sample company) the app took 2.5 minutes to the full report |
 
 ## Contents
 

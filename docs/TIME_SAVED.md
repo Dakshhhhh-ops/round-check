@@ -1,6 +1,6 @@
 # Time-saved report
 
-The task: a founder checks a seed round before replying to the investor. This page has three parts. (a) What was measured on the React app: its compute time and a count of the founder's clicks and typed fields, both from a script. (b) The manual work the app replaces, counted from the code. (c) The human study protocol, which has **not been run (n=0)**. No human minutes appear anywhere on this page, because none have been measured.
+The task: a founder checks a seed round before replying to the investor. This page has three parts. (a) What was measured on the React app: its compute time and a count of the founder's clicks and typed fields, both from a script. (b) The manual work the app replaces, counted from the code. (c) The human study protocol, which has **not been run**, plus one pilot run of the app by a student (n=1). No time saved is claimed, because nobody has timed the manual check.
 
 ## (a) Measured: app compute and founder action count, not human time
 
@@ -69,7 +69,7 @@ The server's step timers saw the script reach the report in 0.2 minutes. That is
 
 **Not comparable with the old count.** The Streamlit app, now removed, was counted as 45 actions on 18 Dec 2026 with a different rule. That rule left out "Next" clicks and counted clean terms as 4 group ticks, where the React app shows one Confirm button per term card. The 53 above counts every click in the React app. It is the count before the redesign, not a regression measured like for like.
 
-What the script does not measure: reading the quotes, thinking about a conflict, or writing a real reason. The script picks the same option for every item and types a 41-character reason. Founder time stays **not yet measured (n=0)**.
+What the script does not measure: reading the quotes, thinking about a conflict, or writing a real reason. The script picks the same option for every item and types a 41-character reason. One student's time is in the [pilot run](#first-pilot-run-18-dec-2026); founder time is **not yet measured**.
 
 The pipeline without the UI is timed by `python scripts/eval_sample.py`. Its timing line on 16 Dec 2026 read `parse 2.066s, extract 0.025s, maths+reconcile+clauses 0.004s, total 2.095s`. With an LLM, extraction takes longer; see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
@@ -91,7 +91,21 @@ Inputs: a term sheet (3 pages), an existing SAFE (1 page), a financial model (XL
 
 With Round Check, the app does steps 1-8. The founder still does the parts that need judgment: lock 3 guesses, compare each document's values with their quotes, tick each uncertain term that moves a number, decide the open points (a reason is required only to accept a non-standard clause or to say the deck is right), and download the report.
 
-## (c) Human study protocol: not yet run, n=0
+## First pilot run, 18 Dec 2026
+
+One student used the live app on the sample company, with no manual run. The minutes and actions were recorded by the server.
+
+| Step | Minutes |
+|---|---:|
+| Files | 0.13 |
+| Guesses | 2.12 |
+| Confirm terms | 0.28 |
+| Reveal | 0.09 |
+| **Files read to report open** | **2.54** |
+
+The server counted 5 founder actions: locking the guesses, one tick per document (2), and deciding 2 of the 9 open points after the report opened. It does not count page clicks or typing, so this is not comparable with the 8 and 11 above. The sample's AI answers were already cached, so this includes no wait for AI. Most of the time went on the guesses; 16 seconds on the terms is too short for a careful check. The run was not the protocol below: no manual run, no scoring of the participant's own answers. What it did to their decision is in [HUMAN_JUDGMENT.md](HUMAN_JUDGMENT.md#did-it-change-the-founders-mind).
+
+## (c) Human study protocol: not yet run
 
 - **People:** 3 participants who have read a term sheet before but have not seen the sample.
 - **Material:** the sample pack in `sample/`, the same for everyone.
@@ -100,4 +114,4 @@ With Round Check, the app does steps 1-8. The founder still does the parts that 
 - **Order:** at least one participant does the agent run first, to limit learning effects.
 - **Scoring:** against `sample/gold.json`: planted conflicts found (out of 5), false conflicts, and maths answers within 1 % of gold (out of 8).
 
-**Results: none yet.** No participant has done either run, so there are no human times, no error counts and no time-saved figure. This page will report those only after real sessions have been run.
+**Results: none yet.** Nobody has done the paired manual and app runs, so there is no time-saved figure. This page will report one only after real sessions.
