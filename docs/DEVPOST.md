@@ -14,7 +14,6 @@
 
 ## Links
 
-<!-- OWNER: replace the two placeholders below before submitting. -->
 - Demo video: [watch on YouTube](https://youtu.be/CWByKFqcFWA) (2:52)
 - Live app: [round-check.onrender.com](https://round-check.onrender.com) (steps in [docs/DEPLOY.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/DEPLOY.md)). No key needed: "Try the sample company" works in No-LLM mode.
 - Repo: https://github.com/Dakshhhhh-ops/round-check
@@ -115,7 +114,7 @@ A quote check catches invented quotes but not wrong labels on real quotes. A loc
 
 ## What's next
 
-- Run the timed study in TIME_SAVED.md: the owner's own baseline, then 2-3 friends (kit in `study/`).
+- Run the timed study in TIME_SAVED.md with founders, by hand and with the app (kit in `study/`).
 - Exact pre-money SAFE conversion and whole-share rounding.
 - European standards next to the US ones, since our sample is a French SAS.
 
@@ -132,4 +131,4 @@ A quote check catches invented quotes but not wrong labels on real quotes. A loc
 
 ## Built with
 
-python, fastapi, uvicorn, react, typescript, vite, docker, pdfplumber, openpyxl, python-docx, requests, fpdf2, pytest, groq, gemini, openrouter, ollama, qwen3
+python, fastapi, uvicorn, react, typescript, vite, docker, pdfplumber, openpyxl, python-docx, requests, fpdf2, pytest, groq, gemini, openrouter, ollama, qwen3, gpt-oss

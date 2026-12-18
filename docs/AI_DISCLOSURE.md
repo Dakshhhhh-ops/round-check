@@ -6,9 +6,9 @@ Round Check uses an LLM for three jobs: turning document text into structured fi
 
 | Order | Provider | Model | Plan | Role | Data leaves the machine? |
 |---|---|---|---|---|---|
-| 1 | Groq | `openai/gpt-oss-120b`, then `openai/gpt-oss-20b` (open-weight; since 18 Dec 2026, before that only the 20b model) | free tier, own key (`GROQ_API_KEY` or sidebar) | first choice for extraction | yes, to Groq |
-| 2 | Google Gemini (OpenAI-compatible endpoint) | `gemini-2.5-flash-lite` | free tier, own key (`GEMINI_API_KEY`) | fallback if Groq is missing, rate-limited or failing | yes, to Google |
-| 3-4 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, then `google/gemma-4-31b-it:free` | free models, own key (`OPENROUTER_API_KEY`) | next fallbacks, tried in that order. On 16 Dec 2026 `meta/muse-ember-1.1:free` returned HTTP 404 "This model is unavailable for free"; so it was removed from the list in `llm.py` on 18 Dec 2026 | yes, to OpenRouter and its upstream host |
+| 1-2 | Groq | `openai/gpt-oss-120b`, then `openai/gpt-oss-20b` (open-weight; since 18 Dec 2026, before that only the 20b model) | free tier, own key (`GROQ_API_KEY` or Settings) | first choice for extraction | yes, to Groq |
+| 3 | Google Gemini (OpenAI-compatible endpoint) | `gemini-2.5-flash-lite` | free tier, own key (`GEMINI_API_KEY`) | fallback if Groq is missing, rate-limited or failing | yes, to Google |
+| 4-5 | OpenRouter | `nvidia/nemotron-3.5-super-vl:free`, then `google/gemma-4-31b-it:free` | free models, own key (`OPENROUTER_API_KEY`) | next fallbacks, tried in that order. On 16 Dec 2026 `meta/muse-ember-1.1:free` returned HTTP 404 "This model is unavailable for free", so it was removed from the list in `llm.py` on 18 Dec 2026 | yes, to OpenRouter and its upstream host |
 | 6 | Ollama (local) | `qwen3:4b` (open-weight; change with `ROUNDCHECK_OLLAMA_MODEL`) | free, runs on your machine | last fallback, tried only if a 1 s probe of `127.0.0.1:11434` answers; the only provider in "local only" mode | no |
 | — | none | regex patterns in `roundcheck/extract.py` | n/a | used when no provider answers | no |
 
