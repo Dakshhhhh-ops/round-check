@@ -8,7 +8,7 @@ export const ramp = (f: number, a: number, d: number, e = OUT) =>
   interpolate(f, [a, a + Math.max(1, d)], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: e });
 export const env = (f: number, a: number, b: number, i = 8, o = 8) => Math.min(ramp(f, a, i), 1 - ramp(f, b - o, o));
 
-/** Ground: warm paper under a desk lamp: ledger rules, a faint margin line, slow light pool, paper grain. Never busy behind text. */
+/** Ground: the app's plain warm paper with a slow light pool. No ruled lines. */
 export const Ground: React.FC<{ tint?: string }> = ({ tint = L.navy }) => {
   const f = useCurrentFrame();
   const a = f / 240;
@@ -16,9 +16,6 @@ export const Ground: React.FC<{ tint?: string }> = ({ tint = L.navy }) => {
     <AbsoluteFill style={{ backgroundColor: L.paper }}>
       <AbsoluteFill style={{ background: `radial-gradient(60% 55% at ${32 + Math.sin(a) * 10}% ${30 + Math.cos(a * 0.8) * 8}%, #FFFDF6, transparent 70%),
         radial-gradient(55% 50% at ${72 + Math.cos(a * 0.7) * 10}% ${72 + Math.sin(a * 0.9) * 8}%, ${tint}14, transparent 70%)` }} />
-      <AbsoluteFill style={{ backgroundImage: `linear-gradient(${L.ink}0b 1px, transparent 1px)`, backgroundSize: "100% 54px",
-        backgroundPosition: `0 ${(f * 0.25) % 54}px`, maskImage: "radial-gradient(75% 75% at 50% 50%, black, transparent)" }} />
-      <AbsoluteFill style={{ left: 64, width: 2, background: `${L.red}22` }} />
     </AbsoluteFill>
   );
 };
@@ -39,25 +36,32 @@ export const FilmLayer: React.FC = () => {
   );
 };
 
-type Page = { startMs: number; durationMs: number; tokens: { text: string; fromMs: number; toMs: number }[] };
-/** Pages of ~1.1 s that never run across a sentence end and never overlap the next page. */
+type Page = { startMs: number; durationMs: number; text: string };
+/** One page per sentence; a long sentence splits near its middle, at a comma or before a joining word. */
+const JOIN = /^(that|the|and|for|so|only|her|of|to|if)$/i;
 export const sentencePages = (caps: Caption[]): Page[] => {
-  const pages: Page[] = [];
-  let cur: Page | null = null;
-  for (const c of caps) {
-    const prev = cur?.tokens[cur.tokens.length - 1];
-    const brk = !cur || !prev || /[.?!]$/.test(prev.text.trim()) || c.startMs - cur.startMs > 1100 || c.startMs - prev.toMs > 600;
-    if (brk) { cur = { startMs: c.startMs, durationMs: 0, tokens: [] }; pages.push(cur); }
-    cur!.tokens.push({ text: c.text, fromMs: c.startMs, toMs: c.endMs });
-  }
-  pages.forEach((p, i) => {
-    const end = p.tokens[p.tokens.length - 1].toMs + 500;
-    p.durationMs = Math.min(end, pages[i + 1]?.startMs ?? end) - p.startMs;
+  const text = (w: Caption[]) => w.map((c) => c.text.trim()).join(" ");
+  const split = (w: Caption[]): Caption[][] => {
+    const half = text(w).length / 2;
+    if (half * 2 <= 56 || w.length < 4) return [w];
+    let at = 0, best = 1e9;
+    for (let i = 2; i < w.length - 1; i++) {
+      const prev = w[i - 1].text.trim();
+      const cost = Math.abs(text(w.slice(0, i)).length - half) + (/[,:]$/.test(prev) ? -14 : JOIN.test(w[i].text.trim()) && !JOIN.test(prev) ? -6 : 6);
+      if (cost < best) { best = cost; at = i; }
+    }
+    return [...split(w.slice(0, at)), ...split(w.slice(at))];
+  };
+  const sentences: Caption[][] = [[]];
+  for (const c of caps) { sentences[sentences.length - 1].push(c); if (/[.?!]$/.test(c.text.trim())) sentences.push([]); }
+  const groups = sentences.filter((g) => g.length).flatMap(split);
+  return groups.map((g, i) => {
+    const end = g[g.length - 1].endMs + 500;
+    return { startMs: g[0].startMs, durationMs: Math.min(end, groups[i + 1]?.[0].startMs ?? end) - g[0].startMs, text: text(g) };
   });
-  return pages;
 };
 
-/** Burned-in captions on a paper chip, spoken word in navy. Reads Caption[] JSON from public/. */
+/** Burned-in captions on a paper chip, one phrase at a time. Reads Caption[] JSON from public/. */
 export const Captions: React.FC<{ file: string }> = ({ file }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -70,16 +74,13 @@ export const Captions: React.FC<{ file: string }> = ({ file }) => {
   const ms = (f / fps) * 1000;
   const page = pages.find((p) => ms >= p.startMs && ms < p.startMs + p.durationMs);
   if (!page) return null;
-  const k = ramp(ms, page.startMs, 120, OUT);
+  const k = ramp(ms, page.startMs, 200, OUT);
   return (
     <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 40, pointerEvents: "none" }}>
       <div style={{ maxWidth: 1500, textAlign: "center", fontFamily: L.font, fontWeight: 600, fontSize: 48, lineHeight: 1.22,
         color: L.ink, background: "rgba(251,250,247,.94)", padding: "10px 28px 12px", borderRadius: 6, opacity: k,
-        translate: `0 ${(1 - k) * 8}px`, boxShadow: "0 2px 14px rgba(18,21,24,.12)", border: `1px solid ${L.hairline}` }}>
-        {page.tokens.map((t, i) => {
-          const on = ms >= t.fromMs && ms < t.toMs;
-          return <span key={i} style={{ whiteSpace: "pre", color: on ? L.navy : L.ink }}>{(i ? " " : "") + t.text.trim().replace("\u00e2\u201a\u00ac", "€")}</span>;
-        })}
+        boxShadow: "0 2px 14px rgba(18,21,24,.12)", border: `1px solid ${L.hairline}` }}>
+        {page.text}
       </div>
     </AbsoluteFill>
   );

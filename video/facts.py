@@ -76,13 +76,20 @@ def main() -> None:
                                              "delta_20m": round(r["payout_deltas"][EXIT]),
                                              "ownership_delta_pts": round(r["ownership_delta_pts"], 2)}
                                             for r in rows if "error" not in r]})
+    out["whatif_cost"] = out["whatif"][0]["scenarios"][1]["delta_20m"]  # 1x non-participating: the report headline
     sens = whatif.sensitivity(compute, base, "priced", tv, HOLDER, EXIT)
+    # the report's sale-price slider: what each participation offer adds at the two prices the film stops at
+    slid = {r["name"]: r["payout_deltas"] for r in whatif.sensitivity(compute, base, "priced", tv, HOLDER, EXIT, [EXIT / 2, EXIT])}
+    out["slider"] = {n: {str(int(e)): round(slid[key][e]) for e in (EXIT / 2, EXIT)}
+                     for n, key in (("remove", "Non-participating"), ("cap_2x", "Participation capped at 2x"))}
     out["sensitivity"] = [{"name": r["name"], "delta_20m": round(r["payout_deltas"][EXIT])} for r in sens]
 
     for key, pat in (("heldout2_regex", "results_heldout2_regex_*.json"),
                      ("heldout2_hosted", "results_heldout2_hosted_*.json"),
                      ("heldout3_regex", "results_heldout3_regex_*.json"),
                      ("heldout3_hosted", "results_heldout3_hosted_*.json"),
+                     ("heldout4_regex", "results_heldout4_regex_*.json"),
+                     ("heldout4_hosted", "results_heldout4_hosted_*.json"),  # the only set no rule was fitted to (EVAL_HELDOUT.md)
                      ("sample_hosted", "results_sample_hosted_*.json"),
                      ("sample_regex", "results_sample_regex_*.json")):
         p = newest(pat)
@@ -123,11 +130,13 @@ def main() -> None:
                             "source": "docs/EVAL_HELDOUT.md#prompt-injection-result"}
     # The founder's locked guesses in the recorded take (video/capture.py GUESSES).
     cap = (ROOT / "video" / "capture.py").read_text(encoding="utf-8")
-    g = dict(re.findall(r'\("([^"]+)", "(\d+)"\)', cap.split("GUESSES = ", 1)[1].split("\n\n", 1)[0].split("]", 1)[0]))
-    out["guesses"] = {"dilution_pts": float(next(v for k, v in g.items() if "percentage" in k)),
-                      "payout_20m": float(next(v for k, v in g.items() if "Payout" in k)),
-                      "runway_months": float(next(v for k, v in g.items() if "Runway" in k)),
-                      "source": "video/capture.py GUESSES"}
+    g = dict(re.findall(r'\("(\w+)", "(\d+)"\)', cap.split("GUESSES = ", 1)[1].split("]", 1)[0]))
+    out["guesses"] = {k: float(g[k]) for k in ("dilution_pts", "payout_20m", "runway_months")} | {"source": "video/capture.py GUESSES"}
+    # Founder actions to the full report, from docs/TIME_SAVED.md (a): scripted count on the sample, not people.
+    ts = (ROOT / "docs" / "TIME_SAVED.md").read_text(encoding="utf-8")
+    out["actions"] = {"example_guesses": int(re.search(r"\| Keeps the example guesses \| \*\*(\d+)\*\* \| \*\*\d+", ts).group(1)),
+                      "own_guesses": int(re.search(r"\| Types its own three guesses \| \*\*(\d+)\*\* \| \*\*\d+", ts).group(1)),
+                      "source": "docs/TIME_SAVED.md"}
     # Trados, quoted from README "The problem" (source: CRV, liquidation preference).
     rd = (ROOT / "README.md").read_text(encoding="utf-8")
     m = re.search(r"Trados sold for \$(\d+(?:\.\d+)?) million\. The preferred holders had a \$([\d.]+) million "

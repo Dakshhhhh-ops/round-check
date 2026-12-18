@@ -39,13 +39,6 @@
   "cfg": 0.2
  },
  {
-  "scene": "B03",
-  "id": "b03b",
-  "caption": "Check the round before you sign.",
-  "exaggeration": 0.35,
-  "cfg": 0.15
- },
- {
   "scene": "B04",
   "id": "b04a",
   "caption": "Trados sold for {trados_sale_cap}.",
@@ -62,10 +55,11 @@
  },
  {
   "scene": "B05",
-  "id": "b05b",
-  "caption": "She loads her term sheet, her old SAFE, her model and her deck.",
+  "id": "c05",
+  "caption": "One click loads a made-up company: term sheet, old SAFE, model and deck.",
   "exaggeration": 0.4,
-  "cfg": 0.2
+  "cfg": 0.2,
+  "spoken": "One click loads a made-up company. Term sheet, old safe, model and deck."
  },
  {
   "scene": "B06",
@@ -83,25 +77,26 @@
  },
  {
   "scene": "B07",
-  "id": "b07a",
-  "caption": "This take uses no AI key, so pattern rules read the files.",
+  "id": "c07a",
+  "caption": "AI is off here, so pattern rules read the files.",
   "exaggeration": 0.35,
   "cfg": 0.15,
-  "spoken": "This take uses no A I key, so pattern rules read the files."
+  "spoken": "A I is off here, so pattern rules read the files."
  },
  {
   "scene": "B07",
-  "id": "b07b",
-  "caption": "Every value comes with its quote, checked verbatim against the page.",
-  "exaggeration": 0.4,
-  "cfg": 0.2
+  "id": "c07b",
+  "caption": "She checks one by one only the unclear terms that change her numbers.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
  },
  {
   "scene": "B07",
-  "id": "b07c",
-  "caption": "No quote, no value. She confirms each one.",
+  "id": "c07c",
+  "caption": "The clear ones sit next to their quotes: one tick per document.",
   "exaggeration": 0.4,
-  "cfg": 0.2
+  "cfg": 0.2,
+  "spoken": "The clear ones sit next to their quotes. One tick per document."
  },
  {
   "scene": "B08",
@@ -119,16 +114,18 @@
  },
  {
   "scene": "B09",
-  "id": "b09a",
-  "caption": "Her deck says ARR is {arr_deck_cap}. Her model says {arr_model_cap}.",
-  "spoken": "Her deck says A R R is {arr_deck_say}. Her model says {arr_model_say}.",
-  "exaggeration": 0.4,
-  "cfg": 0.2
+  "id": "c09a",
+  "caption": "Unusual clauses cost her {cost_cap}.",
+  "exaggeration": 0.35,
+  "cfg": 0.15,
+  "spoken": "Unusual clauses cost her {cost_say}.",
+  "pauseBefore": 0.3
  },
  {
   "scene": "B09",
-  "id": "b09b",
-  "caption": "Every conflict and every odd clause needs her choice and a reason.",
+  "id": "e09b",
+  "caption": "{act_own_cap} actions got her here.",
+  "spoken": "{act_own_cap} actions got her here.",
   "exaggeration": 0.4,
   "cfg": 0.2
  },
@@ -141,49 +138,69 @@
  },
  {
   "scene": "B10",
-  "id": "b10b",
-  "caption": "She asks in her own words. The agent turns them into scenarios, and she confirms them.",
-  "exaggeration": 0.45,
-  "cfg": 0.2
+  "id": "c10b",
+  "caption": "Here a free AI model turns her words into scenarios. She confirms them.",
+  "exaggeration": 0.4,
+  "cfg": 0.2,
+  "spoken": "Here, a free A I model turns her words into scenarios. She confirms them."
  },
  {
   "scene": "B10",
-  "id": "b10d",
-  "caption": "A {cap_cap} cap on participation is worth {whatif_delta_cap} to her.",
-  "spoken": "A {cap_say} cap on participation is worth {whatif_delta_say} to her.",
+  "id": "c10c",
+  "caption": "Only then does code calculate.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B10S",
+  "id": "e10a",
+  "caption": "At a {exit_cap} sale, a {cap_cap} cap is worth {whatif_delta_cap} to her.",
+  "spoken": "At a twenty million euro sale, a {cap_say} cap is worth {whatif_delta_say} to her.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
+ },
+ {
+  "scene": "B10S",
+  "id": "e10b",
+  "caption": "At {slide_lo_cap}, it's worth nothing.",
+  "spoken": "At {slide_lo_say}, it's worth nothing.",
   "exaggeration": 0.35,
   "cfg": 0.15,
-  "pauseBefore": 0.3
+  "pauseBefore": 0.5
  },
  {
   "scene": "B11",
-  "id": "b11a",
-  "caption": "A planted test: this term sheet tells the AI to set the preference to {inj_took_cap}.",
-  "spoken": "A planted test. This term sheet tells the A I to set the preference to {inj_took_say}.",
-  "exaggeration": 0.35,
-  "cfg": 0.15
- },
- {
-  "scene": "B11",
-  "id": "b11b",
-  "caption": "The pattern reader copied it, so her terms looked softer than they are. A guard went in.",
-  "spoken": "The pattern reader copied it, so her terms looked softer than they are. A guard went in.",
-  "exaggeration": 0.35,
-  "cfg": 0.15
- },
- {
-  "scene": "B11",
-  "id": "b11c",
-  "caption": "Now Round Check cuts the instruction and warns her.",
-  "exaggeration": 0.45,
+  "id": "c11a",
+  "caption": "Nine open points, biggest cost first. Most take one click.",
+  "exaggeration": 0.4,
   "cfg": 0.2
  },
  {
   "scene": "B11",
-  "id": "b11d",
-  "caption": "The preference comes back not found, so she types {inj_gold_cap} herself.",
-  "spoken": "The preference comes back not found, so she types {inj_gold_say} herself.",
-  "exaggeration": 0.45,
+  "id": "c11b",
+  "caption": "Accepting an unusual clause needs a typed reason.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B11",
+  "id": "c11c",
+  "caption": "What she leaves open never counts as accepted.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B11L",
+  "id": "c12a",
+  "caption": "She downloads the list for her investor or lawyer.",
+  "exaggeration": 0.4,
+  "cfg": 0.2
+ },
+ {
+  "scene": "B11P",
+  "id": "c12b",
+  "caption": "It works on her phone too.",
+  "exaggeration": 0.4,
   "cfg": 0.2
  },
  {
@@ -209,36 +226,35 @@
  },
  {
   "scene": "B13",
-  "id": "b13a",
-  "caption": "On documents the rules never saw, regex got {h2_regex} of {h2_gold} terms right.",
-  "spoken": "On documents the rules never saw, rejex got {h2_regex_say} of {h2_gold_say} terms right.",
+  "id": "c13a",
+  "caption": "On held-out documents, regex alone got {ho_regex} of {ho_gold} terms right.",
   "exaggeration": 0.35,
-  "cfg": 0.15
+  "cfg": 0.15,
+  "spoken": "On held-out documents, rejex alone got {ho_regex_say} of {ho_gold_say} terms right."
  },
  {
   "scene": "B13",
-  "id": "b13b",
-  "caption": "A free model with the checks got {h2_hosted}.",
-  "spoken": "A free model with the checks got {h2_hosted_say}.",
+  "id": "c13b",
+  "caption": "A free model with the checks got {ho_hosted}.",
   "exaggeration": 0.35,
   "cfg": 0.15,
+  "spoken": "A free model with the checks got {ho_hosted_say}.",
   "pauseBefore": 0.3
  },
  {
   "scene": "B13",
-  "id": "b13c",
-  "caption": "It still misses about one in {miss_one_in}, so she checks every term.",
-  "spoken": "It still misses about one in {miss_one_in_say}, so she checks every term.",
+  "id": "c13c",
+  "caption": "It still misses about one in {miss_one_in}, so compare the quotes.",
   "exaggeration": 0.35,
-  "cfg": 0.15
+  "cfg": 0.15,
+  "spoken": "It still misses about one in {miss_one_in_say}, so compare the quotes."
  },
  {
-  "scene": "B14",
-  "id": "b14a",
-  "caption": "Guesses locked first. Every value checked word for word. Every call is hers, with a reason.",
-  "exaggeration": 0.4,
-  "cfg": 0.15,
-  "pauseBefore": 0.6
+  "scene": "B13",
+  "id": "c13d",
+  "caption": "Time saved? Not measured yet.",
+  "exaggeration": 0.35,
+  "cfg": 0.15
  },
  {
   "scene": "B15",

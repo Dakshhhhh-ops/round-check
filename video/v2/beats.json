@@ -1,5 +1,5 @@
 {
- "_note": "beat lengths for vo_timeline.py (voice-first); B14 recap carries one line (b14a), min 8 s. Not the Remotion film.json.",
+ "_note": "beat lengths for vo_timeline.py (voice-first). Not the Remotion film.json.",
  "scenes": [
   {
    "id": "B01",
@@ -8,12 +8,13 @@
   },
   {
    "id": "B02",
-   "duration": 8, "min": 8
+   "duration": 8,
+   "min": 8
   },
   {
    "id": "B03",
-   "min": 5,
-   "leadIn": 0.5
+   "min": 3.4,
+   "leadIn": 0.4
   },
   {
    "id": "B04",
@@ -21,11 +22,11 @@
   },
   {
    "id": "B05",
-   "min": 6
+   "min": 5
   },
   {
    "id": "B06",
-   "min": 7
+   "min": 6.5
   },
   {
    "id": "B07",
@@ -33,19 +34,32 @@
   },
   {
    "id": "B08",
-   "duration": 8, "min": 8
+   "duration": 8,
+   "min": 8
   },
   {
    "id": "B09",
-   "min": 10
+   "min": 8
   },
   {
    "id": "B10",
-   "min": 14
+   "min": 15
+  },
+  {
+   "id": "B10S",
+   "min": 13.7
   },
   {
    "id": "B11",
    "min": 10
+  },
+  {
+   "id": "B11L",
+   "min": 4.5
+  },
+  {
+   "id": "B11P",
+   "min": 3.2
   },
   {
    "id": "B12",
@@ -56,13 +70,10 @@
    "min": 10
   },
   {
-   "id": "B14",
-   "duration": 8, "min": 8
-  },
-  {
    "id": "B15",
-   "duration": 8, "min": 8.5,
-   "leadIn": 0.6
+   "duration": 8,
+   "min": 8,
+   "leadIn": 0.4
   }
  ]
 }

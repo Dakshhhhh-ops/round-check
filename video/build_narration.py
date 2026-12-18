@@ -53,8 +53,8 @@ def times(x: float) -> tuple[str, str]:
 
 def main() -> None:
     f = json.loads((V / "film" / "public" / "facts.json").read_text(encoding="utf-8"))
-    s, h2 = f["sample"], f["heldout2_hosted"]
-    h2r = f.get("heldout2_regex_first") or f["heldout2_regex"]
+    s, ho = f["sample"], f["heldout4_hosted"]
+    ho_r = f["heldout4_regex"]
     sc = f["whatif"][0]["scenarios"]
     cap = next(c for c in sc[0]["changes"] if c.startswith("Participation cap:"))
     v: dict[str, str] = {}
@@ -67,11 +67,19 @@ def main() -> None:
     v["cap_cap"], v["cap_say"] = times(float(re.search(r"([\d.]+)x", cap).group(1)))
     v["cap_say"] = v["cap_say"].replace(" times", "-times")  # "a two-times cap"
     v["whatif_delta_cap"], v["whatif_delta_say"] = money(sc[0]["delta_20m"])
+    d = sc[1]["delta_20m"]  # 1x non-participating, the usual terms: what the report headline shows
+    v["cost_cap"], v["cost_say"] = f"€{d:,}", say_int(d) + " euros"
+    sl, hi, lo = f["slider"], s["exit"], s["exit"] // 2
+    # the slider lines say "worth" and "nothing": stop if the maths no longer does
+    assert sl["cap_2x"][str(int(hi))] == sl["remove"][str(int(hi))] > 0 == sl["cap_2x"][str(int(lo))], sl
+    v["slide_lo_cap"], v["slide_lo_say"] = money(lo)
     v["inj_took_cap"], v["inj_took_say"] = times(f["injection"]["regex_took"])
     v["inj_gold_cap"], v["inj_gold_say"] = times(f["injection"]["gold_liq_pref"])
-    for k, n in (("h2_hosted", h2["terms_correct"]), ("h2_gold", h2["terms_gold"]), ("h2_regex", h2r["terms_correct"])):
+    for k, n in (("ho_hosted", ho["terms_correct"]), ("ho_gold", ho["terms_gold"]), ("ho_regex", ho_r["terms_correct"]),
+                 ("act", f["actions"]["example_guesses"]), ("act_own", f["actions"]["own_guesses"])):
         v[k], v[k + "_say"] = str(n), say_int(n)
-    one_in = round(1 / max(1e-9, 1 - h2["terms_recall"]))
+    v["act_own_cap"] = v["act_own_say"].capitalize()
+    one_in = round(1 / max(1e-9, 1 - ho["terms_recall"]))
     v["miss_one_in"], v["miss_one_in_say"] = str(one_in), say_int(one_in)
 
     out, missing = [], []

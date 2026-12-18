@@ -9,7 +9,7 @@ import { said } from "./Pipeline3D";
  *  Row 1 regex only (steel), row 2 free model + quote checks (green). Counts from facts.json (eval result files).
  *  Each row ticks cell by cell and lands on the spoken count; on "misses" the missed cells are marked amber, one by one. */
 type Row = { label: string; sub: string; sets: string[]; word?: string; tone: string };
-const COLS = 22, CELL = 34, GAP = 9;
+const COLS = 24, CELL = 31, GAP = 8;
 
 const Cell: React.FC<{ on: number; hit: boolean; miss: number; c: string }> = ({ on, hit, miss, c }) => (
   <svg width={CELL} height={CELL} style={{ overflow: "visible" }}>
@@ -24,17 +24,17 @@ const Cell: React.FC<{ on: number; hit: boolean; miss: number; c: string }> = ({
 export const ProofCells: React.FC<{ dur: number; rows: Row[]; footnote: string }> = ({ dur, rows, footnote }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const checkAt = said("B13", "misses", kt("B13", "B13", "misses", 11.5)) * fps;   // "It still misses about one in 4, so she checks every term"
+  const checkAt = said("B13", "misses", kt("B13", "B13", "misses", 11.5)) * fps;   // "It still misses about one in 7, so compare the quotes"
   const noteK = ramp(f, checkAt + 0.6 * fps, 9);
   return (
     <AbsoluteFill style={{ scale: `${1 + 0.02 * (f / dur)}`, transformOrigin: "50% 40%" }}>
       <div style={{ position: "absolute", left: 96, top: 60, opacity: ramp(f, 0, 9), translate: `0 ${(1 - ramp(f, 0, 9)) * 12}px` }}>
-        <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: 30, letterSpacing: 5, color: L.steel }}>DOCUMENTS THE RULES NEVER SAW</div>
-        <div style={{ fontFamily: L.font, fontWeight: 600, fontSize: 84, color: L.ink, lineHeight: 1.05 }}>Terms found correctly</div>
+        <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: 30, letterSpacing: 5, color: L.steel }}>HELD-OUT DOCUMENTS · NO RULE WAS FITTED TO THEM</div>
+        <div style={{ fontFamily: L.serif, fontWeight: 600, fontSize: 72, color: L.ink, lineHeight: 1.05 }}>Terms found correctly</div>
       </div>
-      {/* her note: she checks every term (amber = her) */}
+      {/* the limit, in amber: the founder still compares */}
       <div style={{ position: "absolute", right: 110, top: 112, opacity: noteK, translate: `0 ${(1 - noteK) * 12}px`, textAlign: "right" }}>
-        <div style={{ fontFamily: L.serif, fontStyle: "italic", fontWeight: 500, fontSize: 56, color: L.amber }}>she checks every term</div>
+        <div style={{ fontFamily: L.serif, fontStyle: "italic", fontWeight: 500, fontSize: 56, color: L.amber }}>so compare the quotes</div>
         <svg width={520} height={14} style={{ display: "block", marginLeft: "auto" }}>
           <path d="M 4 8 C 140 2, 360 13, 516 5" fill="none" stroke={L.amber} strokeWidth={3} strokeLinecap="round" pathLength={1} strokeDasharray={1}
             strokeDashoffset={1 - ramp(f, checkAt + 0.8 * fps, 0.6 * fps)} />
@@ -85,6 +85,8 @@ export const ProofCells: React.FC<{ dur: number; rows: Row[]; footnote: string }
 
       <div style={{ position: "absolute", left: 96, right: 96, top: 812, fontFamily: L.mono, fontSize: 26, lineHeight: 1.4, color: L.steel, opacity: ramp(f, 3 * fps, 9) }}>
         {footnote}
+        <div style={{ marginTop: 14, fontFamily: L.serif, fontWeight: 600, fontSize: 44, color: L.ink, opacity: ramp(f, said("B13", "Time", 15) * fps, 9) }}>
+          Time saved: not measured with founders yet (n=0)</div>
       </div>
     </AbsoluteFill>
   );

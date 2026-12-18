@@ -3,32 +3,34 @@ What do you take home?
 Founder A guessed €7.5M.
 Her terms pay her €6.68M.
 This is Round Check.
-Check the round before you sign.
 Trados sold for $60M.
 The preferred holders were paid first. Common holders got nothing.
-She loads her term sheet, her old SAFE, her model and her deck.
+One click loads a made-up company: term sheet, old SAFE, model and deck.
 Before any maths runs, she writes down three guesses.
 Then they're locked.
-This take uses no AI key, so pattern rules read the files.
-Every value comes with its quote, checked verbatim against the page.
-No quote, no value. She confirms each one.
+AI is off here, so pattern rules read the files.
+She checks one by one only the unclear terms that change her numbers.
+The clear ones sit next to their quotes: one tick per document.
 Then the reveal: her guesses against the maths.
 For each gap, code names the term that caused most of it.
-Her deck says ARR is €600k. Her model says €456k.
-Every conflict and every odd clause needs her choice and a reason.
+Unusual clauses cost her €693,758.
+Eleven actions got her here.
 Then the real question. What if I push back?
-She asks in her own words. The agent turns them into scenarios, and she confirms them.
-A 2x cap on participation is worth €694k to her.
-A planted test: this term sheet tells the AI to set the preference to 1x.
-The pattern reader copied it, so her terms looked softer than they are. A guard went in.
-Now Round Check cuts the instruction and warns her.
-The preference comes back not found, so she types 1.5x herself.
+Here a free AI model turns her words into scenarios. She confirms them.
+Only then does code calculate.
+At a €20M sale, a 2x cap is worth €694k to her.
+At €10M, it's worth nothing.
+Nine open points, biggest cost first. Most take one click.
+Accepting an unusual clause needs a typed reason.
+What she leaves open never counts as accepted.
+She downloads the list for her investor or lawyer.
+It works on her phone too.
 Under the hood, free models only read and plan.
 Code checks every quote, asks once for anything missing, and runs the maths.
 She makes every call. And it costs nothing to run.
-On documents the rules never saw, regex got 25 of 44 terms right.
-A free model with the checks got 33.
-It still misses about one in 4, so she checks every term.
-Guesses locked first. Every value checked word for word. Every call is hers, with a reason.
+On held-out documents, regex alone got 20 of 47 terms right.
+A free model with the checks got 40.
+It still misses about one in 7, so compare the quotes.
+Time saved? Not measured yet.
 €6.68M.
 Now she knows what she takes home, before she signs.

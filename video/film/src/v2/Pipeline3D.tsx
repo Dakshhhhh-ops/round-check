@@ -93,7 +93,7 @@ export const Pipeline3D: React.FC<PipelineProps> = ({ dur, rail, loop, costWord,
     <AbsoluteFill style={{ scale: `${1 + 0.025 * (f / dur)}`, transformOrigin: "40% 45%" }}>
       <div style={{ position: "absolute", left: 96, top: 64, opacity: ramp(f, 0, 9), translate: `0 ${(1 - ramp(f, 0, 9)) * 12}px` }}>
         <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: 30, letterSpacing: 5, color: L.steel }}>UNDER THE HOOD</div>
-        <div style={{ fontFamily: L.font, fontWeight: 600, fontSize: 84, color: L.ink, lineHeight: 1.05 }}>Models read. Code checks.</div>
+        <div style={{ fontFamily: L.serif, fontWeight: 600, fontSize: 72, color: L.ink, lineHeight: 1.05 }}>Models read. Code checks.</div>
       </div>
 
       <div style={{ position: "absolute", left: 96, top: 254 }}>

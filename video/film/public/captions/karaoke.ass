@@ -10,71 +10,71 @@ Style: Cap,Inter,64,&H00D4EA5E,&H00FFFFFF,&H66000000,&H80000000,-1,0,0,0,100,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:00:03.41,Cap,,0,0,0,,{\k92}Your {\k38}startup {\k38}sells {\k36}for {\k122}€20M.
-Dialogue: 0,0:00:04.26,0:00:05.71,Cap,,0,0,0,,{\k14}What {\k24}do {\k22}you {\k22}take {\k48}home?
-Dialogue: 0,0:00:07.82,0:00:11.57,Cap,,0,0,0,,{\k1}Founder {\k20}A {\k137}guessed {\k137}€7.5M.
-Dialogue: 0,0:00:12.56,0:00:16.23,Cap,,0,0,0,,{\k28}Her {\k34}terms {\k32}pay {\k26}her {\k232}€6.68M.
-Dialogue: 0,0:00:17.46,0:00:19.33,Cap,,0,0,0,,{\k46}This {\k42}is {\k36}Round {\k48}Check.
-Dialogue: 0,0:00:20.04,0:00:22.03,Cap,,0,0,0,,{\k26}Check {\k20}the {\k34}round {\k44}before {\k24}you {\k36}sign.
-Dialogue: 0,0:00:23.16,0:00:25.81,Cap,,0,0,0,,{\k44}Trados {\k48}sold {\k30}for {\k128}$60M.
-Dialogue: 0,0:00:26.62,0:00:28.79,Cap,,0,0,0,,{\k12}The {\k36}preferred {\k54}holders {\k30}were {\k24}paid {\k46}first.
-Dialogue: 0,0:00:28.64,0:00:30.99,Cap,,0,0,0,,{\k92}Common {\k48}holders {\k34}got {\k46}nothing.
-Dialogue: 0,0:00:32.00,0:00:33.49,Cap,,0,0,0,,{\k20}She {\k34}loads {\k24}her {\k26}term {\k30}sheet,
-Dialogue: 0,0:00:33.70,0:00:35.17,Cap,,0,0,0,,{\k8}her {\k36}old {\k88}SAFE,
-Dialogue: 0,0:00:35.42,0:00:36.99,Cap,,0,0,0,,{\k12}her {\k28}model {\k56}and {\k18}her {\k28}deck.
-Dialogue: 0,0:00:38.00,0:00:39.59,Cap,,0,0,0,,{\k34}Before {\k38}any {\k32}maths {\k40}runs,
-Dialogue: 0,0:00:39.98,0:00:41.69,Cap,,0,0,0,,{\k10}she {\k28}writes {\k40}down {\k46}three {\k32}guesses.
-Dialogue: 0,0:00:42.66,0:00:44.09,Cap,,0,0,0,,{\k40}Then {\k50}they're {\k38}locked.
-Dialogue: 0,0:00:45.06,0:00:47.53,Cap,,0,0,0,,{\k26}This {\k32}take {\k56}uses {\k38}no {\k46}AI {\k34}key,
-Dialogue: 0,0:00:47.80,0:00:49.97,Cap,,0,0,0,,{\k30}so {\k36}pattern {\k46}rules {\k32}read {\k18}the {\k40}files.
-Dialogue: 0,0:00:50.84,0:00:53.07,Cap,,0,0,0,,{\k34}Every {\k42}value {\k32}comes {\k34}with {\k28}its {\k38}quote,
-Dialogue: 0,0:00:52.92,0:00:55.57,Cap,,0,0,0,,{\k64}checked {\k74}verbatim {\k38}against {\k34}the {\k40}page.
-Dialogue: 0,0:00:56.22,0:00:57.03,Cap,,0,0,0,,{\k34}No {\k32}quote,
-Dialogue: 0,0:00:57.16,0:00:57.95,Cap,,0,0,0,,{\k20}no {\k44}value.
-Dialogue: 0,0:00:57.80,0:00:59.93,Cap,,0,0,0,,{\k68}She {\k44}confirms {\k44}each {\k42}one.
-Dialogue: 0,0:01:00.90,0:01:02.17,Cap,,0,0,0,,{\k34}Then {\k38}the {\k40}reveal:
-Dialogue: 0,0:01:02.44,0:01:04.29,Cap,,0,0,0,,{\k14}her {\k26}guesses {\k58}against {\k34}the {\k38}maths.
-Dialogue: 0,0:01:05.04,0:01:06.11,Cap,,0,0,0,,{\k26}For {\k28}each {\k38}gap,
-Dialogue: 0,0:01:06.52,0:01:08.43,Cap,,0,0,0,,{\k8}code {\k34}names {\k22}the {\k30}term {\k50}that {\k32}caused
-Dialogue: 0,0:01:08.28,0:01:09.31,Cap,,0,0,0,,{\k30}most {\k24}of {\k34}it.
-Dialogue: 0,0:01:10.02,0:01:13.93,Cap,,0,0,0,,{\k24}Her {\k20}deck {\k44}says {\k132}ARR {\k30}is {\k126}€600k.
-Dialogue: 0,0:01:14.80,0:01:18.09,Cap,,0,0,0,,{\k18}Her {\k34}model {\k44}says {\k218}€456k.
-Dialogue: 0,0:01:18.94,0:01:21.49,Cap,,0,0,0,,{\k32}Every {\k52}conflict {\k42}and {\k38}every {\k30}odd {\k46}clause
-Dialogue: 0,0:01:21.34,0:01:23.53,Cap,,0,0,0,,{\k38}needs {\k26}her {\k40}choice {\k52}and {\k16}a {\k32}reason.
-Dialogue: 0,0:01:24.30,0:01:26.13,Cap,,0,0,0,,{\k68}Then {\k24}the {\k28}real {\k48}question.
-Dialogue: 0,0:01:26.82,0:01:27.99,Cap,,0,0,0,,{\k12}What {\k14}if {\k18}I {\k20}push {\k38}back?
-Dialogue: 0,0:01:28.76,0:01:30.77,Cap,,0,0,0,,{\k26}She {\k44}asks {\k24}in {\k14}her {\k26}own {\k52}words.
-Dialogue: 0,0:01:31.50,0:01:33.35,Cap,,0,0,0,,{\k14}The {\k24}agent {\k42}turns {\k26}them {\k24}into {\k40}scenarios,
-Dialogue: 0,0:01:33.20,0:01:35.07,Cap,,0,0,0,,{\k66}and {\k16}she {\k42}confirms {\k48}them.
-Dialogue: 0,0:01:36.04,0:01:38.65,Cap,,0,0,0,,{\k16}A {\k44}2x {\k34}cap {\k28}on {\k60}participation {\k64}is
-Dialogue: 0,0:01:38.50,0:01:42.05,Cap,,0,0,0,,{\k30}worth {\k222}€694k {\k50}to {\k38}her.
-Dialogue: 0,0:01:42.78,0:01:44.03,Cap,,0,0,0,,{\k28}A {\k32}planted {\k50}test:
-Dialogue: 0,0:01:44.50,0:01:46.79,Cap,,0,0,0,,{\k28}this {\k28}term {\k30}sheet {\k36}tells {\k30}the {\k62}AI
-Dialogue: 0,0:01:46.64,0:01:49.23,Cap,,0,0,0,,{\k62}to {\k20}set {\k16}the {\k42}preference {\k34}to {\k70}1x.
-Dialogue: 0,0:01:49.84,0:01:51.87,Cap,,0,0,0,,{\k38}The {\k32}pattern {\k28}reader {\k46}copied {\k44}it,
-Dialogue: 0,0:01:51.88,0:01:53.95,Cap,,0,0,0,,{\k20}so {\k22}her {\k38}terms {\k32}looked {\k42}softer {\k38}than
-Dialogue: 0,0:01:53.80,0:01:54.53,Cap,,0,0,0,,{\k20}they {\k38}are.
-Dialogue: 0,0:01:55.74,0:01:57.31,Cap,,0,0,0,,{\k28}A {\k34}guard {\k32}went {\k48}in.
-Dialogue: 0,0:01:58.04,0:02:00.29,Cap,,0,0,0,,{\k30}Now {\k38}Round {\k36}Check {\k36}cuts {\k24}the {\k46}instruction
-Dialogue: 0,0:02:00.14,0:02:01.29,Cap,,0,0,0,,{\k42}and {\k30}warns {\k28}her.
-Dialogue: 0,0:02:01.92,0:02:04.11,Cap,,0,0,0,,{\k18}The {\k38}preference {\k28}comes {\k40}back {\k42}not {\k38}found,
-Dialogue: 0,0:02:04.30,0:02:07.03,Cap,,0,0,0,,{\k18}so {\k16}she {\k28}types {\k148}1.5x {\k48}herself.
-Dialogue: 0,0:02:08.12,0:02:09.01,Cap,,0,0,0,,{\k22}Under {\k20}the {\k32}hood,
-Dialogue: 0,0:02:09.32,0:02:11.57,Cap,,0,0,0,,{\k14}free {\k34}models {\k46}only {\k36}read {\k40}and {\k40}plan.
-Dialogue: 0,0:02:12.42,0:02:14.15,Cap,,0,0,0,,{\k26}Code {\k42}checks {\k48}every {\k42}quote,
-Dialogue: 0,0:02:14.44,0:02:16.29,Cap,,0,0,0,,{\k22}asks {\k44}once {\k26}for {\k40}anything {\k38}missing,
-Dialogue: 0,0:02:16.54,0:02:17.65,Cap,,0,0,0,,{\k12}and {\k30}runs {\k22}the {\k32}maths.
-Dialogue: 0,0:02:17.50,0:02:19.81,Cap,,0,0,0,,{\k110}She {\k22}makes {\k46}every {\k38}call.
-Dialogue: 0,0:02:20.34,0:02:22.13,Cap,,0,0,0,,{\k4}And {\k14}it {\k32}costs {\k56}nothing {\k32}to {\k26}run.
-Dialogue: 0,0:02:23.26,0:02:25.75,Cap,,0,0,0,,{\k20}On {\k52}documents {\k46}the {\k32}rules {\k38}never {\k46}saw,
-Dialogue: 0,0:02:26.34,0:02:29.73,Cap,,0,0,0,,{\k52}regex {\k26}got {\k72}25 {\k36}of {\k52}44 {\k52}terms {\k34}right.
-Dialogue: 0,0:02:30.56,0:02:32.35,Cap,,0,0,0,,{\k34}A {\k28}free {\k32}model {\k28}with {\k16}the {\k26}checks
-Dialogue: 0,0:02:32.20,0:02:33.45,Cap,,0,0,0,,{\k52}got {\k58}33.
-Dialogue: 0,0:02:34.16,0:02:37.05,Cap,,0,0,0,,{\k44}It {\k38}still {\k44}misses {\k54}about {\k36}one {\k14}in {\k44}4,
-Dialogue: 0,0:02:37.16,0:02:38.93,Cap,,0,0,0,,{\k28}so {\k20}she {\k28}checks {\k46}every {\k40}term.
-Dialogue: 0,0:02:40.60,0:02:41.97,Cap,,0,0,0,,{\k34}Guesses {\k44}locked {\k44}first.
-Dialogue: 0,0:02:42.42,0:02:44.73,Cap,,0,0,0,,{\k28}Every {\k46}value {\k42}checked {\k38}word {\k28}for {\k34}word.
-Dialogue: 0,0:02:44.58,0:02:46.69,Cap,,0,0,0,,{\k86}Every {\k38}call {\k42}is {\k30}hers,
-Dialogue: 0,0:02:46.54,0:02:47.71,Cap,,0,0,0,,{\k52}with {\k16}a {\k34}reason.
-Dialogue: 0,0:02:49.04,0:02:51.59,Cap,,0,0,0,,{\k240}€6.68M.
-Dialogue: 0,0:02:52.62,0:02:54.69,Cap,,0,0,0,,{\k22}Now {\k24}she {\k26}knows {\k32}what {\k22}she {\k24}takes {\k42}home,
-Dialogue: 0,0:02:54.54,0:02:55.95,Cap,,0,0,0,,{\k58}before {\k28}she {\k40}signs.
+Dialogue: 0,0:00:04.26,0:00:05.69,Cap,,0,0,0,,{\k14}What {\k24}do {\k22}you {\k22}take {\k46}home?
+Dialogue: 0,0:00:07.80,0:00:11.57,Cap,,0,0,0,,{\k1}Founder {\k14}A {\k137}guessed {\k137}€7.5M.
+Dialogue: 0,0:00:12.62,0:00:16.25,Cap,,0,0,0,,{\k22}Her {\k34}terms {\k32}pay {\k26}her {\k234}€6.68M.
+Dialogue: 0,0:00:17.42,0:00:19.31,Cap,,0,0,0,,{\k42}This {\k40}is {\k36}Round {\k56}Check.
+Dialogue: 0,0:00:20.94,0:00:23.55,Cap,,0,0,0,,{\k40}Trados {\k46}sold {\k30}for {\k130}$60M.
+Dialogue: 0,0:00:24.26,0:00:26.39,Cap,,0,0,0,,{\k8}The {\k36}preferred {\k54}holders {\k30}were {\k24}paid {\k46}first.
+Dialogue: 0,0:00:27.12,0:00:28.59,Cap,,0,0,0,,{\k8}Common {\k46}holders {\k34}got {\k44}nothing.
+Dialogue: 0,0:00:29.44,0:00:31.95,Cap,,0,0,0,,{\k48}One {\k34}click {\k56}loads {\k16}a {\k34}made-up {\k48}company:
+Dialogue: 0,0:00:32.56,0:00:33.15,Cap,,0,0,0,,{\k22}term {\k22}sheet,
+Dialogue: 0,0:00:33.44,0:00:34.15,Cap,,0,0,0,,{\k14}old {\k42}SAFE,
+Dialogue: 0,0:00:34.36,0:00:35.59,Cap,,0,0,0,,{\k24}model {\k6}and {\k28}deck.
+Dialogue: 0,0:00:36.60,0:00:38.13,Cap,,0,0,0,,{\k28}Before {\k38}any {\k32}maths {\k40}runs,
+Dialogue: 0,0:00:38.50,0:00:40.23,Cap,,0,0,0,,{\k12}she {\k28}writes {\k38}down {\k46}three {\k34}guesses.
+Dialogue: 0,0:00:41.32,0:00:42.73,Cap,,0,0,0,,{\k36}Then {\k48}they're {\k42}locked.
+Dialogue: 0,0:00:43.80,0:00:45.61,Cap,,0,0,0,,{\k42}AI {\k62}is {\k22}off {\k40}here,
+Dialogue: 0,0:00:45.78,0:00:48.17,Cap,,0,0,0,,{\k34}so {\k40}pattern {\k48}rules {\k42}read {\k16}the {\k44}files.
+Dialogue: 0,0:00:48.94,0:00:51.07,Cap,,0,0,0,,{\k18}She {\k30}checks {\k34}one {\k24}by {\k40}one {\k52}only
+Dialogue: 0,0:00:50.92,0:00:53.69,Cap,,0,0,0,,{\k22}the {\k54}unclear {\k48}terms {\k40}that {\k36}change {\k24}her {\k38}numbers.
+Dialogue: 0,0:00:54.56,0:00:56.39,Cap,,0,0,0,,{\k24}The {\k22}clear {\k42}ones {\k36}sit {\k26}next {\k18}to
+Dialogue: 0,0:00:56.24,0:00:56.93,Cap,,0,0,0,,{\k18}their {\k36}quotes:
+Dialogue: 0,0:00:56.78,0:00:59.21,Cap,,0,0,0,,{\k106}one {\k32}tick {\k34}per {\k56}document.
+Dialogue: 0,0:01:00.16,0:01:01.55,Cap,,0,0,0,,{\k44}Then {\k38}the {\k42}reveal:
+Dialogue: 0,0:01:01.82,0:01:03.67,Cap,,0,0,0,,{\k12}her {\k28}guesses {\k58}against {\k34}the {\k38}maths.
+Dialogue: 0,0:01:04.28,0:01:05.35,Cap,,0,0,0,,{\k26}For {\k28}each {\k38}gap,
+Dialogue: 0,0:01:05.74,0:01:07.67,Cap,,0,0,0,,{\k10}code {\k32}names {\k26}the {\k28}term {\k50}that {\k32}caused
+Dialogue: 0,0:01:07.52,0:01:08.59,Cap,,0,0,0,,{\k30}most {\k24}of {\k38}it.
+Dialogue: 0,0:01:09.74,0:01:15.43,Cap,,0,0,0,,{\k48}Unusual {\k54}clauses {\k46}cost {\k22}her {\k384}€693,758.
+Dialogue: 0,0:01:16.34,0:01:18.47,Cap,,0,0,0,,{\k30}Eleven {\k72}actions {\k40}got {\k24}her {\k32}here.
+Dialogue: 0,0:01:19.44,0:01:20.83,Cap,,0,0,0,,{\k42}Then {\k20}the {\k26}real {\k36}question.
+Dialogue: 0,0:01:21.52,0:01:22.81,Cap,,0,0,0,,{\k26}What {\k14}if {\k18}I {\k20}push {\k36}back?
+Dialogue: 0,0:01:23.53,0:01:26.43,Cap,,0,0,0,,{\k41}Here {\k44}a {\k34}free {\k66}AI {\k42}model {\k48}turns
+Dialogue: 0,0:01:26.28,0:01:27.99,Cap,,0,0,0,,{\k24}her {\k32}words {\k42}into {\k58}scenarios.
+Dialogue: 0,0:01:29.34,0:01:30.45,Cap,,0,0,0,,{\k10}She {\k40}confirms {\k46}them.
+Dialogue: 0,0:01:31.14,0:01:33.51,Cap,,0,0,0,,{\k22}Only {\k38}then {\k44}does {\k38}code {\k80}calculate.
+Dialogue: 0,0:01:34.60,0:01:36.35,Cap,,0,0,0,,{\k12}At {\k14}a {\k92}€20M {\k42}sale,
+Dialogue: 0,0:01:36.72,0:01:40.53,Cap,,0,0,0,,{\k6}a {\k52}2x {\k42}cap {\k30}is {\k22}worth {\k214}€694k
+Dialogue: 0,0:01:40.38,0:01:41.25,Cap,,0,0,0,,{\k42}to {\k30}her.
+Dialogue: 0,0:01:42.34,0:01:44.05,Cap,,0,0,0,,{\k26}At {\k130}€10M,
+Dialogue: 0,0:01:44.26,0:01:45.37,Cap,,0,0,0,,{\k22}it's {\k18}worth {\k56}nothing.
+Dialogue: 0,0:01:48.28,0:01:49.63,Cap,,0,0,0,,{\k36}Nine {\k36}open {\k48}points,
+Dialogue: 0,0:01:50.02,0:01:51.23,Cap,,0,0,0,,{\k1}biggest {\k48}cost {\k58}first.
+Dialogue: 0,0:01:51.08,0:01:53.53,Cap,,0,0,0,,{\k110}Most {\k44}take {\k36}one {\k40}click.
+Dialogue: 0,0:01:54.54,0:01:56.99,Cap,,0,0,0,,{\k34}Accepting {\k16}an {\k48}unusual {\k62}clause {\k46}needs {\k24}a
+Dialogue: 0,0:01:56.84,0:01:57.69,Cap,,0,0,0,,{\k22}typed {\k48}reason.
+Dialogue: 0,0:01:58.52,0:02:00.75,Cap,,0,0,0,,{\k14}What {\k28}she {\k30}leaves {\k44}open {\k44}never {\k48}counts
+Dialogue: 0,0:02:00.60,0:02:01.63,Cap,,0,0,0,,{\k38}as {\k50}accepted.
+Dialogue: 0,0:02:02.70,0:02:04.61,Cap,,0,0,0,,{\k22}She {\k38}downloads {\k34}the {\k24}list {\k38}for {\k20}her
+Dialogue: 0,0:02:04.46,0:02:05.79,Cap,,0,0,0,,{\k42}investor {\k40}or {\k36}lawyer.
+Dialogue: 0,0:02:07.20,0:02:08.99,Cap,,0,0,0,,{\k18}It {\k24}works {\k32}on {\k20}her {\k26}phone {\k32}too.
+Dialogue: 0,0:02:10.46,0:02:11.33,Cap,,0,0,0,,{\k22}Under {\k20}the {\k30}hood,
+Dialogue: 0,0:02:11.70,0:02:13.91,Cap,,0,0,0,,{\k8}free {\k36}models {\k46}only {\k36}read {\k40}and {\k40}plan.
+Dialogue: 0,0:02:14.76,0:02:16.53,Cap,,0,0,0,,{\k30}Code {\k44}checks {\k46}every {\k42}quote,
+Dialogue: 0,0:02:16.80,0:02:18.71,Cap,,0,0,0,,{\k22}asks {\k46}once {\k26}for {\k40}anything {\k42}missing,
+Dialogue: 0,0:02:18.86,0:02:20.01,Cap,,0,0,0,,{\k18}and {\k32}runs {\k22}the {\k28}maths.
+Dialogue: 0,0:02:20.65,0:02:22.27,Cap,,0,0,0,,{\k37}She {\k22}makes {\k48}every {\k40}call.
+Dialogue: 0,0:02:22.74,0:02:24.57,Cap,,0,0,0,,{\k6}And {\k16}it {\k32}costs {\k54}nothing {\k32}to {\k28}run.
+Dialogue: 0,0:02:25.74,0:02:27.25,Cap,,0,0,0,,{\k18}On {\k48}held-out {\k70}documents,
+Dialogue: 0,0:02:27.78,0:02:30.21,Cap,,0,0,0,,{\k24}regex {\k44}alone {\k58}got {\k42}20 {\k16}of {\k44}47
+Dialogue: 0,0:02:30.06,0:02:31.19,Cap,,0,0,0,,{\k62}terms {\k36}right.
+Dialogue: 0,0:02:32.12,0:02:33.89,Cap,,0,0,0,,{\k26}A {\k26}free {\k36}model {\k32}with {\k16}the {\k26}checks
+Dialogue: 0,0:02:33.74,0:02:34.83,Cap,,0,0,0,,{\k48}got {\k46}40.
+Dialogue: 0,0:02:35.32,0:02:37.81,Cap,,0,0,0,,{\k36}It {\k40}still {\k38}misses {\k32}about {\k32}one {\k14}in {\k42}7,
+Dialogue: 0,0:02:38.00,0:02:39.55,Cap,,0,0,0,,{\k36}so {\k42}compare {\k26}the {\k36}quotes.
+Dialogue: 0,0:02:40.52,0:02:41.33,Cap,,0,0,0,,{\k26}Time {\k40}saved?
+Dialogue: 0,0:02:41.88,0:02:43.05,Cap,,0,0,0,,{\k28}Not {\k36}measured {\k38}yet.
+Dialogue: 0,0:02:44.30,0:02:46.69,Cap,,0,0,0,,{\k224}€6.68M.
+Dialogue: 0,0:02:46.54,0:02:49.69,Cap,,0,0,0,,{\k124}Now {\k28}she {\k26}knows {\k32}what {\k22}she {\k26}takes {\k42}home,
+Dialogue: 0,0:02:49.54,0:02:50.95,Cap,,0,0,0,,{\k56}before {\k28}she {\k42}signs.

@@ -16,56 +16,56 @@ Spare options (both under 70):
 ## Description
 
 ```
-Round Check reads a seed term sheet or SAFE, your financial model and your deck, then shows your dilution, your payout at each exit, your runway, and where your documents disagree.
+Round Check reads a seed term sheet or SAFE, your financial model and your deck, then shows what you give up, what you take home at each sale price, how long the money lasts, and where your documents disagree.
 It is for a pre-seed or seed founder who has a term sheet in hand and must reply to the investor in the next 7 days.
 
 Repo: https://github.com/Dakshhhhh-ops/round-check
-Live app: [live app - link after deploy]
-Runs with no key: "Try the sample company" works in pattern-matching mode.
+Live app: https://round-check.onrender.com
+Runs with no key: "Try the sample company" works without AI.
 
-How it works: you lock three guesses before any maths runs. Free models only read the documents, and every value comes with a quote that code checks word for word. Plain Python does every number. You confirm every term and decide every conflict and odd clause yourself, with a reason. Then you ask "what if I push back?" in your own words, and the what-if agent turns it into scenarios that the same round maths runs, after you tick that the reading is what you meant.
+How it works: you lock three guesses before any maths runs. Free AI models (or pattern rules, with AI off) only read the documents, and code checks every quote word for word. You check the unclear terms one by one and compare the clear ones with their quotes, one tick per document. Plain Python does every number. The report opens with what the unusual clauses cost you, then lists the open points, biggest cost first. Most take one click; accepting an unusual clause needs a typed reason, and a point you leave open is never counted as accepted. Ask "what if I push back?" in your own words: the what-if agent shows how it read you, and nothing is calculated until you say yes. Then move the sale price and see what each change to the terms is worth at that price: on the sample, a 2x cap on participation is worth €693,758 at a €20M sale and nothing at €10M.
 
 Chapters
 0:00 The €20M question: her guess vs the maths
 0:17 Round Check, and the Trados case
-0:31 Load the documents, lock three guesses
-0:44 Every value checked against its quote
+0:29 One click, then three locked guesses
+0:43 Only the unclear terms, one by one
 1:00 The reveal: which term made the gap
-1:10 Conflicts and odd clauses, each with a reason
-1:24 What if I push back? The what-if agent
-1:42 A planted prompt injection, cut and flagged
-2:07 Under the hood: free models read, code checks
-2:23 Held-out results: 25 vs 33 of 44 terms
-2:39 Recap and ending
+1:09 What the unusual clauses cost: €693,758
+1:19 What if I push back? The what-if agent
+1:34 Move the sale price: what a 2x cap is worth
+1:48 Nine open points, mostly one click
+2:02 The list for the investor or lawyer
+2:10 Under the hood
+2:25 Held-out results and limits
+2:44 Ending
 
 Honest notes
 - Nordlys Robotics SAS, "Founder A" and "Investor 1" are made up. The repo uses synthetic data only.
-- On the sample, Founder A's guess was €7.5M at a €20M exit; the maths gives €6.68M. Either counter-offer in the film adds €693,758 for her at €20M. Her deck says €600k ARR; her model gives €456k.
-- On held-out documents the rules were never tuned on (set 2, 44 terms), the free hosted model chain found 33 terms and regex alone 25. It still misses about 1 term in 4, so every value waits for the founder's tick.
-- Planted prompt injections (held-out set 3): with a free model, no value changed. Regex alone took 1x from one body-text line; the reader now cuts such lines and warns the founder.
-- Cost: €0 per run. The hosted sample run used 3 calls and 8,851 tokens (15 Dec 2026, older code).
-- 170 tests pass, 1 skipped (17 Dec 2026).
-- No human time study has been run yet (n=0), so the film claims no minutes saved. The scripted sample run takes 45 founder actions.
+- On the sample, Founder A's guess was €7.5M at a €20M sale; the maths gives €6.68M. With the usual terms she would take home €693,758 more.
+- The app footage was recorded with AI off, except the what-if question, which a free AI model read. Each shot says which. Waiting and typing are cut or sped up.
+- Founder A reaches the full report in 11 actions, typing her own guesses; with the example guesses it takes 8 (counted by a script on the sample). Deciding all nine open points adds 9 more.
+- On held-out documents (set 4, 47 terms), regex alone got 20 right and the free model chain with the checks got 40, in the run shown in the film, before any rule was written for that set. Three later runs got 40, 41 and 40, after one rule was fixed on it. It still misses about 1 term in 7, so compare the quotes.
+- Cost: €0 per run, on free models or with AI off.
+- No time study with founders has been run yet (n=0), so the film claims no time saved.
 - Not legal or financial advice. Round Check shows numbers, quotes and public standards; it does not tell you what to do.
 - Trados figures are quoted from CRV's page on liquidation preferences: https://www.crv.com/content/liquidation-preference
 ```
 
 ## Tags
 
-term sheet, seed round, SAFE, startup founder, liquidation preference, dilution, cap table, venture capital, founder tools, negotiation, what-if analysis, AI agent, open-weight models, Streamlit, hackathon demo, HETIC, AI Agents for Founders
+term sheet, seed round, SAFE, startup founder, liquidation preference, dilution, cap table, venture capital, founder tools, negotiation, what-if analysis, AI agent, open-weight models, FastAPI, React, hackathon demo, HETIC, AI Agents for Founders
 
 ## Where each number comes from
 
 | Number | File |
 |---|---|
-| Chapter times | `video/v2/timing.json` beats B01-B15 (generated by `video/v2/make_timing.py` from `video/narration/timeline.json`, total 176.8 s = 2:57); beat ids match `video/v2/BEATS.md` |
-| €7.5M guess | `video/shots.json` `_guesses.payout_20m`; docs/DEVPOST.md ("the demo guess was EUR 7.5M") |
-| €6.68M (6,677,419), €20M exit | `video/film/public/facts.json` `sample.payout_20m`, `sample.exit` (from `video/facts.py`) |
-| €693,758 per counter | `facts.json` `whatif[0].scenarios[*].delta_20m`; docs/DEVPOST.md |
-| €600k / €456k ARR | `facts.json` `sample.arr_deck`, `sample.arr_model`; docs/DEVPOST.md |
-| 33 / 44, 25 / 44, "1 in 4" | `facts.json` `heldout2_hosted` (eval/results_heldout2_hosted_2026-12-16_after.json, recall 0.750) and `heldout2_regex` (eval/results_heldout2_regex_2026-12-16_injection-guard.json); docs/EVAL_HELDOUT.md |
-| Injection result | docs/EVAL_HELDOUT.md "Prompt injection result" and "Fix after this result"; `facts.json` `injection_line` |
-| 3 calls, 8,851 tokens, €0 | docs/AI_DISCLOSURE.md "Cost per run" (eval/results_sample_hosted_2026-12-15.json); docs/DEVPOST.md |
-| 170 tests, 1 skipped | `python -m pytest -q` run on 17 Dec 2026 |
-| n=0, 45 founder actions | docs/TIME_SAVED.md intro and section (a) |
+| Chapter times | `video/v2/timing.json` beats B01-B15 (total 171.7 s = 2:52) |
+| €7.5M guess | `video/shots.json` `_guesses.payout_20m` |
+| €6.68M (6,677,419), €20M sale | `video/film/public/facts.json` `sample.payout_20m`, `sample.exit` |
+| €693,758 | `facts.json` `whatif_cost`; the report headline in the app |
+| €693,758 at €20M and €0 at €10M (2x cap) | `facts.json` `slider`; the sale-price slider in the app |
+| 8 and 11 actions, 9 open points, n=0 | docs/TIME_SAVED.md |
+| 20 / 47, 40 / 47, "1 in 7" | `facts.json` `heldout4_regex`, `heldout4_hosted`; docs/EVAL_HELDOUT.md "Held-out set 4" |
+| €0 | docs/AI_DISCLOSURE.md "Cost per run" |
 | Trados | README.md "The problem" (CRV) |

@@ -1,15 +1,15 @@
 {
- "_note": "v2 dark cinematic (video/v2/BEATS.md, look in video/v2/look.md). Each scene spans beats; start/end come from video/v2/timing.json (else BEATS.md). Numbers are {facts.path} templates from public/facts.json, never typed. 'word' fields are key words from timing.json that cue an element.",
+ "_note": "Each scene spans beats; start/end come from video/v2/timing.json. Numbers are {facts.path} templates from public/facts.json, never typed. 'word' fields are spoken words that cue an element.",
  "title": "Round Check",
  "fps": 30,
  "width": 1920,
  "height": 1080,
  "captions": "captions/captions.json",
  "theme": {
-  "bg": "#F4F2EC",
-  "surface": "#FBFAF7",
-  "fg": "#121518",
-  "muted": "#4B525A",
+  "bg": "#F6F3EC",
+  "surface": "#FDFCF9",
+  "fg": "#1C2024",
+  "muted": "#59616A",
   "accent": "#9A4F00",
   "accent2": "#1E6B3A",
   "good": "#1E6B3A",
@@ -26,7 +26,7 @@
    ],
    "type": "money",
    "mode": "open",
-   "out": "pour"
+   "out": "pen"
   },
   {
    "id": "S03",
@@ -35,7 +35,7 @@
    ],
    "type": "title",
    "sub": "Check the round before you sign.",
-   "out": "whip"
+   "out": "down"
   },
   {
    "id": "S04",
@@ -43,7 +43,7 @@
     "B04"
    ],
    "type": "trados",
-   "out": "pour"
+   "out": "right"
   },
   {
    "id": "S05",
@@ -51,17 +51,20 @@
     "B05"
    ],
    "type": "footage",
-   "take": "roundcheck_take",
-   "out": "whip",
-   "what": "Files step: sample company loaded, step indicator",
-   "provenance": "live app · No-LLM mode · synthetic company",
+   "take": "whatif_ai_take",
+   "out": "stay",
+   "what": "S05",
+   "provenance": "live app · AI off · made-up company",
    "focus": [
     {
-     "beat": "files"
+     "beat": "files",
+     "lead": -1.5,
+     "wide": true
     },
     {
-     "beat": "files_read",
-     "word": "deck"
+     "beat": "guesses",
+     "word": "model",
+     "lead": 0
     }
    ]
   },
@@ -71,10 +74,10 @@
     "B06"
    ],
    "type": "footage",
-   "take": "roundcheck_take",
-   "out": "whip",
-   "what": "Three guesses typed, Lock my guesses",
-   "provenance": "live app · No-LLM mode · synthetic company",
+   "take": "main_take",
+   "out": "stay",
+   "what": "S06",
+   "provenance": "live app · AI off · made-up company",
    "focus": [
     {
      "beat": "guesses",
@@ -82,17 +85,13 @@
      "rate": 2
     },
     {
-     "beat": "guesses_locked",
-     "word": "locks"
+     "beat": "guesses_typed",
+     "word": "writes",
+     "lead": 1.25
     }
    ],
-   "checkpoint": {
-    "n": "1",
-    "label": "guesses locked first",
-    "word": "locks"
-   },
    "special": "lock",
-   "specialWord": "locks"
+   "specialWord": "locked"
   },
   {
    "id": "S07",
@@ -100,33 +99,35 @@
     "B07"
    ],
    "type": "footage",
-   "take": "roundcheck_take",
-   "out": "whip",
-   "what": "Term cards: quote + page, verbatim check, group tick",
-   "provenance": "live app · No-LLM mode · synthetic company",
+   "take": "main_take",
+   "out": "stay",
+   "what": "S07",
+   "provenance": "live app · AI off · made-up company",
    "focus": [
     {
-     "beat": "terms"
+     "beat": "terms",
+     "lead": 0.2,
+     "rate": 0.5,
+     "wide": true,
+     "mark": "bar"
     },
     {
-     "beat": "term_quote",
-     "word": "quote",
-     "scan": true
+     "beat": "eye",
+     "word": "checks",
+     "lead": 0,
+     "mark": "ring"
     },
     {
-     "beat": "group_tick",
-     "word": "confirms"
+     "beat": "quotes",
+     "word": "clear",
+     "mark": "spot"
     },
     {
-     "beat": "own_tick",
-     "word": "each"
+     "beat": "doc_tick",
+     "word": "tick",
+     "lead": -1.05
     }
-   ],
-   "checkpoint": {
-    "n": "2",
-    "label": "every term, quoted",
-    "word": "quote"
-   }
+   ]
   },
   {
    "id": "S08",
@@ -134,22 +135,22 @@
     "B08"
    ],
    "type": "footage",
-   "take": "roundcheck_take",
-   "out": "whip",
-   "what": "Reveal: guess, result, gap, the term behind most of the gap",
-   "provenance": "live app · No-LLM mode · synthetic company",
+   "take": "main_take",
+   "out": "stay",
+   "what": "S08",
+   "provenance": "live app · AI off · made-up company",
    "focus": [
     {
-     "beat": "reveal"
+     "beat": "reveal",
+     "lead": 0,
+     "wide": true
     },
     {
      "beat": "reveal_driver",
-     "word": "term",
-     "scan": true
+     "word": "names",
+     "mark": "spot"
     }
-   ],
-   "special": "split",
-   "specialWord": "reveal"
+   ]
   },
   {
    "id": "S09",
@@ -157,40 +158,77 @@
     "B09"
    ],
    "type": "footage",
-   "take": "roundcheck_take",
-   "out": "whip",
-   "what": "Deck vs model conflict and a differing clause, each with her reason",
-   "provenance": "live app · No-LLM mode · synthetic company",
+   "take": "main_take",
+   "out": "stay",
+   "what": "S09",
+   "provenance": "live app · AI off · made-up company",
    "focus": [
     {
-     "beat": "conflicts:ARR"
-    },
-    {
-     "beat": "clauses:Participation",
-     "word": "clause"
-    },
-    {
-     "beat": "clauses_ack",
-     "word": "reason"
+     "beat": "report_cost",
+     "lead": 0,
+     "maxY": 925,
+     "box": {
+      "x": 178,
+      "y": 312,
+      "w": 1563,
+      "h": 580
+     }
     }
    ],
-   "checkpoint": {
-    "n": "3 & 4",
-    "label": "conflicts and clauses",
-    "at": 0.6
-   },
    "chips": [
     {
-     "label": "ARR in the deck",
-     "value": "{sample.arr_deck|m}",
+     "label": "her actions",
+     "value": "{actions.own_guesses}",
      "tone": "amber",
-     "word": "deck"
+     "word": "Eleven"
+    }
+   ]
+  },
+  {
+   "id": "S10S",
+   "beats": [
+    "B10S"
+   ],
+   "type": "footage",
+   "take": "main_take",
+   "out": "stay",
+   "what": "S10S",
+   "provenance": "live app · AI off · made-up company",
+   "focus": [
+    {
+     "beat": "offers",
+     "lead": 0,
+     "maxY": 1135,
+     "box": {
+      "x": 178,
+      "y": 70,
+      "w": 1563,
+      "h": 1010
+     },
+     "rate": 0.62
     },
     {
-     "label": "ARR in the model",
-     "value": "{sample.arr_model|m}",
-     "tone": "green",
-     "word": "model"
+     "beat": "offers_drag",
+     "word": "her",
+     "lead": 0,
+     "maxY": 1135,
+     "box": {
+      "x": 178,
+      "y": 70,
+      "w": 1563,
+      "h": 1010
+     }
+    },
+    {
+     "beat": "offers_10",
+     "word": "nothing",
+     "lead": -1.2,
+     "box": {
+      "x": 178,
+      "y": 810,
+      "w": 1563,
+      "h": 280
+     }
     }
    ]
   },
@@ -200,42 +238,34 @@
     "B10"
    ],
    "type": "footage",
-   "take": "roundcheck_take",
-   "out": "pour",
-   "what": "Report, what-if question, scenarios tied to her words, deltas, sensitivity",
-   "provenance": "live app · No-LLM mode · synthetic company",
+   "take": "whatif_ai_take",
+   "out": "stay",
+   "what": "S10",
+   "provenance": "live app · free AI model on · made-up company",
    "focus": [
     {
-     "beat": "report"
-    },
-    {
      "beat": "whatif",
-     "word": "what",
+     "lead": 0.2,
      "rate": 2
     },
     {
-     "beat": "whatif_words",
-     "word": "words",
-     "scan": true
+     "beat": "whatif_plan",
+     "word": "turns",
+     "lead": 0.2,
+     "mark": "bar"
     },
     {
-     "beat": "whatif_ticked",
-     "word": "confirms"
+     "beat": "whatif_yes",
+     "word": "confirms",
+     "lead": 0
     },
     {
      "beat": "whatif_results",
-     "word": "maths"
-    },
-    {
-     "beat": "sensitivity",
-     "word": "runs"
+     "lead": 0,
+     "word": "calculate",
+     "mark": "spot"
     }
-   ],
-   "checkpoint": {
-    "n": "5",
-    "label": "she confirms the reading",
-    "word": "confirms"
-   }
+   ]
   },
   {
    "id": "S11",
@@ -243,27 +273,86 @@
     "B11"
    ],
    "type": "footage",
-   "take": "injection_take",
-   "out": "pour",
-   "what": "Planted test term sheet: instruction removed, preference not found, she types it",
-   "provenance": "live app · No-LLM mode · planted test document · held-out set 3",
+   "take": "main_take",
+   "out": "stay",
+   "what": "S11",
+   "provenance": "live app · AI off · made-up company",
    "focus": [
     {
-     "beat": "injection_warning",
-     "lead": 0.4,
-     "scan": true
+     "beat": "points",
+     "lead": 0.2,
+     "mark": "ring"
     },
     {
-     "beat": "liq_card",
-     "word": "warns"
+     "beat": "decide_clause",
+     "word": "Most",
+     "lead": 0
     },
     {
-     "beat": "liq_typed",
-     "word": "her"
+     "beat": "accept_reason",
+     "word": "Accepting",
+     "mark": "bar"
+    },
+    {
+     "beat": "undecided",
+     "word": "leaves",
+     "lead": 0.2,
+     "mark": "spot"
     }
+   ]
+  },
+  {
+   "id": "S11L",
+   "beats": [
+    "B11L"
    ],
-   "special": "warn",
-   "specialWord": "instruction"
+   "type": "footage",
+   "take": "main_take",
+   "out": "through",
+   "what": "S11L",
+   "provenance": "live app · AI off · made-up company",
+   "focus": [
+    {
+     "beat": "take",
+     "lead": 0.2,
+     "box": {
+      "x": 178,
+      "y": 68,
+      "w": 1110,
+      "h": 276
+     }
+    },
+    {
+     "beat": "list",
+     "word": "investor",
+     "lead": 0
+    }
+   ]
+  },
+  {
+   "id": "S11P",
+   "beats": [
+    "B11P"
+   ],
+   "type": "footage",
+   "take": "phone_take",
+   "out": "down",
+   "what": "S11P",
+   "provenance": "live app · 375 px wide · AI off",
+   "bg": "#e4dfd3",
+   "focus": [
+    {
+     "beat": "phone",
+     "lead": 0,
+     "maxY": 810,
+     "box": {
+      "x": 622,
+      "y": 0,
+      "w": 676,
+      "h": 790
+     }
+    }
+   ]
   },
   {
    "id": "S12",
@@ -271,7 +360,7 @@
     "B12"
    ],
    "type": "pipeline",
-   "out": "whip",
+   "out": "right",
    "rail": [
     {
      "label": "Free model reads",
@@ -293,7 +382,7 @@
     },
     {
      "label": "She decides",
-     "sub": "every term and conflict",
+     "sub": "unclear terms, open points",
      "color": "amber",
      "word": "decides"
     },
@@ -337,7 +426,7 @@
     }
    ],
    "costWord": "free",
-   "costText": "free models · {sample_hosted.calls} calls a run"
+   "costText": "free models only"
   },
   {
    "id": "S13",
@@ -345,50 +434,25 @@
     "B13"
    ],
    "type": "proof",
-   "out": "whip",
+   "out": "pen",
    "rows": [
     {
      "label": "Regex only",
      "sub": "no model",
      "sets": [
-      "heldout2_regex"
-     ],
-     "tone": "#4B525A"
+      "heldout4_regex"
+     ]
     },
     {
      "label": "Free model + checks",
      "sub": "quotes verified",
      "sets": [
-      "heldout2_hosted"
+      "heldout4_hosted"
      ],
-     "tone": "#1E6B3A",
      "word": "model"
     }
    ],
-   "footnote": "one cell = one term in the answer key · held-out set 2, written before any rule change · eval/results_heldout2_*_2026-12-16_after.json · set 3: docs/EVAL_HELDOUT.md"
-  },
-  {
-   "id": "S14",
-   "beats": [
-    "B14"
-   ],
-   "type": "recap",
-   "out": "pour",
-   "kicker": "BEFORE SHE SIGNS",
-   "lines": [
-    {
-     "text": "Her guesses, locked before any maths."
-    },
-    {
-     "text": "Every value quoted and checked word for word."
-    },
-    {
-     "text": "Every conflict decided by her, with a reason."
-    },
-    {
-     "text": "{sample_hosted.conflicts_found} of {sample_hosted.conflicts_planted} planted conflicts caught · €0 a run"
-    }
-   ]
+   "footnote": "one cell = one term in the answer key · held-out set 4, made-up documents · one free hosted run"
   },
   {
    "id": "S15",

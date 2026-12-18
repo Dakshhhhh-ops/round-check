@@ -14,17 +14,17 @@ const faces = [
 ];
 for (const f of faces) loadFont({ family: f.family, url: staticFile(`fonts/${f.file}`), weight: f.weight, format: "woff2" }).catch(() => undefined);
 
-/** Paper ledger palette. Navy = the product's own primary (#2F5D8A family) and "checked by code";
+/** The app's own palette (web/frontend/src/styles.css). Navy = the product's own blue and "checked by code";
  *  amber-brown = her guesses / her decisions; green = verified money that reaches her; red ink = refusals, stamps.
  *  Old v2 key names are kept so every scene still compiles: bg/ink/steel/amber/green/red/gold/cyan/violet. */
 export const L = {
-  paper: "#F4F2EC",
-  sheet: "#FBFAF7",
-  hairline: "#CFCAB9",
+  paper: "#F6F3EC",
+  sheet: "#FDFCF9",
+  hairline: "#E5E0D5",
   rule: "#8C8574",
-  bg: "#F4F2EC",
-  ink: "#121518",
-  steel: "#4B525A",
+  bg: "#F6F3EC",
+  ink: "#1C2024",
+  steel: "#59616A",
   navy: "#1F4E8C",
   amber: "#9A4F00",
   green: "#1E6B3A",

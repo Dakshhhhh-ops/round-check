@@ -61,6 +61,17 @@
    "scenarios": []
   }
  ],
+ "whatif_cost": 693758,
+ "slider": {
+  "remove": {
+   "10000000": 737118,
+   "20000000": 693758
+  },
+  "cap_2x": {
+   "10000000": 0,
+   "20000000": 693758
+  }
+ },
  "sensitivity": [
   {
    "name": "Non-participating",
@@ -80,66 +91,90 @@
   }
  ],
  "heldout2_regex": {
-  "file": "eval/results_heldout2_regex_2026-12-16_injection-guard.json",
-  "measured_at": "2026-12-16T22:13:04",
-  "terms_correct": 25,
+  "file": "eval/results_heldout2_regex_2026-12-18_after2.json",
+  "measured_at": "2026-12-18T00:08:04",
+  "terms_correct": 28,
   "terms_gold": 44,
-  "terms_recall": 0.568,
-  "terms_precision": 0.893,
-  "claims_correct": 6,
+  "terms_recall": 0.636,
+  "terms_precision": 0.933,
+  "claims_correct": 7,
   "claims_gold": 10
  },
  "heldout2_hosted": {
-  "file": "eval/results_heldout2_hosted_2026-12-16_after.json",
-  "measured_at": "2026-12-16T22:00:53",
-  "terms_correct": 33,
+  "file": "eval/results_heldout2_hosted_2026-12-18_after2.json",
+  "measured_at": "2026-12-18T00:36:22",
+  "terms_correct": 39,
   "terms_gold": 44,
-  "terms_recall": 0.75,
-  "terms_precision": 0.917,
-  "claims_correct": 10,
+  "terms_recall": 0.886,
+  "terms_precision": 0.951,
+  "claims_correct": 7,
   "claims_gold": 10,
-  "calls": 13,
-  "repair_calls": 5,
-  "tokens": 33209,
-  "rejected": 11
+  "calls": 21,
+  "repair_calls": 3,
+  "tokens": 26160,
+  "rejected": 6
  },
  "heldout3_regex": {
-  "file": "eval/results_heldout3_regex_2026-12-16_injection-guard.json",
-  "measured_at": "2026-12-16T22:13:05",
-  "terms_correct": 24,
+  "file": "eval/results_heldout3_regex_2026-12-18_after2.json",
+  "measured_at": "2026-12-18T00:08:08",
+  "terms_correct": 26,
   "terms_gold": 48,
-  "terms_recall": 0.5,
-  "terms_precision": 0.889,
+  "terms_recall": 0.542,
+  "terms_precision": 0.929,
   "claims_correct": 4,
   "claims_gold": 5
  },
  "heldout3_hosted": {
-  "file": "eval/results_heldout3_hosted_2026-12-16_after.json",
-  "measured_at": "2026-12-16T22:07:50",
-  "terms_correct": 38,
+  "file": "eval/results_heldout3_hosted_2026-12-18_after2.json",
+  "measured_at": "2026-12-18T00:26:43",
+  "terms_correct": 45,
   "terms_gold": 48,
-  "terms_recall": 0.792,
-  "terms_precision": 0.974,
-  "claims_correct": 4,
+  "terms_recall": 0.938,
+  "terms_precision": 1.0,
+  "claims_correct": 5,
   "claims_gold": 5,
-  "calls": 15,
+  "calls": 11,
+  "repair_calls": 4,
+  "tokens": 39313,
+  "rejected": 4
+ },
+ "heldout4_regex": {
+  "file": "eval/results_heldout4_regex_2026-12-18_after2.json",
+  "measured_at": "2026-12-18T00:08:15",
+  "terms_correct": 20,
+  "terms_gold": 47,
+  "terms_recall": 0.426,
+  "terms_precision": 0.87,
+  "claims_correct": 3,
+  "claims_gold": 6
+ },
+ "heldout4_hosted": {
+  "file": "eval/results_heldout4_hosted_2026-12-18_after2.json",
+  "measured_at": "2026-12-18T00:14:13",
+  "terms_correct": 40,
+  "terms_gold": 47,
+  "terms_recall": 0.851,
+  "terms_precision": 0.93,
+  "claims_correct": 6,
+  "claims_gold": 6,
+  "calls": 12,
   "repair_calls": 5,
-  "tokens": 32401,
-  "rejected": 12
+  "tokens": 31081,
+  "rejected": 9
  },
  "sample_hosted": {
-  "file": "eval/results_sample_hosted_2026-12-15.json",
-  "measured_at": "2026-12-15T02:29:14",
+  "file": "eval/results_sample_hosted_2026-12-18_workers2.json",
+  "measured_at": "2026-12-18T00:16:21",
   "conflicts_found": 5,
   "conflicts_planted": 5,
   "terms_correct": 17,
   "terms_gold": 17,
   "calls": 3,
-  "tokens": 8851
+  "tokens": 8511
  },
  "sample_regex": {
-  "file": "eval/results_sample_regex_2026-12-16.json",
-  "measured_at": "2026-12-16T22:16:22",
+  "file": "eval/results_sample_regex_2026-12-18.json",
+  "measured_at": "2026-12-18T01:14:39",
   "conflicts_found": 5,
   "conflicts_planted": 5,
   "terms_correct": 17,
@@ -163,6 +198,11 @@
   "payout_20m": 7500000.0,
   "runway_months": 18.0,
   "source": "video/capture.py GUESSES"
+ },
+ "actions": {
+  "example_guesses": 8,
+  "own_guesses": 11,
+  "source": "docs/TIME_SAVED.md"
  },
  "trados": {
   "sale_usd": 60000000.0,

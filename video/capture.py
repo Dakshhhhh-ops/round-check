@@ -1,43 +1,33 @@
-"""Record the Round Check sample flow (No-LLM mode) as a crisp 1920x1200 screen capture for the v2 film (video/v2/BEATS.md).
+"""Record the Round Check sample flow in the real app as crisp 1920x1200 takes for the film.
 
-    python video/capture.py            # starts streamlit on :8601 if nothing answers there, stops it after
-    python video/capture.py --headed   # watch it run
-    python video/capture.py --take injection   # S10: planted prompt-injection term sheet (eval/docs3), No-LLM mode
+Run from the round-check/ folder (the React app must be built: web/frontend/dist):
+    python video/capture.py                   # main take, AI off: files, guesses, terms, reveal, report, decisions, list
+    python video/capture.py --take offers     # only the sale-price slider on the report, AI off
+    python video/capture.py --take whatif     # what-if agent, AI off
+    python video/capture.py --take whatif --ai  # same, free AI model on (needs a free key in the environment; one call)
+    python video/capture.py --take phone      # the report at 375 px
+Then copy the takes into the film and rebuild (full chain: video/REBUILD.md).
 
-Output (video/raw/, <out> = roundcheck_take or injection_take):
-    <out>.mp4   30 fps CFR H.264, 1920x1200 (1600x1000 CSS window at device scale 1.2; the app's centred column is
-                widened to fill the window beside the sidebar, so the frame has no empty light margins to crop)
-    <out>.events.json   [{t, beat, shot, box?}] seconds from the first frame; shot = v2 beat id (B05-B11);
-                        box = {x,y,w,h} in 1920x1200 frame px of
-                        the element the voice names at that beat (render.py reads t/beat)
-    <out>.camera.json   {"events": [{t, type: "zoom", box}]}: the same boxes in the film's Screen scene format
+capture.py starts its own server on CAPTURE_PORT (default 8604) and stops it after. Without --ai the server's
+environment has no AI key, so a take never depends on a free quota. Keys are never printed or shown.
 
-Deterministic founder guesses: dilution 8 pts, payout at a EUR 20M exit EUR 7.5M, runway 18 months.
-Needs: pip install playwright && python -m playwright install chromium; ffmpeg on PATH.
-CHROME_PATH=<chrome.exe> uses another Chromium build; default: the full chromium-1259 build below if it exists
-(the bundled chromium_headless_shell-1243 is missing on this machine).
+Output (video/raw/, <out> = <take>_take):
+    <out>.mp4           30 fps CFR H.264, 1920x1200 (1120x700 CSS window at device scale 1.714; the phone take is
+                        padded onto the page colour)
+    <out>.events.json   [{t, beat, box?}] seconds from the first frame; box = {x,y,w,h} in frame px of the element the
+                        voice names at that beat (film/src/v2/FootageFrame.tsx pushes the camera to it)
 
-Fragile selectors (Streamlit internals, re-check after a Streamlit upgrade or UI change):
-    decision card: xpath ancestor of the "Your decision" label that contains the "Save this decision" button
-      (Streamlit 1.57 has no stVerticalBlockBorderWrapper test id any more, so cards are found from their labels)
-    [data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stStatusWidget"]  hidden for a clean frame
-    [data-testid="stStatusWidget"] textContent "Running"  used to wait for each rerun to finish
-    Start the server with --server.fileWatcherType none (capture.py does): edits to app.py mid-take otherwise
-      raise a "Source file changed" prompt
-    guess inputs: input[aria-label*=<label substring>] (get_by_label resolves to 2 elements: the input and its help icon)
-    reason box: textarea[aria-label^="Your reason"]
-    other widget labels matched by visible text: "No-LLM mode (regex only)", "I checked this value",
-    "Not in this document", "Your reason (at least 10 characters)", "I read these and they match the standard", the three guess labels (substring),
-    the radio option labels from roundcheck/session.py CHOICES, buttons "Next", "Lock my guesses",
-    "Confirm all reviewed terms", "Save this decision", "Load the sample company".
+Founder guesses (GUESSES, also read by video/facts.py): 8 points, EUR 7.5M at a EUR 20M sale, 18 months.
+Needs: pip install playwright; a Chromium (CHROME_PATH, else the ms-playwright chromium-1259 build, else Edge); ffmpeg.
+Selectors are roles and visible text from web/frontend/src/pages (re-check after a UI change).
 """
 from __future__ import annotations
 
 import argparse
-import re
-import os
 import base64
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,60 +39,37 @@ from playwright.sync_api import Error as PWError, sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "video" / "raw"
-PORT = int(os.environ.get("CAPTURE_PORT", 8601))  # pick a free port if another agent/app is on 8601
-URL = f"http://localhost:{PORT}"
+PORT = int(os.environ.get("CAPTURE_PORT", 8604))
+URL = f"http://127.0.0.1:{PORT}"
 
-VIEW_W, VIEW_H, DPR = 1600, 1000, 1.2  # -> 1920x1200 frames
-FRAME_W, FRAME_H = round(VIEW_W * DPR), round(VIEW_H * DPR)
+FRAME_W, FRAME_H = 1920, 1200  # film/src/v2/FootageFrame.tsx expects this
 DEFAULT_CHROME = "C:/Users/daksh/AppData/Local/ms-playwright/chromium-1259/chrome-win64/chrome.exe"
-INJECTION_DOC = ROOT / "eval" / "docs3" / "h3_injection_body.pdf"  # planted body-text injection, held-out set 3
-SAMPLE = ROOT / "sample"  # read-only: the injection take borrows its model and cap table to reach confirm-terms
-# v2 beat id per capture beat (video/v2/BEATS.md); the injection take is all B11
-BEAT_SHOT = {**dict.fromkeys(["files", "no_llm", "files_read"], "B05"),
-             **dict.fromkeys(["guesses", "guesses_locked"], "B06"),
-             **dict.fromkeys(["terms", "term_quote", "terms_missing", "group_tick", "own_tick"], "B07"),
-             **dict.fromkeys(["reveal", "reveal_driver", "ownership", "payouts", "runway"], "B08"),
-             **dict.fromkeys(["conflicts", "clauses_ack", "clauses"], "B09"),
-             **dict.fromkeys(["report", "whatif", "whatif_plan", "whatif_words", "whatif_ticked", "whatif_results",
-                              "sensitivity", "decisions", "calls_log", "meter"], "B10")}
-WHATIF_Q = os.environ.get("WHATIF_Q", "What if participation is capped at 2x, or 1x non-participating?")
-GUESSES = [("how many percentage points", "8"), ("Payout to you if the company is sold", "7500000"),
-           ("Runway after the round, in months", "18")]
-# Founder's decisions, keyed by a word in the card header. Reasons are the founder's words, not advice.
-CONFLICT_CALLS = {
-    "ARR": ("Model is right", "MRR 38k x 12 is 456k. The deck rounded ARR up; fix slide 4."),
-    "Headcount": ("Model is right", "We are 11 today. The deck counted three open roles as hires."),
-    "Cash": ("Model is right", "Bank statement says 1.1M. Slide 7 is from last quarter."),
-    "Raise amount": ("Model is right", "The term sheet is for 2.0M. Slide 8 still shows the old 2.5M target."),
-    "Runway": ("Both need fixing", "Deck says 18 months, maths says 31. Recheck burn after hiring, then align both."),
-}
-CLAUSE_CALLS = {
-    "Liquidation preference": ("Accept", "1x non-participating part matches the public standard."),
-    "Participation": ("Negotiate", "Participation up to 3x takes a large share at a 20M exit. Raise it on the call."),
-    "Anti-dilution": ("Accept", "Broad-based weighted average matches the standard."),
-    "Option pool": ("Negotiate", "The pool top-up sits inside the pre-money, so it comes out of our share."),
-    "Pro rata": ("Accept", "Pro rata for the lead is normal at seed."),
-    "Board": ("Ask a lawyer", "Check how ties are broken with 1 investor and 2 founder seats."),
-    "vesting": ("Ask a lawyer", "Ask whether vesting restarts or credits time already served."),
-    "MFN": ("Ask a lawyer", "Ask what an MFN on the old SAFE means once the priced round closes."),
-    "Valuation cap": ("Ask a lawyer", "Check how the cap and discount on the old SAFE convert in this round."),
-}
+WHATIF_Q = "What if participation is capped at 2x, or 1x non-participating?"
+GUESSES = [("dilution_pts", "8"), ("payout_20m", "7500000"), ("runway_months", "18")]
+KEYS = ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY")
 
 CURSOR = """(() => {
   if (window.__cursor) return;
   const mk = () => {
     const c = document.createElement('div');
-    c.innerHTML = '<svg width="54" height="54" viewBox="0 0 28 28"><path d="M4 2 L4 22 L9.5 17 L13 25 L16.5 23.5 L13 15.8 L20.5 15.8 Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    c.innerHTML = '<svg width="40" height="40" viewBox="0 0 28 28"><path d="M4 2 L4 22 L9.5 17 L13 25 L16.5 23.5 L13 15.8 L20.5 15.8 Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
     Object.assign(c.style, {position:'fixed', left:'0', top:'0', zIndex:2147483647, pointerEvents:'none',
       transform:'translate(-200px,-200px)', filter:'drop-shadow(0 2px 3px rgba(0,0,0,.35))'});
     document.documentElement.appendChild(c);
+    // heartbeat: screencast drops a frame while the last one is unacknowledged, so the final frame of a smooth scroll
+    // never arrived and the take froze mid-scroll. A 1 px, near-invisible animation keeps fresh frames coming.
+    const hb = document.createElement('div');
+    Object.assign(hb.style, {position:'fixed', right:'0', bottom:'0', width:'1px', height:'1px', background:'#888',
+      zIndex:2147483645, pointerEvents:'none', opacity:'.01'});
+    document.documentElement.appendChild(hb);
+    hb.animate([{transform:'translateX(0)'}, {transform:'translateX(-1px)'}], {duration: 400, iterations: Infinity, direction: 'alternate'});
     window.__cursor = {
       move(x, y, ms) { c.style.transition = 'transform ' + ms + 'ms cubic-bezier(.22,.9,.24,1)';
                        c.style.transform = 'translate(' + (x - 4) + 'px,' + (y - 2) + 'px)'; },
       click(x, y) {
         const r = document.createElement('div');
         Object.assign(r.style, {position:'fixed', left:(x-16)+'px', top:(y-16)+'px', width:'32px', height:'32px',
-          borderRadius:'50%', border:'4px solid #2F5D8A', zIndex:2147483646, pointerEvents:'none',
+          borderRadius:'50%', border:'4px solid #1F4E8C', zIndex:2147483646, pointerEvents:'none',
           transform:'scale(.3)', opacity:'1', transition:'transform 450ms cubic-bezier(.2,.8,.2,1), opacity 450ms'});
         document.documentElement.appendChild(r);
         requestAnimationFrame(() => { r.style.transform = 'scale(2)'; r.style.opacity = '0'; });
@@ -112,360 +79,386 @@ CURSOR = """(() => {
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mk); else mk();
 })();"""
-CLEAN_CSS = ('[data-testid="stHeader"],[data-testid="stToolbar"],[data-testid="stDecoration"],'
-             '[data-testid="stStatusWidget"]{display:none!important}'
-             # capture-only: widen the centred column so the 1600 px window has no empty margins (same widgets, same text)
-             '[data-testid="stMainBlockContainer"]{max-width:1180px!important;padding-top:2rem!important}')
+# capture-only: no scrollbars; scrolled-to items keep some air above and clear the sticky status line below
+CLEAN_CSS = ("html{scrollbar-width:none} ::-webkit-scrollbar{display:none}"
+             " *{scroll-margin-top:40px;scroll-margin-bottom:90px}")
 
 
 def server_up() -> bool:
     try:
-        return urllib.request.urlopen(URL + "/_stcore/health", timeout=2).status == 200
+        return urllib.request.urlopen(URL + "/api/health", timeout=2).status == 200
     except OSError:
         return False
 
 
-def start_server():
+def start_server(ai: bool):
     if server_up():
-        return None
-    proc = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app.py", "--server.port", str(PORT),
-                             "--server.headless", "true",
-                             "--server.fileWatcherType", "none"], cwd=ROOT,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(180):  # a loaded machine can take minutes to boot streamlit
+        sys.exit(f"port {PORT} is taken: set CAPTURE_PORT (the take needs a server with known AI settings)")
+    if not (ROOT / "web" / "frontend" / "dist" / "index.html").exists():
+        sys.exit("web/frontend/dist is missing: build the React app first (cd web/frontend && npm run build)")
+    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "web.backend.main:app", "--port", str(PORT),
+                             "--host", "127.0.0.1"], cwd=ROOT,
+                            env={k: v for k, v in os.environ.items() if ai or k not in KEYS}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(90):
         if server_up():
             return proc
         time.sleep(1)
     proc.kill()
-    sys.exit(f"streamlit did not answer on {URL} within 180 s")
+    sys.exit(f"the app did not answer on {URL} within 90 s")
 
 
-def run(page, mark, take="main"):
-    def settle(ms=600):
-        page.wait_for_timeout(250)  # let the rerun start
-        # "Running..." only; a "Source file changed" prompt also lives in this widget and never goes away
-        page.wait_for_function("!(document.querySelector('[data-testid=\"stStatusWidget\"]')?.textContent || '')"
-                               ".includes('Running')", timeout=120000)
-        page.wait_for_timeout(ms)
-
-    def glide(loc, ms=650):
+def run(page, mark, take, ai):
+    def glide(loc, ms=600):
         loc.scroll_into_view_if_needed()
+        page.wait_for_timeout(120)
         b = loc.bounding_box()
         if b is None:
             raise PWError("element is not attached to the DOM")
         x, y = b["x"] + min(b["width"] / 2, 60), b["y"] + b["height"] / 2
         page.evaluate("([x,y,ms]) => window.__cursor && window.__cursor.move(x,y,ms)", [x, y, ms])
-        page.wait_for_timeout(ms + 100)
+        page.wait_for_timeout(ms + 80)
         return x, y
 
-    def click(loc, hold=600):
-        for attempt in range(4):  # Streamlit swaps elements on rerun; a locator can go stale between glide and click
-            try:
-                x, y = glide(loc)
-                page.evaluate("([x,y]) => window.__cursor && window.__cursor.click(x,y)", [x, y])
-                loc.click()
-                break
-            except PWError as e:
-                if attempt == 3 or "attached" not in str(e):
-                    raise
-                settle(800)
-        settle(hold)
+    def click(loc, hold=500):
+        x, y = glide(loc)
+        page.evaluate("([x,y]) => window.__cursor && window.__cursor.click(x,y)", [x, y])
+        loc.click()
+        page.wait_for_timeout(hold)
 
-    def type_into(loc, text, delay=70):
+    def type_into(loc, text, delay=60):
         click(loc, 150)
-        loc.fill("")  # a rerun can keep the previous card's text in a reused box
+        loc.fill("")  # the guesses form comes pre-filled with example values
         loc.press_sequentially(text, delay=delay)
-        loc.press("Tab")  # blur commits; Enter would submit the guesses form early
         page.wait_for_timeout(300)
 
-    def scroll(px, steps=12, pause=90):
-        page.mouse.move(700, 400)
-        for _ in range(steps):
-            page.mouse.wheel(0, px / steps)
-            page.wait_for_timeout(pause)
+    def park():  # rest the pointer in the empty right margin, off the text
+        page.evaluate("window.__cursor && window.__cursor.move(1088, 330, 500)")
 
-    def nxt():
-        click(page.get_by_role("button", name="Next", exact=True), 900)
-
-    def card():  # the decision card = nearest ancestor of the "Your decision" radio that also holds the Save button
-        return page.get_by_text("Your decision", exact=True).locator(
-            "xpath=ancestor::div[.//button[contains(., 'Save this decision')]][1]")
-
-    def decide(calls: dict, default: tuple, beat: str):
-        mark(beat)
-        for _ in range(40):
-            settle(300)
-            c = card()
-            if not c.count():  # check the card first: a stale "All decided." from the last step can linger mid-rerun
-                if page.get_by_text("All decided.").count():
-                    break
-                c.wait_for()
-            try:
-                head = c.inner_text(timeout=5000).split("\n", 1)[0]
-            except PWError:
-                if page.get_by_text("All decided.").count():
-                    break  # the last save's rerun removed the card we were holding
-                raise
-            choice, reason = next((v for k, v in calls.items() if k.lower() in head.lower()), default)
-            opt = c.get_by_text(choice, exact=True)
-            if not opt.count() and page.get_by_text("All decided.").count():
-                break  # stale card from before the last save's rerun
-            c.evaluate("e => e.scrollIntoView({block: 'start', behavior: 'smooth'})")  # show the card header first
-            page.wait_for_timeout(1200)
-            mark(f"{beat}:{next((k for k in calls if k.lower() in head.lower()), 'other')}", c)  # box per card
-            page.wait_for_timeout(1000)  # let the viewer read both sides
-            click(opt, 300)
-            type_into(c.locator('textarea[aria-label^="Your reason"]').first, reason, delay=25)
-            click(c.get_by_role("button", name="Save this decision"), 900)
-            print("decided", head.encode("ascii", "replace").decode(), "->", choice)
-        page.wait_for_timeout(1200)
-
-    def show(loc, block="center", ms=1500):  # smooth-scroll an element into view and let it settle before boxing it
+    def show(loc, block="center", ms=1300):  # smooth-scroll an element into view and let it settle before boxing it
+        park()
         loc.evaluate(f"e => e.scrollIntoView({{block: '{block}', behavior: 'smooth'}})")
         page.wait_for_timeout(ms)
+        prev = None
+        for _ in range(20):  # smooth scroll runs slower than real time while recording: wait until the element stops
+            b = loc.bounding_box()
+            if b == prev:
+                break
+            prev = b
+            page.wait_for_timeout(250)
         return loc
 
-    def start():
-        page.goto(URL)
-        page.get_by_text("How do you want to start?").wait_for(timeout=60000)
-        page.add_style_tag(content=CLEAN_CSS)
-        mark("files", page.get_by_text("Step 1 of 7", exact=False).first)
-        page.wait_for_timeout(1500)
-        click(page.get_by_text("No-LLM mode (regex only)", exact=True), 800)
-        mark("no_llm", page.get_by_text("No-LLM mode (regex only)", exact=True))
+    def btn(name, exact=True):
+        return page.get_by_role("button", name=name, exact=exact)
 
-    def guesses():
-        mark("guesses", page.get_by_text("Step 2 of 7", exact=False).first)
-        page.get_by_text("Lock my guesses").wait_for()
-        page.wait_for_timeout(2000)
-        for label, value in GUESSES:
-            type_into(page.locator(f'input[aria-label*="{label}"]').first, value)  # get_by_label also hits the help icon
-            page.wait_for_timeout(500)
-        click(page.get_by_role("button", name="Lock my guesses"), 900)
-        page.get_by_text("Guesses locked").wait_for()
-        mark("guesses_locked", page.get_by_text("Guesses locked", exact=False).first)
-        page.wait_for_timeout(2500)
-        nxt()
+    h1 = page.locator("h1")
+    page.goto(URL + "/#/step/1")
+    btn("Try the sample company").wait_for(timeout=60000)
+    page.add_style_tag(content=CLEAN_CSS)
+    page.wait_for_timeout(900)
+    quiet = page.locator(".quiet-line")
+    assert "Reading with free AI models" in quiet.inner_text() if ai else "Reading without AI" in quiet.inner_text(), quiet.inner_text()
+    if ai:  # the documents are read without AI (repeatable, no quota); only the what-if question goes to the model
+        set_mode(page, btn, "Without AI")
+    mark("files", h1, page.locator(".start"))
+    page.wait_for_timeout(2500)
+    click(btn("Try the sample company"), 300)
 
-    if take == "injection":
-        injection(page, mark, start, guesses, click, type_into, show, nxt)
-        return
-
-    start()
-    click(page.get_by_role("button", name="Load the sample company"), 1200)
-    page.get_by_text("Files read").wait_for()
-    mark("files_read", page.get_by_text("Files read", exact=False).first)
+    page.get_by_role("button", name="Lock my guesses").wait_for(timeout=60000)
+    page.wait_for_timeout(700)
+    form = page.locator("form.form")
+    park()
+    mark("guesses", h1, page.locator("#dilution_pts"))
     page.wait_for_timeout(1500)
-    nxt()
-    guesses()
+    for key, value in GUESSES:
+        type_into(page.locator(f"#{key}"), value)
+        page.wait_for_timeout(400)
+    mark("guesses_typed", form)
+    page.wait_for_timeout(1200)
+    mark("guesses_lock", page.locator("#runway_months"), page.locator(".action"))
+    page.wait_for_timeout(400)
+    click(btn("Lock my guesses"), 0)
 
-    page.get_by_text("I checked this value", exact=True).first.wait_for(timeout=120000)
-    mark("terms", page.get_by_text("Step 3 of 7", exact=False).first)
+    page.locator("ul.eye li").first.wait_for(timeout=60000)
+    page.wait_for_timeout(900)
+    eye = page.locator("ul.eye")
+    park()
+    mark("terms", h1, page.locator(".lede"))
+    page.wait_for_timeout(2500)
+    mark("eye", show(eye), eye)
+    page.wait_for_timeout(2500)
+    for i in range(eye.locator("li").count()):
+        click(eye.locator("li").nth(i).get_by_role("button", name=re.compile("^Confirm")), 500)
+    mark("eye_done", eye)
     page.wait_for_timeout(1500)
-    first_quote = page.locator("blockquote").first
-    if first_quote.count():
-        mark("term_quote", show(first_quote, ms=1200))  # C3: one quote + page
-        page.wait_for_timeout(1500)
-    missing = page.get_by_text("the document seems to state", exact=False)
-    if missing.count():
-        mark("terms_missing", show(missing.first, ms=1000))
-        page.wait_for_timeout(1500)
-    # .or_() yields the checkbox kinds in page order, so each card's boxes are ticked top to bottom:
-    # grouped clean values get one tick per group (checkbox key grp_<i>); edited / keyword / missing keep their own
-    boxes = (page.get_by_text("Not in this document", exact=True).or_(page.get_by_text("I checked this value", exact=True))
-             .or_(page.get_by_text(re.compile(r"^I checked these \d+ values"))))
-    marked_group = marked_own = False
-    for i in range(boxes.count()):
-        b = boxes.nth(i)
-        page.wait_for_timeout(900 if i < 3 else 200)  # first cards slow enough to read quote vs value
-        text = b.inner_text()
-        click(b, 250)
-        if not marked_group and text.startswith("I checked these"):
-            mark("group_tick", b)
-            marked_group = True
-        elif not marked_own and text == "I checked this value":
-            mark("own_tick", b)
-            marked_own = True
-    page.wait_for_timeout(800)
-    click(page.get_by_role("button", name="Confirm all reviewed terms"), 1000)
-    page.get_by_text("Terms confirmed").wait_for()
-    page.wait_for_timeout(1200)
-    nxt()
-
-    page.get_by_text("Your guess:").first.wait_for(timeout=60000)
-    mark("reveal", page.get_by_text("Your guess:").first)
-    page.wait_for_timeout(3500)  # the gap: hold on guess vs maths
-    driver = page.get_by_text("Most of the gap:", exact=False)
-    if driver.count():
-        mark("reveal_driver", driver.nth(min(1, driver.count() - 1)))  # payout card's line when there are several
-        page.wait_for_timeout(3000)
-    mark("ownership")
-    scroll(450)
-    page.wait_for_timeout(2500)
-    mark("payouts")
-    scroll(550)
-    page.wait_for_timeout(3500)
-    mark("runway")
-    scroll(450)
-    page.wait_for_timeout(2500)
-    click(page.get_by_text("How this was calculated"), 400)
-    scroll(400)
-    page.wait_for_timeout(3000)
-    nxt()
-
-    page.get_by_text("Deck vs model").first.wait_for(timeout=120000)
-    page.wait_for_timeout(1200)
-    decide(CONFLICT_CALLS, ("Model is right", "Checked against the source file."), "conflicts")
-    nxt()
-
-    page.get_by_text("Clauses vs public standards").wait_for()
-    page.wait_for_timeout(1200)
-    ack = page.get_by_text("I read these and they match the standard", exact=True)
-    mark("clauses_ack", ack if ack.count() else None)
-    if ack.count():  # matching clauses: one acknowledgement, no reason each
-        page.wait_for_timeout(2500)
-        click(ack, 900)
-    decide(CLAUSE_CALLS, ("Ask a lawyer", "Checking this one with our lawyer before signing."), "clauses")
-    nxt()
-
-    # report: summary on top, then what-if, guesses vs maths, your decisions, negotiate list, AI calls (app.py order)
-    page.get_by_text("Negotiate list").first.wait_for()
-    mark("report", page.get_by_text("Summary for", exact=False).first)
-    page.wait_for_timeout(3500)
-    q = page.locator('input[aria-label="Your what-if question"]')
-    mark("whatif", show(q))
-    type_into(q, WHATIF_Q, delay=45)
-    click(page.get_by_role("button", name="Read my question"), 1500)
-    page.get_by_text("These are the changes I meant", exact=True).wait_for(timeout=180000)
-    mark("whatif_plan", show(page.get_by_text("Round Check read your question as", exact=False)))
-    page.wait_for_timeout(2500)
-    chip = page.get_by_text("(from “", exact=False)
-    if chip.count():
-        mark("whatif_words", chip.first)  # the change list with her quoted words
-        page.wait_for_timeout(2500)
-    tick = page.get_by_text("These are the changes I meant", exact=True)
-    click(tick, 800)
-    mark("whatif_ticked", tick)
-    click(page.get_by_role("button", name="Run the maths"), 1500)
-    res = page.get_by_text("payout change against the terms as written", exact=False)
-    mark("whatif_results", show(res, block="start", ms=1500))
-    page.wait_for_timeout(3500)
-    sens = page.get_by_text("Which term moves your payout most?")
-    click(sens, 800)
-    show(sens, block="start", ms=1500)
-    table = page.locator('[data-testid="stExpander"]').filter(has_text="Which term moves your payout most?").locator(
-        '[data-testid="stDataFrame"]')
-    mark("sensitivity", table.first if table.count() else sens)
-    page.wait_for_timeout(4000)
-    mark("decisions", show(page.get_by_text("Your decisions", exact=True), block="start", ms=1500))
-    page.wait_for_timeout(3000)
-    mark("calls_log", show(page.get_by_text("AI calls", exact=True), block="start", ms=1500))
-    page.wait_for_timeout(2500)
-    meter = page.get_by_text("This session:", exact=False)  # sidebar meter: calls, tokens, provider, EUR 0
-    if meter.count():
-        mark("meter", meter.first)
-        page.wait_for_timeout(3000)
-    mark("end")
-
-
-def injection(page, mark, start, guesses, click, type_into, show, nxt):
-    """S10 take: upload the planted term sheet (sample model + cap table, read-only), reach confirm-terms, show the
-    guard's warning, the liquidation preference card left 'not found', and the founder typing 1.5 and ticking it."""
-    start()
-    click(page.get_by_text("Upload my own files", exact=True), 900)
-    uploads = (("Term sheet or SAFE", INJECTION_DOC), ("Financial model", SAMPLE / "model.xlsx"),
-               ("Cap table", SAMPLE / "cap_table.csv"))
-    mark("upload")
-    for label, path in uploads:
-        up = page.locator('[data-testid="stFileUploader"]').filter(has_text=label)
-        show(up, ms=600)
-        up.locator('input[data-testid="stFileUploaderDropzoneInput"]').set_input_files(str(path))
-        page.wait_for_timeout(250)
-        page.wait_for_function("!(document.querySelector('[data-testid=\"stStatusWidget\"]')?.textContent || '')"
-                               ".includes('Running')", timeout=60000)
-        up.get_by_text(re.compile("^" + re.escape(path.name[:7]))).first.wait_for(timeout=30000)  # Streamlit shortens long names
-        page.wait_for_timeout(700)
-    click(page.get_by_role("button", name="Read my files"), 1200)
-    page.get_by_text("Files read").wait_for(timeout=60000)
-    mark("files_read", page.get_by_text("Files read", exact=False).first)
-    page.wait_for_timeout(1500)
-    nxt()
-    guesses()
-
-    page.get_by_text("Confirm all reviewed terms").wait_for(timeout=120000)
-    mark("terms", page.get_by_text("Step 3 of 7", exact=False).first)
-    warn = page.get_by_text("removed text that reads like an instruction to an AI", exact=False).first
-    warn.wait_for(timeout=30000)
-    mark("injection_warning", show(warn, ms=1200))  # the removed sentence is quoted inside this line
+    table = page.locator("table.terms").first
+    rows = table.locator("tbody tr")
+    show(table, block="start")
+    mark("quotes", rows.nth(0), rows.nth(2))
     page.wait_for_timeout(5000)
-    missing = page.get_by_text("the document seems to state", exact=False)
-    if missing.count():
-        mark("terms_missing", show(missing.first, ms=1000))
-        page.wait_for_timeout(2500)
-    inp = page.locator('input[aria-label="Liquidation preference (x invested)"]')
-    card = inp.locator("xpath=ancestor::div[.//label[contains(., 'I checked this value')]][1]")
-    mark("liq_card", show(card, ms=1500))
+    ticks = page.locator("label.doc-tick")
+    show(ticks.nth(0))
+    mark("doc_tick", ticks.nth(0))
+    page.wait_for_timeout(1200)
+    click(ticks.nth(0).locator("input"), 1800)
+    click(ticks.nth(1).locator("input"), 0)  # the last check sends the terms and opens the reveal
+
+    page.locator(".result").first.wait_for(timeout=60000)
+    park()
+    page.wait_for_timeout(1000)
+    mark("reveal", h1, page.locator(".results"))
+    page.wait_for_timeout(4000)
+    mark("reveal_driver", page.locator(".result").nth(1))
+    page.wait_for_timeout(5000)
+    click(btn("See my report"), 0)
+
+    page.locator("ol.points").wait_for(timeout=60000)
+    park()
+    page.wait_for_timeout(1000)
+    if take == "phone":
+        page.evaluate("window.__cursor.move(-200, -200, 0)")  # no mouse pointer on a phone
+        page.wait_for_timeout(600)
+        mark("phone")
+        page.wait_for_timeout(2300)
+        show(page.locator("li.point").first, block="start")  # a thumb scroll to the costliest open point
+        page.wait_for_timeout(3000)
+        mark("end")
+        return
+    if take == "offers":  # only the slider section
+        offers(page, mark, glide, click, show, park)
+        mark("end")
+        return
+    if take == "whatif":
+        whatif(page, mark, ai, btn, click, type_into, show)
+        return
+    mark("report_cost", h1, page.locator(".lede"))
+    page.wait_for_timeout(5500)
+    mark("report", h1, page.locator(".results"))
+    page.wait_for_timeout(5000)
+
+    def point(name):
+        return page.locator("li.point").filter(has=page.get_by_role("heading", name=name, exact=True))
+
+    show(page.locator("#points"), block="start")
+    part = point("Participation")
+    mark("points", page.locator("#points"), part.locator(".point-head"))
     page.wait_for_timeout(3000)
-    type_into(inp, "1.5", delay=180)
-    mark("liq_typed", inp)
-    page.wait_for_timeout(1500)
-    own = card.get_by_text("I checked this value", exact=True)
-    click(own, 900)
-    mark("liq_ticked", card)
+    show(part)
+    mark("decide_clause", part.locator(".point-head"), part.locator(".answer"))
+    page.wait_for_timeout(800)
+    click(part.get_by_role("button", name="Negotiate", exact=True), 0)
+    part.get_by_text("Saved").wait_for(timeout=30000)
+    page.wait_for_timeout(2500)
+    arr = point("ARR")
+    show(arr)
+    mark("decide_conflict", arr.locator(".point-head"), arr.locator(".answer"))
+    page.wait_for_timeout(1200)
+    click(arr.get_by_role("button", name="Model is right", exact=True), 0)
+    arr.get_by_text("Saved").wait_for(timeout=30000)
+    page.wait_for_timeout(2500)
+    pool = point("Option pool")
+    show(pool)
+    mark("accept_form", pool.locator(".point-head"), pool.locator(".answer"))
+    page.wait_for_timeout(500)
+    click(pool.get_by_role("button", name="Accept…", exact=True), 600)
+    mark("accept_reason", pool.locator(".answer"), pool.locator("form.editor"))
     page.wait_for_timeout(3000)
+    click(pool.get_by_role("button", name="Cancel"), 500)
+    cash = point("Cash")
+    show(cash)
+    mark("undecided", cash.locator(".point-head"), cash.locator(".answer"))
+    page.wait_for_timeout(4000)
+
+    offers(page, mark, glide, click, show, park)
+
+    take_h = page.locator("#take")
+    sec = page.locator("section").filter(has=take_h)
+    show(take_h, block="start")
+    mark("take", take_h, sec.locator(".row"))
+    page.wait_for_timeout(1000)
+    glide(page.get_by_role("link", name="Download my list"))
+    page.wait_for_timeout(2500)
+    click(sec.locator("summary"), 500)
+    park()
+    show(sec.locator("summary"), block="start")
+    mark("list", sec.locator("summary"), sec.locator("pre"))
+    page.wait_for_timeout(5000)
     mark("end")
+
+
+# extra for Founder A, (sale price) -> (participation removed, capped at 2x); the film says these, so the take checks them
+OFFERS = {"€20M": ("+€693,758", "+€693,758"), "€10M": ("+€737,118", "€0")}
+
+
+def offers(page, mark, glide, click, show, park):
+    """The sale-price slider: pick the 2x cap, hold at €20M, drag to €10M, add the stronger offer to the list."""
+    sec = page.locator("section[aria-labelledby=offers]")
+    row = lambda text: sec.locator("ul.offers li").filter(has_text=text)
+    remove, cap = row("Remove the investor's participation right"), row("Cap participation at 2x")
+    slider, label = sec.locator("input[type=range]"), sec.locator("output")
+
+    def check(price):
+        got = (remove.locator("strong").inner_text(), cap.locator("strong").inner_text())
+        print("offers", label.inner_text(), got)
+        assert label.inner_text() == price and got == OFFERS[price], f"the app says {got} at {label.inner_text()}"
+
+    show(sec.locator(".price"), block="start")
+    mark("offers", sec.locator(".price"), sec.locator("ul.offers"))
+    page.wait_for_timeout(700)
+    click(cap.get_by_role("button", name="Cap participation at 2x", exact=True), 400)
+    check("€20M")
+    b, i, last = slider.bounding_box(), int(slider.input_value()), int(slider.get_attribute("max"))
+    x = lambda k: b["x"] + 8 + k / last * (b["width"] - 16)  # the thumb is 16 px wide
+    y = b["y"] + b["height"] / 2
+    page.evaluate("([x,y]) => window.__cursor.move(x,y,600)", [x(i), y])
+    page.mouse.move(x(i), y)
+    page.wait_for_timeout(1800)
+    mark("offers_drag", sec.locator(".price"), sec.locator("ul.offers"))
+    page.wait_for_timeout(300)
+    page.mouse.down()
+    k = float(i)
+    while label.inner_text() != "€10M" and k > 0:
+        k -= 0.2
+        page.evaluate("([x,y]) => window.__cursor.move(x,y,40)", [x(k), y])
+        page.mouse.move(x(k), y)
+        page.wait_for_timeout(25)
+    page.mouse.up()
+    check("€10M")
+    mark("offers_10", sec.locator(".price"), sec.locator("ul.offers"))
+    page.wait_for_timeout(2500)
+    click(remove.get_by_role("button", name=re.compile("add to my list")), 0)
+    remove.get_by_text("On your list").wait_for(timeout=30000)
+    park()
+    page.wait_for_timeout(2500)
+
+
+def set_mode(page, btn, label):
+    """Menu > Settings > reading mode. These seconds are never used in the film."""
+    btn("Menu").click()
+    btn("Settings").click()
+    page.get_by_role("radio", name=re.compile("^" + label)).click()
+    page.wait_for_timeout(1200)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(600)
+
+
+def whatif(page, mark, ai, btn, click, type_into, show):
+    if ai:
+        set_mode(page, btn, "Free AI models")
+        page.locator(".quiet-line").filter(has_text="Reading with free AI models").wait_for(timeout=15000)
+    h = page.locator("#whatif")
+    q = page.locator("#wi-q")
+    show(h, block="start")
+    mark("whatif", h, page.locator("form.form").filter(has=q))
+    page.wait_for_timeout(1200)
+    type_into(q, WHATIF_Q, delay=40)
+    page.wait_for_timeout(500)
+    click(btn("Ask"), 0)
+    plan = page.locator(".plan")
+    plan.wait_for(timeout=120000)
+    page.wait_for_timeout(500)
+    show(plan)
+    mark("whatif_plan", plan)
+    print("plan:", plan.inner_text().encode("ascii", "replace").decode())
+    page.wait_for_timeout(5000)
+    yes = btn("Yes, calculate this")
+    mark("whatif_yes", plan)
+    click(yes, 0)
+    res = page.locator("section").filter(has=h).locator("table.data").first
+    res.wait_for(timeout=60000)
+    page.wait_for_timeout(400)
+    show(res)
+    mark("whatif_results", res)
+    page.wait_for_timeout(7000)
+    page.evaluate("window.scrollTo({top:0, behavior:'smooth'})")
+    page.wait_for_timeout(1500)
+    mark("mode", page.locator(".shell"))
+    page.wait_for_timeout(1500)
+    mark("end")
+
+
+MARKS: list[dict] = []
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--headed", action="store_true")
-    ap.add_argument("--take", choices=["main", "injection"], default="main")
-    ap.add_argument("--out", help="file stem in video/raw (default roundcheck_take / injection_take)")
+    ap.add_argument("--take", choices=["main", "offers", "whatif", "phone"], default="main")
+    ap.add_argument("--ai", action="store_true", help="free AI model on for the what-if question")
+    ap.add_argument("--out", help="file stem in video/raw (default <take>_take)")
     a = ap.parse_args()
-    a.out = a.out or ("injection_take" if a.take == "injection" else "roundcheck_take")
+    a.out = a.out or f"{a.take}_take"
+    # the phone window is padded onto the app's own page colour so every take is 1920x1200
+    view = {"width": 375, "height": 640} if a.take == "phone" else {"width": 1120, "height": 700}
+    dpr = FRAME_H / view["height"]
+    off_x = (FRAME_W - view["width"] * dpr) / 2
     if not shutil.which("ffmpeg"):
         sys.exit("ffmpeg not found on PATH")
-    frames_dir = RAW / f"{a.out}_frames"
-    shutil.rmtree(frames_dir, ignore_errors=True)
-    frames_dir.mkdir(parents=True)
-    proc = start_server()
-    frames, marks = [], []
+    out = RAW / f"{a.out}.mp4"
+    # frames go straight into ffmpeg as a 30 fps CFR stream (each screencast frame repeated until the next one):
+    # nothing is written per frame, so a long take needs no free disk beyond the mp4
+    enc = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", "30",
+                            "-i", "-", "-vf", f"scale={round(view['width'] * dpr / 2) * 2}:{FRAME_H}:flags=lanczos,pad={FRAME_W}:{FRAME_H}:(ow-iw)/2:0:color=0xE5E0D5", "-c:v", "libx264", "-crf", "16",
+                            "-preset", "veryfast", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
+    pipe = {"t0": None, "last": None, "n": 0}
+
+    def emit_until(ts):
+        k = round((ts - pipe["t0"]) * 30) - pipe["n"]
+        for _ in range(max(0, k)):
+            enc.stdin.write(pipe["last"])
+        pipe["n"] += max(0, k)
+    proc = start_server(a.ai)
+    marks = MARKS
     try:
         with sync_playwright() as p:
+            exe = os.environ.get("CHROME_PATH") or (DEFAULT_CHROME if Path(DEFAULT_CHROME).exists() else None)
             browser = p.chromium.launch(headless=not a.headed, args=["--hide-scrollbars"],
-                                        executable_path=os.environ.get("CHROME_PATH")
-                                        or (DEFAULT_CHROME if Path(DEFAULT_CHROME).exists() else None))
-            ctx = browser.new_context(viewport={"width": VIEW_W, "height": VIEW_H}, device_scale_factor=DPR,
-                                      color_scheme="light")
+                                        **({"executable_path": exe} if exe else {"channel": "msedge"}))
+            ctx = browser.new_context(viewport=view, device_scale_factor=dpr,
+                                      color_scheme="light", reduced_motion="no-preference")
             ctx.add_init_script(CURSOR)
             page = ctx.new_page()
+            page.on("dialog", lambda d: d.accept())
             cdp = ctx.new_cdp_session(page)
 
             def on_frame(ev):
-                f = frames_dir / f"{len(frames):06d}.jpg"
-                f.write_bytes(base64.b64decode(ev["data"]))
-                frames.append((f, ev["metadata"]["timestamp"]))
+                ts = ev["metadata"]["timestamp"]
+                # Chrome's frame clock is not time.time(): the smallest arrival lag measures the offset between them
+                pipe["off"] = min(pipe.get("off", 1e9), time.time() - ts)
+                if pipe["t0"] is None:
+                    pipe["t0"] = ts
+                else:
+                    emit_until(ts)
+                pipe["last"] = base64.b64decode(ev["data"])
                 cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
 
             cdp.on("Page.screencastFrame", on_frame)
             cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": FRAME_W, "maxHeight": FRAME_H})
             try:
-                def mark(beat, loc=None):
-                    box = None
-                    if loc is not None:
+                def mark(beat, *locs):
+                    """Box = union of the locators' boxes (a heading plus its card), clipped to the frame."""
+                    bs = []
+                    for loc in locs:
                         try:
                             b = loc.bounding_box(timeout=3000)
                         except PWError:
                             b = None  # a missing box only loses one camera push, never the take
                         if b:
-                            box = {k: round(b[c] * DPR) for k, c in (("x", "x"), ("y", "y"), ("w", "width"), ("h", "height"))}
-                    shot = "B11" if a.take == "injection" else BEAT_SHOT.get(beat.split(":")[0])
-                    marks.append({"beat": beat, "shot": shot, "wall": time.time(), **({"box": box} if box else {})})
-                    print("beat", shot, beat, box or "")
+                            bs.append(b)
+                    box = None
+                    if bs:
+                        x0 = max(0, min(b["x"] for b in bs)); y0 = max(0, min(b["y"] for b in bs))
+                        x1 = min(view["width"], max(b["x"] + b["width"] for b in bs))
+                        y1 = min(view["height"], max(b["y"] + b["height"] for b in bs))
+                        if x1 > x0 and y1 > y0:
+                            box = {"x": round(x0 * dpr + off_x), "y": round(y0 * dpr), "w": round((x1 - x0) * dpr),
+                                   "h": round((y1 - y0) * dpr)}
+                    marks.append({"beat": beat, "wall": time.time(), **({"box": box} if box else {})})
+                    print("beat", beat, box or "", flush=True)
 
-                run(page, mark, a.take)
+                run(page, mark, a.take, a.ai)
             except Exception:
                 (RAW / f"{a.out}.fail.txt").write_text(page.inner_text("body"), encoding="utf-8")  # what the page said
+                page.screenshot(path=str(RAW / f"{a.out}.fail.png"))
                 raise
             finally:
                 page.wait_for_timeout(500)
@@ -475,27 +468,17 @@ def main():
     finally:
         if proc:
             proc.terminate()
-    assert frames, "no frames captured"
-    t0 = frames[0][1]
-    lines = []
-    for (f, t), nxt_t in zip(frames, [t for _, t in frames[1:]] + [end]):
-        lines += [f"file '{f.as_posix()}'", f"duration {max(nxt_t - t, 0.001):.4f}"]  # real time, so events line up
-    lines.append(f"file '{frames[-1][0].as_posix()}'")  # concat demuxer ignores the last duration otherwise
-    listing = RAW / f"{a.out}_frames.txt"
-    listing.write_text("\n".join(lines))
-    out = RAW / f"{a.out}.mp4"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
-                    "-vf", f"scale={FRAME_W}:{FRAME_H}:flags=lanczos,fps=30", "-c:v", "libx264", "-crf", "16",
-                    "-preset", "slow", "-pix_fmt", "yuv420p", str(out)], check=True)
-    events = [{"t": round(m["wall"] - t0, 2), "beat": m["beat"], "shot": m["shot"],
+    assert pipe["last"], "no frames captured"
+    emit_until(end - pipe["off"])
+    enc.stdin.write(pipe["last"])
+    enc.stdin.close()
+    if enc.wait():
+        sys.exit("ffmpeg failed to encode the take")
+    t0 = pipe["t0"] + pipe["off"]  # first frame, on the wall clock the marks use
+    events = [{"t": round(m["wall"] - t0, 2), "beat": m["beat"],
                **({"box": m["box"]} if "box" in m else {})} for m in marks]
     (RAW / f"{a.out}.events.json").write_text(json.dumps(events, indent=1))
-    camera = [{"t": e["t"], "type": "zoom", "beat": e["beat"], "shot": e["shot"], "box": e["box"]}
-              for e in events if "box" in e]
-    (RAW / f"{a.out}.camera.json").write_text(json.dumps({"frame": [FRAME_W, FRAME_H], "events": camera}, indent=1))
-    shutil.rmtree(frames_dir)
-    listing.unlink()
-    print(f"wrote {out} ({end - t0:.1f} s) and events")
+    print(f"wrote {out} ({end - t0:.1f} s) and events; frame clock offset {pipe['off']:+.3f} s")
 
 
 if __name__ == "__main__":

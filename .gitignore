@@ -16,3 +16,5 @@ web/frontend/shots/
 
 # study participants' decision logs (what they typed)
 study/logs/
+
+video/**/*.flac

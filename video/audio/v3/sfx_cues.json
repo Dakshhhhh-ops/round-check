@@ -1,95 +1,40 @@
 {
  "dir": "audio/v3/sfx",
- "duration": 176.833,
+ "duration": 171.7,
  "cues": [
   {
    "sfx": "paper_whoosh_long",
-   "t": 17.317,
-   "db": -14
+   "t": 17.067,
+   "db": -18
   },
   {
    "sfx": "paper_whoosh",
-   "t": 22.753,
-   "db": -20
+   "t": 29.583,
+   "db": -22
+  },
+  {
+   "sfx": "paper_whoosh",
+   "t": 130.267,
+   "db": -22
   },
   {
    "sfx": "paper_whoosh_long",
-   "t": 31.983,
-   "db": -14
-  },
-  {
-   "sfx": "paper_whoosh",
-   "t": 37.82,
-   "db": -20
-  },
-  {
-   "sfx": "paper_whoosh",
-   "t": 44.82,
-   "db": -20
-  },
-  {
-   "sfx": "paper_whoosh",
-   "t": 60.62,
-   "db": -20
-  },
-  {
-   "sfx": "paper_whoosh",
-   "t": 69.85300000000001,
-   "db": -20
-  },
-  {
-   "sfx": "paper_whoosh",
-   "t": 84.453,
-   "db": -20
-  },
-  {
-   "sfx": "paper_whoosh_long",
-   "t": 102.883,
-   "db": -14
-  },
-  {
-   "sfx": "paper_whoosh_long",
-   "t": 128.083,
-   "db": -14
-  },
-  {
-   "sfx": "paper_whoosh",
-   "t": 143.02,
-   "db": -20
-  },
-  {
-   "sfx": "paper_whoosh",
-   "t": 159.687,
-   "db": -20
-  },
-  {
-   "sfx": "paper_whoosh_long",
-   "t": 168.683,
-   "db": -14
+   "t": 163.767,
+   "db": -18
   },
   {
    "sfx": "ink_stamp",
-   "t": 30.38,
+   "t": 28.0,
    "db": -8
   },
   {
    "sfx": "ink_stamp",
-   "t": 43.827,
-   "db": -8
-  },
-  {
-   "sfx": "ink_stamp",
-   "t": 53.56,
-   "db": -8
-  },
-  {
-   "sfx": "ink_stamp",
-   "t": 120.813,
-   "db": -8
+   "t": 42.427,
+   "db": -14
   },
   {
    "sfx": "bell_toll_far",
-   "t": 175.8,
+   "t": 169.5,
    "db": -16
   }
  ]

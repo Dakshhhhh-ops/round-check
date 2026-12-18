@@ -37,7 +37,7 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
   const tPay = open ? kt("B01", "B02", "€6.68M", 6.76) : kt("B15", "B15", "€6.68M", 0.7);
   const tRest = open ? Math.min(tInv + 2.2, tPay - 2.5) : -99;
   const tGap = open ? tPay + 0.6 : -99;
-  const tEnd = open ? 999 : kt("B15", "B15", "signs", 4.4) + 0.4;
+  const tEnd = open ? 999 : kt("B15", "B15", "knows", 4.2) + 0.5; // the end card needs ~3 s: it carries the repo and the disclaimer
 
   // the figure: counts up to €20,000,000 on the word, then moves up into the ledger header
   const cnt = ramp(f, s(0.5), s(tFig - 0.5), Easing.out(Easing.cubic));
@@ -58,14 +58,13 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
   const strike = open ? ramp(f, s(tGap), s(0.4)) : 1;
 
   // camera: slow constant push; at the payout it leans in on her row
-  const push = 1 + 0.03 * (f / dur) + (open ? 0.09 * ramp(f, s(tPay - 0.5), s(3.5), IO) : 0.12 * ramp(f, 0, s(tEnd), IO));
+  const push = 1 + 0.03 * (f / dur) + (open ? 0.09 * ramp(f, s(tPay - 0.5), s(3.5), IO) : 0.02 * ramp(f, 0, s(tEnd), IO));
   const fa = ROWS[1];
   const gx = BX + px(GUESS.payout_20m), pxEnd = BX + px(S.payout_20m);
   const endK = open ? 0 : ramp(f, s(tEnd), s(0.6));
 
   return (
     <AbsoluteFill>
-      <Ground />
       <AbsoluteFill style={{ scale: `${push}`, transformOrigin: open && t < tMove ? "50% 45%" : `${pxEnd}px ${fa.y}px` }}>
         <Sheet x={SX} y={SY} w={SW} h={SH} k={sheetK} />
         {/* the ink: header rule, trunk, branches into each row, scale ticks, her guess and the gap */}
@@ -93,7 +92,7 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
         <div style={{ position: "absolute", left: interpolate(m, [0, 1], [960, SX + 52]), top: interpolate(m, [0, 1], [400, SY + 40]),
           translate: `${-50 * (1 - m)}% 0`, textAlign: m < 0.5 ? "center" : "left", whiteSpace: "nowrap" }}>
           <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: interpolate(m, [0, 1], [34, 28]), letterSpacing: 4, color: L.steel,
-            opacity: ramp(f, s(0.3), s(0.4)) }}>EXIT PRICE</div>
+            opacity: ramp(f, s(0.3), s(0.4)) }}>SALE PRICE</div>
           <div style={{ fontFamily: L.mono, fontWeight: 500, fontSize: interpolate(m, [0, 1], [190, 76]), lineHeight: 1.02, letterSpacing: -2,
             color: L.ink, opacity: open ? ramp(f, s(0.4), s(0.3)) : 1 }}>{fig}</div>
           {open && m < 1 && (
@@ -130,15 +129,15 @@ export const Money3D: React.FC<{ mode: "open" | "close"; dur: number }> = ({ mod
               <path d="M 6 50 C 100 40, 220 30, 320 18" stroke={L.red} strokeWidth={6} strokeLinecap="round" fill="none" {...ink(strike)} />
             </svg>
           </div>
-          <Chip k={payK} label="her terms pay" value={eurM(S.payout_20m)} tone={L.green} size={open ? 96 : 120} />
+          <Chip k={payK} label="her terms pay" value={eurM(S.payout_20m)} tone={L.green} size={open ? 96 : 108} />
           <div style={{ opacity: gapK, translate: `0 ${(1 - gapK) * 12}px`, fontFamily: L.mono, fontWeight: 500, fontSize: 44, color: L.red }}>
             {"−" + eur(gap)}
-            <div style={{ fontFamily: L.serif, fontStyle: "italic", fontSize: 32, color: L.steel, maxWidth: 420 }}>less than she guessed, at a {eurM(S.exit)} exit</div>
+            <div style={{ fontFamily: L.serif, fontStyle: "italic", fontSize: 32, color: L.steel, maxWidth: 420 }}>less than she guessed, at a {eurM(S.exit)} sale</div>
           </div>
         </div>
       </AbsoluteFill>
       <div style={{ position: "absolute", left: 96, top: 64, opacity: ramp(f, s(0.2), s(0.4)) * (1 - endK) }}>
-        <Tag text={`exit · ${F.company} · synthetic`} tone={L.amber} /></div>
+        <Tag text={`sale · ${F.company} · made up`} tone={L.amber} /></div>
 
       {!open && <EndCard k={endK} f={f - s(tEnd)} />}
     </AbsoluteFill>
@@ -154,8 +153,8 @@ export const EndCard: React.FC<{ k: number; f: number }> = ({ k, f }) => {
     <AbsoluteFill style={{ opacity: k }}>
       <Ground />
       <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", flexDirection: "column", paddingBottom: 60 }}>
-        <div style={{ fontFamily: L.font, fontWeight: 600, fontSize: 168, letterSpacing: 18, lineHeight: 1, color: L.ink,
-          clipPath: `inset(0 ${(1 - ramp(f, 4, 20)) * 100}% 0 0)` }}>ROUND CHECK</div>
+        <div style={{ fontFamily: L.serif, fontWeight: 600, fontSize: 168, letterSpacing: -3, lineHeight: 1, color: L.ink,
+          clipPath: `inset(-20% ${(1 - ramp(f, 4, 20)) * 100}% -20% 0)` }}>Round Check</div>
         <svg width={900} height={30} style={{ marginTop: 18 }}>
           <path d="M 20 15 H 880" stroke={L.navy} strokeWidth={4} fill="none" {...ink(ramp(f, 12, 18))} />
           <circle cx={450} cy={15} r={8} fill={L.sheet} stroke={L.navy} strokeWidth={4} opacity={r(22)} />
@@ -163,8 +162,8 @@ export const EndCard: React.FC<{ k: number; f: number }> = ({ k, f }) => {
         <div style={{ ...rise(20), marginTop: 18, fontFamily: L.serif, fontSize: 60, color: L.steel }}>
           Check the round <span style={{ color: L.navy }}>before</span> you sign.</div>
         <div style={{ ...rise(32), marginTop: 50, fontFamily: L.mono, fontWeight: 500, fontSize: 44, color: L.ink, background: L.sheet,
-          border: `2px solid ${L.ink}`, padding: "12px 30px" }}>github.com/Dakshhhhh-ops/round-check</div>
-        <div style={{ ...rise(40), marginTop: 26, fontFamily: L.mono, fontSize: 30, color: L.steel }}>synthetic data · not legal or financial advice</div>
+          border: `2px solid ${L.ink}`, padding: "12px 30px" }}>round-check.onrender.com</div>
+        <div style={{ ...rise(40), marginTop: 26, fontFamily: L.mono, fontSize: 30, color: L.steel }}>github.com/Dakshhhhh-ops/round-check · made-up company · not legal or financial advice</div>
       </AbsoluteFill>
     </AbsoluteFill>
   );

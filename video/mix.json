@@ -1,5 +1,5 @@
 {
- "duration": 176.833,
+ "duration": 171.7,
  "vo": "narration/vo_full.wav",
  "music": [
   {
@@ -9,7 +9,7 @@
    "gain_db": -6,
    "fade_in": 0.3,
    "fade_out": 3,
-   "end": 176.833
+   "end": 171.7
   }
  ],
  "sfx": [

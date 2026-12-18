@@ -4,14 +4,14 @@
  "bpm": 80,
  "beat_s": 0.75,
  "bar_s": 3.0,
- "duration": 176.833,
+ "duration": 171.7,
  "note": "Section starts are snapped to the bar grid (half bars allowed) from each target. To re-time, edit targets in the plan and re-render, or cut/repeat whole bars inside a section (never across the close).",
  "sections": {
   "intro": {
    "start": 0.0,
    "end": 16.5,
    "target": 0.0,
-   "scenes": "B01-B02 the EUR 20M question, her guess vs her terms",
+   "scenes": "B01: question, guess vs terms",
    "bars": 5.5,
    "bar_starts": [
     0.0,
@@ -24,10 +24,10 @@
   },
   "myth": {
    "start": 16.5,
-   "end": 31.5,
+   "end": 30.0,
    "target": 16.97,
-   "scenes": "B03-B04 title, Trados",
-   "bars": 5.0,
+   "scenes": "B03: title, Trados",
+   "bars": 4.5,
    "bar_starts": [
     16.5,
     19.5,
@@ -37,30 +37,30 @@
    ]
   },
   "voyage": {
-   "start": 31.5,
+   "start": 30.0,
    "end": 60.0,
-   "target": 31.6,
-   "scenes": "B05-B07 files, guesses locked, every value quoted",
-   "bars": 9.5,
+   "target": 29.33,
+   "scenes": "B05: one click, guesses, unclear terms",
+   "bars": 10.0,
    "bar_starts": [
-    31.5,
-    34.5,
-    37.5,
-    40.5,
-    43.5,
-    46.5,
-    49.5,
-    52.5,
-    55.5,
-    58.5
+    30.0,
+    33.0,
+    36.0,
+    39.0,
+    42.0,
+    45.0,
+    48.0,
+    51.0,
+    54.0,
+    57.0
    ]
   },
   "cloud_lift": {
    "start": 60.0,
-   "end": 84.0,
-   "target": 60.5,
-   "scenes": "B08-B09 the reveal, conflicts and clauses",
-   "bars": 8.0,
+   "end": 79.5,
+   "target": 59.87,
+   "scenes": "B08: the reveal, the cost headline",
+   "bars": 6.5,
    "bar_starts": [
     60.0,
     63.0,
@@ -68,98 +68,86 @@
     69.0,
     72.0,
     75.0,
-    78.0,
-    81.0
+    78.0
    ]
   },
   "voyage_b": {
-   "start": 84.0,
-   "end": 127.5,
-   "target": 84.3,
-   "scenes": "B10-B11 what-if agent, planted injection",
-   "bars": 14.5,
+   "start": 79.5,
+   "end": 130.5,
+   "target": 79.17,
+   "scenes": "B10: what-if agent, decisions, list",
+   "bars": 17.0,
    "bar_starts": [
-    84.0,
-    87.0,
-    90.0,
-    93.0,
-    96.0,
-    99.0,
-    102.0,
-    105.0,
-    108.0,
-    111.0,
-    114.0,
-    117.0,
-    120.0,
-    123.0,
-    126.0
+    79.5,
+    82.5,
+    85.5,
+    88.5,
+    91.5,
+    94.5,
+    97.5,
+    100.5,
+    103.5,
+    106.5,
+    109.5,
+    112.5,
+    115.5,
+    118.5,
+    121.5,
+    124.5,
+    127.5
    ]
   },
   "hood": {
-   "start": 127.5,
-   "end": 142.5,
-   "target": 127.7,
-   "scenes": "B12 under the hood",
+   "start": 130.5,
+   "end": 145.5,
+   "target": 130.07,
+   "scenes": "B12: under the hood",
    "bars": 5.0,
    "bar_starts": [
-    127.5,
     130.5,
     133.5,
     136.5,
-    139.5
+    139.5,
+    142.5
    ]
   },
   "proof": {
-   "start": 142.5,
-   "end": 159.0,
-   "target": 142.9,
-   "scenes": "B13 held-out results",
-   "bars": 5.5,
+   "start": 145.5,
+   "end": 163.5,
+   "target": 145.37,
+   "scenes": "B13: held-out results",
+   "bars": 6.0,
    "bar_starts": [
-    142.5,
     145.5,
     148.5,
     151.5,
     154.5,
-    157.5
-   ]
-  },
-  "recap": {
-   "start": 159.0,
-   "end": 168.0,
-   "target": 159.6,
-   "scenes": "B14 recap",
-   "bars": 3.0,
-   "bar_starts": [
-    159.0,
-    162.0,
-    165.0
+    157.5,
+    160.5
    ]
   },
   "close": {
-   "start": 168.0,
-   "end": 176.833,
-   "target": 168.3,
-   "scenes": "B15 callback and end card",
-   "bars": 3.0,
+   "start": 163.5,
+   "end": 171.7,
+   "target": 163.67,
+   "scenes": "B15: callback and end card",
+   "bars": 2.75,
    "bar_starts": [
-    168.0,
-    171.0,
-    174.0
+    163.5,
+    166.5,
+    169.5
    ]
   }
  },
  "events": {
   "breath_before_turn": [
-   30.2,
-   31.5
+   28.7,
+   30.0
   ],
   "swell_peaks": [
    60.0,
-   159.0,
-   172.5
+   167.25
   ],
-  "final_pluck": 172.5
+  "final_pluck": 167.25
  }
 }
