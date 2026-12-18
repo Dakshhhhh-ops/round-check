@@ -312,6 +312,13 @@ class Session:
         self.actions: Counter = Counter()
         self.feedback: dict | None = None
         self.currency = ""  # of the confirmed terms; "" = the documents do not say
+        # kept for web/backend/saved.py: what the founder sent, so a saved file can be replayed
+        self.confirm_input: dict | None = None
+        self.confirmed_at: str | None = None
+        self.reveals: list[tuple] = []  # (decisions made before it, time, what the founder sent) of each reveal
+        self.facts_read: list | None = None  # the model as read, before the founder picked another cell
+        self.wi_runs: list[tuple] = []  # (decisions made before it, question, plan) of each what-if run
+        self.resumed: str | None = None  # when the file this session continues from was saved
 
     # ---------------------------------------------------------------- measurement
     def mark(self, event: str):
@@ -324,7 +331,7 @@ class Session:
                 self.mark(event)
 
     def measured(self) -> dict:
-        ev, steps, prev = self.events, [], None
+        ev, steps, prev = {} if self.resumed else self.events, [], None  # a replay's times are not the founder's
         for name, opened, completed in TIMELINE:
             a, b = ev.get(opened, prev), ev.get(completed)
             steps.append({"step": name, "opened_at": iso(a), "completed_at": iso(b),
@@ -336,8 +343,10 @@ class Session:
                 "founder_minutes": round((end - start) / 60, 2) if start and end else None,
                 "steps": steps, "actions": acts, "founder_actions": sum(self.actions[k] for k in FOUNDER_ACTIONS),
                 "mode": self.effective_mode(), "source": self.docs and self.docs["source"],
-                "ai_calls": len(self.calls),
-                "note": "founder_minutes runs from the files being read to the report first opening. It includes "
+                "ai_calls": len(self.calls), "resumed": bool(self.resumed),
+                "note": "Continued from a saved file, so this is not a timed run. The actions include the ones "
+                        "replayed from the file." if self.resumed else
+                        "founder_minutes runs from the files being read to the report first opening. It includes "
                         "reading, thinking and any AI wait; it is measured by the server, not self-reported."}
 
     @step(opens="feedback_sent")
@@ -443,7 +452,7 @@ class Session:
         if not self.docs or not self.use_llm():
             return
         d, kw = self.docs, self.llm_kwargs()
-        if d["source"] == "sample company" and not kw["local_only"]:
+        if d["source"] == "sample company" and not kw["local_only"] and not self.resumed:  # a file only claims to be it
             kw["use_cache"] = True  # made-up, never changes: one AI answer serves every visitor and spares the free
             # quota (one sample run uses about a minute of Groq's). Uploaded documents are never cached.
         todo = {"term": ("term sheet", extract.extract_terms, d["term_pages"], self.terms),
@@ -643,6 +652,13 @@ class Session:
         found = {t.key: t for t in self.take(kind, lambda: self.without_ai(extract.extract_terms, pages, what))}
         return [found.get(k) or Term(k, None, status="not_found", source="regex") for k in keys]
 
+    def take_terms(self):
+        if self.docs["safe_pages"]:
+            self.safe_doc_terms = self.read_terms("safe", self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
+        self.terms = self.read_terms("term", self.docs["term_pages"], "term sheet", TERM_KEYS)
+        if senior := extract.seniority_term(self.docs["term_pages"]):  # shown only when the document says so
+            self.terms.append(senior)
+
     def missing_terms(self, terms: list[Term]) -> list[str]:
         inst = next((t.value for t in terms if t.key == "instrument"), None)
         try:
@@ -675,11 +691,7 @@ class Session:
         if self.terms is None:
             if wait := self.reading("terms"):
                 return wait
-            if self.docs["safe_pages"]:
-                self.safe_doc_terms = self.read_terms("safe", self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
-            self.terms = self.read_terms("term", self.docs["term_pages"], "term sheet", TERM_KEYS)
-            if senior := extract.seniority_term(self.docs["term_pages"]):  # shown only when the document says so
-                self.terms.append(senior)
+            self.take_terms()
         docs = []
         for kind, name, terms in self.doc_list():
             groups, money = [], self.money_keys(kind, {t.key: t.value for t in terms})
@@ -790,6 +802,7 @@ class Session:
         self.confirmed = confirm(self.terms, *reviews["term"][:2])
         self.safe_doc_confirmed = confirm(self.safe_doc_terms, *reviews["safe"][:2]) if "safe" in reviews else None
         at, files, ticked = S.now_iso(), self.docs["files"], []
+        self.confirm_input, self.confirmed_at = documents, at
         for kind, (values, by, _) in reviews.items():
             keys = [k for k, how in by.items() if how == "document tick"]
             if keys:
@@ -828,7 +841,8 @@ class Session:
         self.conflicts = self.clauses = self.wi_plan = self.wi_rows = None
         if plan := self.reads.pop("plan", None):  # asked about the old terms
             plan.stop()
-        self.unchecked, self.clause_cost20 = [], {}
+        self.unchecked, self.clause_cost20, self.wi_runs = [], {}, []
+        self.reveals, self.facts_read = [], None  # a picked cell stays picked
         self.log = {**self.log, "terms": [], "maths": None, "decisions": []}
         return self.terms_view()
 
@@ -953,7 +967,13 @@ class Session:
         """Is this cash or burn in another currency than the terms? Then it is asked for, never added up or converted."""
         return f.metric in RUNWAY_INPUTS and bool(self.currency) and f.currency not in ("", "unknown", self.currency)
 
-    def choose_model_values(self, typed: dict, cells: dict):
+    def model_values(self) -> list[dict]:
+        return [{"metric": f.metric, "value": f.value, "cell": f.cell, "label": f.label, "column": f.column,
+                 "currency": f.currency, "chosen_by": "founder",
+                 "other_cells": [c["cell"] for c in f.candidates if c["cell"] != f.cell]}
+                for f in self.docs["facts"] if f.chosen]
+
+    def choose_model_values(self, typed: dict, cells: dict, at: str):
         """The founder's pick replaces the fact itself, so runway, conflicts and the log all use the same cell."""
         facts, changed = [], []
         for f in self.docs["facts"]:
@@ -972,22 +992,20 @@ class Session:
                 changed.append(METRIC_LABELS[f.metric])
         if not changed:
             return
+        self.facts_read = self.facts_read or self.docs["facts"]
         self.docs["facts"], self.conflicts = facts, None
         self.actions["model_values_chosen"] += len(changed)
         stale = (*changed, METRIC_LABELS["runway_months"])  # decided on the number that was just replaced
-        self.log = {**self.log, "model_values": [
-            {"metric": f.metric, "value": f.value, "cell": f.cell, "label": f.label, "column": f.column,
-             "currency": f.currency, "chosen_by": "founder", "other_cells": [c["cell"] for c in f.candidates
-                                                                             if c["cell"] != f.cell]}
-            for f in facts if f.chosen], "decisions": [
-            {**d, "superseded_at": S.now_iso()} if d["kind"] == "conflict" and d["subject"].startswith(stale)
+        self.log = {**self.log, "model_values": self.model_values(), "decisions": [
+            {**d, "superseded_at": at} if d["kind"] == "conflict" and d["subject"].startswith(stale)
             and "superseded_at" not in d else d for d in self.log["decisions"]]}
 
     @step(opens="reveal_opened")
     def reveal(self, safe_caps: dict, cash_typed, burn_typed, cells: dict | None = None) -> dict:
         self.require(3)
         typed = {"cash": cash_typed, "monthly_burn": burn_typed}
-        self.choose_model_values(typed, cells or {})
+        at, made = S.now_iso(), len(self.log["decisions"])
+        self.choose_model_values(typed, cells or {}, at)
         self.actions["reveal_runs"] += 1
         self.safe_caps.update({k: float(v) for k, v in (safe_caps or {}).items() if v})
         r = self.compute()
@@ -1050,6 +1068,9 @@ class Session:
             "glossary": gloss,
         }
         self.result, self.reveal_view = r, view
+        sent = {"safe_caps": dict(safe_caps or {}), **typed, **{f"{m}_cell": (cells or {}).get(m) for m in RUNWAY_INPUTS}}
+        if not self.reveals or self.reveals[-1][2] != sent:  # opening the page again sends the same
+            self.reveals.append((made, at, sent))
         self.clauses = None  # cost lines compare with this result
         self.log = {**self.log, "maths": {
             "instrument": r["instrument"], "holder": r["holder"], "dilution_pts": r["dilution_pts"],
@@ -1272,6 +1293,7 @@ class Session:
         if not self.wi_plan.scenarios:
             raise bad("The plan has no scenario to calculate.", "Ask the question again with a term change.")
         self.wi_rows = W.run(self.wi_plan.scenarios, self.compute, self.result, self.result["holder"], EXITS)
+        self.wi_runs.append((len(self.log["decisions"]), self.wi_question, self.wi_plan))
         self.actions["whatif_runs"] += 1
         return self.results_view()
 
@@ -1394,7 +1416,8 @@ class Store:
             s = self.items.get(sid)
             if s is None:
                 raise ApiError(404, "session_not_found", "This session has expired or does not exist.",
-                               "Start again with the sample company or your files.")
+                               "Start again with the sample company or your files. If you have a saved "
+                               "file, choose “Continue from a saved file”.")
             self.items.move_to_end(sid)
             s.touched = time.time()
             return s

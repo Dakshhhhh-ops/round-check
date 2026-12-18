@@ -60,6 +60,7 @@ function Report({ view, refresh, go, onCalls }: Props & { view: { data: ReportVi
       <p className="muted">
         {r.summary.example_note && <>{r.summary.example_note} </>}
         {m.founder_minutes !== null && <>It took you {m.founder_minutes < 1 ? "less than a minute" : `${Math.round(m.founder_minutes)} minute${Math.round(m.founder_minutes) === 1 ? "" : "s"}`} to get here. </>}
+        {m.resumed && <>You continued from a saved file, so your time was not measured. </>}
         <button type="button" className="link" onClick={() => go(3)}>How we got these numbers</button>
       </p>
 

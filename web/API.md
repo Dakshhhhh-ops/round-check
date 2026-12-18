@@ -49,11 +49,11 @@ Every non-2xx response has the same shape. `message` is written for the founder 
 
 | HTTP | code | when |
 |---|---|---|
-| 400 | `bad_file` | empty file, wrong extension, unreadable / password-protected PDF, bad XLSX, cap-table CSV errors (row-level message from `session.parse_cap_table`), cap table with no `common` holder or 0 shares |
-| 400 | `file_too_large` | any file over 20 MB |
+| 400 | `bad_file` | empty file, wrong extension, unreadable / password-protected PDF, bad XLSX, cap-table CSV errors (row-level message from `session.parse_cap_table`), cap table with no `common` holder or 0 shares, a saved file that is damaged, from another version or does not replay |
+| 400 | `file_too_large` | any file over 20 MB, a saved file included |
 | 400 | `missing_file` | term sheet, model or cap table missing from the upload |
 | 404 | `not_found` | unknown `/api/...` path |
-| 404 | `session_not_found` | unknown or expired session id. next_step: "Start again with the sample company or your files." |
+| 404 | `session_not_found` | unknown or expired session id. next_step: "Start again with the sample company or your files. If you have a saved file, choose “Continue from a saved file”." |
 | 409 | `step_locked` | step called before its gate opens; `message` is the gate text, e.g. "Lock your guesses first." |
 | 409 | `still_reading` | confirming terms, deciding a conflict, `/conflicts` or a report download while that read is running |
 | 409 | `already_locked` | files already read / guesses already locked / terms already confirmed |
@@ -100,6 +100,33 @@ key is configured on the server (environment variables), else `hosted`.
 
 `DELETE /api/sessions/{sid}` → `204`. "Start over" / "Use different files": drops everything; the frontend then
 creates a new session.
+
+### Save and finish later (`web/backend/saved.py`)
+
+`GET /api/sessions/{sid}/save` → `application/json` attachment `round-check-saved.json`. `409 step_locked` before files
+are loaded. `422 validation` when the file would be over 20 MB. AI answers that have already arrived are included; a read
+that is still running, and a what-if question that was never calculated, are not.
+```json
+{"format": "round-check-save", "version": 1, "saved_at": "...", "created_at": "...", "mode": "no_llm",
+ "docs": {"source": "your files", "files": {"term": "term_sheet.pdf", "...": "..."}, "term_pages": ["text of page 1", "..."],
+          "safe_pages": [], "deck_pages": [], "facts": ["Fact"], "cap": ["Holder"], "safe_terms": {}},
+ "terms": ["Term as read"], "safe_doc_terms": null, "claims": null, "ai_calls": [], "notices": [],
+ "guesses": {"holder": "Founder A", "dilution_pts": 8, "payout_20m": 7500000, "runway_months": 18, "locked_at": "..."},
+ "confirmed": {"documents": {"...": "body of POST /terms/confirm"}, "confirmed_at": "..."},
+ "reveal": {"safe_caps": {}, "cash": null, "monthly_burn": null},
+ "decisions": [{"kind": "clause", "subject": "Participation", "choice": "negotiate", "reason": "", "at": "...", "model_cell_to_fix": null}],
+ "whatif": [{"after": 1, "question": "...", "plan": {"scenarios": ["..."], "problems": [], "source": "regex"}}],
+ "feedback": null}
+```
+**The file contains the text of the founder's documents: keep it private.** It never holds an API key or the session id,
+and no calculated result. `terms`, `claims`, `guesses`, `confirmed` and `reveal` are `null` until that step is done.
+
+`POST /api/sessions/{sid}/resume` (`multipart/form-data`, field `file`, max 20 MB) → `200` [SessionSnapshot]; go to
+`unlocked_step`. Only in a session without files (`409 already_locked` otherwise). The file is untrusted: it is validated,
+then replayed through the same methods as the normal steps, so every gate applies and every number is calculated again.
+The original `locked_at`, `confirmed_at` and decision times are kept. Anything wrong is `400 bad_file` (or
+`file_too_large`) and the session stays empty and usable; nothing is half-restored. Nothing the file already holds is
+read by AI again. A session saved with hosted AI off stays off after resuming.
 
 ### Settings (sidebar)
 
@@ -479,7 +506,7 @@ needed. Answers `reading` while the deck is being read.
               "actions": {"guesses_locked": 1, "term_document_ticks": 2, "term_own_ticks": 3, "term_values_edited": 0,
                           "decisions_conflict": 5, "decisions_clause": 4, "decisions_rejected": 1,
                           "reveal_runs": 1, "whatif_questions": 1, "whatif_runs": 1},
-              "founder_actions": 17, "mode": "no_llm", "source": "sample company", "ai_calls": 0,
+              "founder_actions": 17, "mode": "no_llm", "source": "sample company", "ai_calls": 0, "resumed": false,
               "note": "founder_minutes runs from the files being read to the report first opening. ..."},
  "feedback": null}
 ```
@@ -500,7 +527,8 @@ Report (done when feedback is sent). A step opened without a GET starts at the p
 `founder_minutes` = report first opened − files read: the time to a complete answer, not to every decision. `actions`
 counts what the server sees, refused inputs included (`decisions_rejected`, `term_confirm_rejected`, `uploads_rejected`,
 `guesses_rejected`). `founder_actions` is the sum of guesses_locked, term ticks/edits/not-in-document marks, decisions,
-what-if questions and runs, and values picked from the model. Nothing here leaves the session: there is no server-side aggregation.
+what-if questions and runs, and values picked from the model. After `POST /resume`, `resumed` is true, every time is `null` (the server cannot know how long
+the founder worked) and `actions` includes the replayed ones. Nothing here leaves the session: there is no server-side aggregation.
 `decisions` = `session.decisions_table` (the latest decision per conflict or clause). What-if entries are in the markdown
 and the log.
 `ai_calls` is empty in No-LLM mode ("No AI calls were made in this session: values were read by pattern matching.").

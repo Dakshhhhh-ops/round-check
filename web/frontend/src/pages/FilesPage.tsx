@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type ApiError } from "../api";
+import { api, type ApiError, type Snapshot } from "../api";
 import { Button } from "../components/Button";
 import { Details } from "../components/Details";
 import { UploadDrop } from "../components/UploadDrop";
@@ -24,14 +24,18 @@ const guessRole = (name: string): Role => {
   return "term";
 };
 
-export function FilesPage({ snap, refresh, go, openHelp }: PageProps & { openHelp: () => void }) {
-  const [busy, setBusy] = useState<"" | "sample" | "files">("");
+export function FilesPage({ snap, refresh, go, openHelp, onResumed }: PageProps & { openHelp: () => void; onResumed: (s: Snapshot) => void }) {
+  const [busy, setBusy] = useState<"" | "sample" | "files" | "resume">("");
   const [error, setError] = useState<ApiError | null>(null);
   const [picked, setPicked] = useState<{ file: File; role: Role }[]>([]);
 
   const run = async (kind: "sample" | "files", call: () => Promise<unknown>) => {
     setBusy(kind); setError(null);
     try { await call(); await refresh(); go(1); } catch (e) { setError(asApiError(e)); } finally { setBusy(""); }
+  };
+  const resume = async (file: File) => {
+    setBusy("resume"); setError(null);
+    try { const s = await api.resume(file); await refresh(); onResumed(s); } catch (e) { setError(asApiError(e)); } finally { setBusy(""); }
   };
   const upload = () => {
     const form = new FormData();
@@ -85,6 +89,14 @@ export function FilesPage({ snap, refresh, go, openHelp }: PageProps & { openHel
           <Button loading={busy === "files"} disabled={!!busy || missing.length > 0 || dupes.length > 0} onClick={() => run("files", upload)}>Read my files</Button>
         </>}
         <p className="muted">Use labels like “Founder A” instead of real names. Scanned PDFs cannot be read.</p>
+      </Details>
+      <Details summary="Continue from a saved file">
+        <div className="field">
+          <label htmlFor="saved">The file you got from “Save and finish later”</label>
+          <input id="saved" type="file" accept=".json,application/json" disabled={!!busy}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) resume(f); }} />
+          {busy === "resume" && <p className="muted" role="status">Opening your saved file…</p>}
+        </div>
       </Details>
     </>
   );

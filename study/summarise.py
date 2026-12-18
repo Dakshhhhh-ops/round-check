@@ -142,8 +142,9 @@ def summarise_logs(folder: Path) -> tuple[list[dict], str]:
         log = json.loads(f.read_text(encoding="utf-8"))
         m, fb = log.get("measured") or {}, log.get("feedback") or {}
         acts = m.get("actions") or {}
-        rows.append({"file": f.name, "role": fb.get("role") or "unknown", "minutes": m.get("founder_minutes"),
-                     "actions": m.get("founder_actions"), "refused": sum(acts.get(k, 0) for k in REFUSED),
+        rows.append({"file": f.name, "role": fb.get("role") or "unknown", "resumed": bool(m.get("resumed")),
+                     "minutes": None if m.get("resumed") else m.get("founder_minutes"),
+                     "actions": None if m.get("resumed") else m.get("founder_actions"), "refused": sum(acts.get(k, 0) for k in REFUSED),
                      "mode": m.get("mode"), "errors": gold_errors(log, gold), "feedback": fb})
     n = len(rows)
     lines = ["# Round Check runs: what the app measured", "",
@@ -157,7 +158,7 @@ def summarise_logs(folder: Path) -> tuple[list[dict], str]:
               "| Changed a decision | Would pay (EUR/round) |", "|---|---|---|---:|---:|---:|---|---:|---|---:|"]
     for r in rows:
         fb = r["feedback"]
-        cells = [r["file"], r["role"], r["mode"] or "-", "-" if r["minutes"] is None else f"{r['minutes']:.1f}",
+        cells = [r["file"], r["role"], r["mode"] or "-", "resumed, not timed" if r["resumed"] else "-" if r["minutes"] is None else f"{r['minutes']:.1f}",
                  "-" if r["actions"] is None else str(r["actions"]), str(r["refused"]), err(r["errors"]),
                  "-" if fb.get("manual_minutes_estimate") is None else f"{fb['manual_minutes_estimate']:g}",
                  fb.get("changed_a_decision") or "-",
@@ -181,6 +182,9 @@ def summarise_logs(folder: Path) -> tuple[list[dict], str]:
         if changed:
             part.append("changed a decision: " + ", ".join(f"{k} {changed.count(k)}" for k in ("yes", "no", "not_sure")))
         lines.append("- " + "; ".join(part) + ".")
+    if any(r["resumed"] for r in rows):
+        lines += ["", "Runs marked resumed were continued from a saved file. Their minutes and actions are left out of "
+                  "the medians."]
     comments = [(r["file"], r["feedback"]["comment"]) for r in rows if r["feedback"].get("comment")]
     if comments:
         lines += ["", "Comments, as written:", ""] + [f"- {f}: {c}" for f, c in comments]

@@ -123,7 +123,7 @@ export type ReportView = {
 export type Measured = {
   clock: string; started_at: string | null; report_reached_at: string | null; founder_minutes: number | null;
   steps: { step: string; opened_at: string | null; completed_at: string | null; minutes: number | null }[];
-  actions: Record<string, number>; founder_actions: number; mode: Mode; source: string | null; ai_calls: number; note: string;
+  actions: Record<string, number>; founder_actions: number; mode: Mode; source: string | null; ai_calls: number; resumed: boolean; note: string;
 };
 export type FeedbackIn = {
   manual_minutes_estimate: number | null; changed_a_decision: "yes" | "no" | "not_sure";
@@ -181,6 +181,7 @@ export const api = {
   settings: (u: SettingsUpdate) => request<Settings>("PUT", s("/settings"), u),
   sample: () => request<FilesSummary>("POST", s("/sample")),
   files: (form: FormData) => request<FilesSummary>("POST", s("/files"), form),
+  resume: (file: File) => { const form = new FormData(); form.append("file", file); return request<Snapshot>("POST", s("/resume"), form); },
   guesses: () => request<GuessesView>("GET", s("/guesses")),
   lockGuesses: (g: GuessesLock) => request<LockedGuesses>("POST", s("/guesses"), g),
   readWithoutAi: (what: "terms" | "deck" | "plan") => request<void>("POST", s("/read-without-ai"), { what }),
@@ -200,5 +201,6 @@ export const api = {
   sensitivity: () => request<SensitivityView>("GET", s("/whatif/sensitivity")),
   report: () => request<ReportView | Reading>("GET", s("/report")),
   feedback: (f: FeedbackIn) => request<Feedback>("POST", s("/feedback"), f),
+  saveUrl: () => `/api${s("/save")}`,
   downloadUrl: (name: "negotiate.md" | "log.json") => `/api${s(`/report/${name}`)}`,
 };

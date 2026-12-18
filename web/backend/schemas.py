@@ -542,6 +542,7 @@ class Measured(Model):
     mode: Mode
     source: Optional[str]
     ai_calls: int
+    resumed: bool  # continued from a saved file: no times are reported
     note: str
 
 
