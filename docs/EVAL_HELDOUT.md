@@ -265,10 +265,27 @@ Files. Before: `results_heldout4_{regex,hosted}_2026-12-17_baseline.json`; set 2
 
 What the numbers say, honestly:
 - **Held out (set 4, hosted): +2 terms, 38 → 40 of 47; precision went down, 0.950 → 0.930.** Extracted values rose from 40 to 43, wrong values from 2 to 3. 7 bare cells were accepted (`short_cells_accepted` in the file) and `h4_bare_table` went from 7 to 8 of 9. One free hosted run per side, and the model does not answer the same way twice, so a 1-2 term swing is within noise; the direction matches sets 2 and 3.
-- The 3 wrong values in the set 4 after run: `h4_long_multipage` participating = true from "and after that do not share in the remaining proceeds" (the regex pattern "share in the remaining" ignores "do not"; the same error is in the baseline); `h4_safe_unusual` instrument = safe_pre (the LLM quoted "Simple Agreement for Future Equity" and the regex read of that quote, plain SAFE = pre-money, overrode it; in the baseline this key was empty); `h4_safe_pre_bullets` pre_money_valuation = 200,000 from regex, where "pre-money valuation cap" on one bullet reached "$200k" on the next line (also in the baseline). These were found on set 4 and are **not fixed**, so that set 4 stays held out.
+- The 3 wrong values in the set 4 after run: `h4_long_multipage` participating = true from "and after that do not share in the remaining proceeds" (the regex pattern "share in the remaining" ignores "do not"; the same error is in the baseline); `h4_safe_unusual` instrument = safe_pre (the LLM quoted "Simple Agreement for Future Equity" and the regex read of that quote, plain SAFE = pre-money, overrode it; in the baseline this key was empty); `h4_safe_pre_bullets` pre_money_valuation = 200,000 from regex, where "pre-money valuation cap" on one bullet reached "$200k" on the next line (also in the baseline). These were found on set 4 and were **not fixed** at that point, so that set 4 stayed held out. The first one was fixed later on 18 Dec, see the next section.
 - **Regex mode on set 4: no change** (20 / 47). The regex fixes were fitted to sets 2/3 and did not carry over to set 4's phrasings.
 - **Set 2 hosted after: both decks fell back to regex.** OpenRouter returned 429 "Rate limit exceeded: free-models-per-day" for `nemotron` and `gemma` (the account has 50 `:free` requests a day), `meta/muse-ember-1.1:free` returned 404, and Ollama was not running. The 7 / 10 claims is the regex result for those two decks, not an extraction regression. On `h2_nvca_series_seed` the first call answered but the follow-up failed on every provider (connection error, 404, 429, Ollama not running); as designed, the first answers were kept and a warning was added (9 / 10).
 - Set 3 hosted after: 80.5 s per document against 47-59 s on 16 Dec, with more completion tokens (32,468 vs 25,412) on the same model. Free-tier latency varies run to run; the held-out script reads one document at a time, so this is not the parallel path.
+
+### Set 4 again, three runs (18 Dec, later)
+
+The same model does not answer the same way twice, so one run says little. After the clause rules changed (a sentence about pay-to-play or pro rata was read as "participating"), set 4 was read three times in a row with the same code (`extract.py` sha `e2aab70720ee`), `python scripts/eval_heldout.py --set 4 --hosted`:
+
+| Run | Terms correct | Precision | Recall | Wrong values | Deck claims | Seconds per document |
+|---|---|---|---|---|---|---|
+| 1 | 40 / 47 | 0.976 | 0.851 | 1 of 41 | 6 / 6 | 10.1 |
+| 2 | 41 / 47 | 0.976 | 0.872 | 1 of 42 | 6 / 6 | 8.2 |
+| 3 | 40 / 47 | 0.976 | 0.851 | 1 of 41 | 6 / 6 | 8.4 |
+| **Average (range)** | **40.3 (40-41)** | **0.976** | **0.858 (0.851-0.872)** | 1 | 6 | 8.9 |
+
+Read this with two limits:
+- **One of the 47 is no longer held out.** "do not share in the remaining proceeds" (`h4_long_multipage`) was a known set 4 error when the new negation rule was written, and it is now read correctly. Leave that term out and the runs score 39, 40 and 39 of 46. Regex alone went from 20 to 21 / 47 for the same reason.
+- **The model is not the one in the table above.** Almost every call here was answered by Groq `openai/gpt-oss-20b`, the first model in the app's chain; the earlier 38 and 40 came mostly from OpenRouter. So this is the app's normal path, not a clean before/after.
+
+The wrong value is the same in all three runs: `h4_safe_pre_bullets` pre-money valuation = 200,000, a regex read across two bullets. The misses repeat too: pro rata (2 of 3), and one each of MFN, participation, instrument and the participation cap, plus one investment amount in runs 1 and 3. Files: `eval/results_heldout4_hosted_2026-12-18_repeat{1,2,3}.json`, `results_heldout4_regex_2026-12-18_clauses.json`.
 
 ### Speed (parallel reading)
 

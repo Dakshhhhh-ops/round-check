@@ -133,3 +133,17 @@ def crv_cap(own=0.20, amount=5_000_000, multiple=1.0, participating=False, cap_m
 def test_crv_liquidation_preference_examples(case, kw, exit_value, investor, common):
     pay = maths.waterfall(crv_cap(**kw), exit_value)
     assert pay["Investor"] == pytest.approx(investor) and pay["Common"] == pytest.approx(common), case
+
+
+def test_crv_senior_and_pari_passu_stacks():
+    # CRV, "How the Preference Stack Grows": $5M seed, $15M Series A, $40M Series B at 1x, $50M exit. Senior: "pays Series B
+    # in full, gives Series A $10 million of its $15 million and pays seed and common nothing". Pari passu: "spreads the
+    # shortfall across all three rounds". $70M exit: "Common sees $10 million". Share counts are ours (CRV gives none);
+    # below the $60M stack they do not matter.
+    def stack(*ranks):
+        return [Holder("Common", "common", 60e6)] + [
+            Holder(n, "preferred", 10e6, m, 1.0, seniority=r) for n, m, r in zip(("Seed", "A", "B"), (5e6, 15e6, 40e6), ranks)]
+    assert maths.waterfall(stack(0, 1, 2), 50e6) == pytest.approx({"Common": 0, "Seed": 0, "A": 10e6, "B": 40e6})
+    assert maths.waterfall(stack(0, 0, 0), 50e6) == pytest.approx({"Common": 0, "Seed": 50e6 * 5 / 60, "A": 12.5e6, "B": 50e6 * 40 / 60})
+    for ranks in ((0, 1, 2), (0, 0, 0)):  # "at any exit at or above $60 million" every order pays the same
+        assert maths.waterfall(stack(*ranks), 60e6) == pytest.approx({"Common": 0, "Seed": 5e6, "A": 15e6, "B": 40e6})

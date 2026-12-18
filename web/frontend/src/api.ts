@@ -33,7 +33,7 @@ export type TermStatus = "found" | "not_found" | "confirmed" | "edited";
 export type TermCard = {
   key: string; label: string; input: "choice" | "bool" | "int" | "pct" | "mult" | "money"; options?: Option[] | null;
   value: TermValue; quote: string; page: number | null; status: TermStatus; source: "llm" | "regex" | "founder";
-  source_label: string; document_tick_ok: boolean; moves_numbers: boolean; safe_only: boolean; glossary?: string | null;
+  source_label: string; document_tick_ok: boolean; moves_numbers: boolean; safe_only: boolean; note?: string; glossary?: string | null;
 };
 export type TermDocument = { doc: DocKind; filename: string; title: string; groups: { name: string; terms: TermCard[] }[] };
 /** Sent instead of the result while AI still reads; ask again in about a second. */
@@ -52,13 +52,19 @@ export type Gap = {
   guess: number; maths: number | null; gap: number | null; off_rel: number | null; far_off: boolean; matches: boolean;
   main_driver: string | null; driver_share: number; parts: { term: string; moves: number; share_of_gap: number }[];
 };
-export type RevealRequest = { safe_caps?: Record<string, number>; cash?: number | null; monthly_burn?: number | null };
+export type RevealRequest = { safe_caps?: Record<string, number>; cash?: number | null; monthly_burn?: number | null; cash_cell?: string | null; monthly_burn_cell?: string | null };
+export type RunwayInput = "cash" | "monthly_burn";
+/** A value the model states more than once: the founder picks a cell or types another number. */
+export type ModelChoice = {
+  metric: RunwayInput; chosen_cell: string | null;
+  candidates: { value: number; cell: string; label: string; column: string; sheet: string; currency: "EUR" | "USD" | "GBP" | "unknown" }[];
+};
 export type RevealResponse = {
   instrument: "priced" | "safe_post" | "safe_pre"; holder: string; far_count: number; example_note: string | null;
   gaps: Gap[]; assumptions: string[];
   ownership: { holder: string; before_pct: number; after_pct: number; change_pts: number }[];
   waterfall: { exits: number[]; rows: { exit: number; payouts: Record<string, number> }[] };
-  runway: { cash: number | null; monthly_burn: number | null; amount: number | null; months: number | null; new_money_months: number | null; cells: string[]; missing: ("cash" | "monthly_burn")[] };
+  runway: { cash: number | null; monthly_burn: number | null; amount: number | null; months: number | null; new_money_months: number | null; cells: string[]; missing: RunwayInput[]; choices: ModelChoice[]; other_currency: { metric: RunwayInput; model: string; terms: string }[] };
   price_per_share: number | null; new_pool_shares: number; notes: string[]; modelling_choices: string; glossary: Record<string, string>;
 };
 
@@ -108,6 +114,7 @@ export type ReportView = {
     standard_terms_delta_20m: number | null; costed_clauses: number; not_costed: string[]; example_note: string | null;
   };
   guess_gaps: { metric: string; unit: string; guess: number | null; maths: number | null; gap: number | null; gap_rel: number | null; main_driver?: string | null }[];
+  not_included: { title: string; quote: string; page: number; can_change_payout: boolean }[];
   open_points: OpenPoint[]; unchecked_terms: ConfirmedTerm[];
   decisions: { type: "Deck vs model" | "Clause"; item: string; choice: string; reason: string; at: string }[];
   negotiate_markdown: string; ai_calls: AiCall[]; decision_count: number;
@@ -116,7 +123,7 @@ export type ReportView = {
 export type Measured = {
   clock: string; started_at: string | null; report_reached_at: string | null; founder_minutes: number | null;
   steps: { step: string; opened_at: string | null; completed_at: string | null; minutes: number | null }[];
-  actions: Record<string, number>; founder_actions: number; mode: Mode; source: string | null; ai_calls: number; note: string;
+  actions: Record<string, number>; founder_actions: number; mode: Mode; source: string | null; ai_calls: number; resumed: boolean; note: string;
 };
 export type FeedbackIn = {
   manual_minutes_estimate: number | null; changed_a_decision: "yes" | "no" | "not_sure";
@@ -174,6 +181,7 @@ export const api = {
   settings: (u: SettingsUpdate) => request<Settings>("PUT", s("/settings"), u),
   sample: () => request<FilesSummary>("POST", s("/sample")),
   files: (form: FormData) => request<FilesSummary>("POST", s("/files"), form),
+  resume: (file: File) => { const form = new FormData(); form.append("file", file); return request<Snapshot>("POST", s("/resume"), form); },
   guesses: () => request<GuessesView>("GET", s("/guesses")),
   lockGuesses: (g: GuessesLock) => request<LockedGuesses>("POST", s("/guesses"), g),
   readWithoutAi: (what: "terms" | "deck" | "plan") => request<void>("POST", s("/read-without-ai"), { what }),
@@ -193,5 +201,6 @@ export const api = {
   sensitivity: () => request<SensitivityView>("GET", s("/whatif/sensitivity")),
   report: () => request<ReportView | Reading>("GET", s("/report")),
   feedback: (f: FeedbackIn) => request<Feedback>("POST", s("/feedback"), f),
+  saveUrl: () => `/api${s("/save")}`,
   downloadUrl: (name: "negotiate.md" | "log.json") => `/api${s(`/report/${name}`)}`,
 };

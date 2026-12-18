@@ -192,6 +192,12 @@ def negotiate_markdown(log: dict) -> str:
                 ": no payout difference at a EUR 20M exit" if p.get("impact_20m") == 0 else "")
             out.append(f"- **{p['subject']}** ({'clause' if p['kind'] == 'clause' else 'deck vs model'}){cost}")
         out.append("")
+    if left_out := log.get("not_included"):
+        out += ["## Clauses not included in these numbers", "",
+                "Round Check found this wording in the term sheet but does not calculate it.", ""]
+        out += [f"- {'**' + c['title'] + '** (can change what you are paid)' if c['can_change_payout'] else c['title']}, "
+                f"page {c['page']}: \"{c['quote']}\"" for c in left_out]
+        out.append("")
     unchecked = [t for t in log.get("terms", []) if t.get("checked_by") == NOT_CHECKED]
     if unchecked:
         out += ["## Terms not checked by the founder", "",
@@ -225,7 +231,8 @@ def negotiate_markdown(log: dict) -> str:
 
 def parse_cap_table(text: str) -> tuple[list[Holder], dict[str, dict]]:
     """CSV with columns name,cls,shares,invested (aliases holder, class), optional valuation_cap, discount
-    for SAFE rows and optional liq_pref_multiple, participating, participation_cap_multiple. Returns (holders, {safe holder name: {"valuation_cap", "discount"}}). Raises ValueError naming the bad row."""
+    for SAFE rows and optional liq_pref_multiple, participating, participation_cap_multiple, seniority (higher is
+    paid first). Returns (holders, {safe holder name: {"valuation_cap", "discount"}}). Raises ValueError naming the bad row."""
     alias = {"holder": "name", "class": "cls"}
     rows = [{alias.get(k.strip().lower(), k.strip().lower()): (v or "").strip() for k, v in r.items() if k}
             for r in csv.DictReader(io.StringIO(text.lstrip("\ufeff")))]
@@ -240,7 +247,7 @@ def parse_cap_table(text: str) -> tuple[list[Holder], dict[str, dict]]:
         try:
             nums = {k: float(r[k].replace(",", "")) if r.get(k) else None
                     for k in ("shares", "invested", "valuation_cap", "discount", "liq_pref_multiple",
-                              "participation_cap_multiple")}
+                              "participation_cap_multiple", "seniority")}
         except ValueError:
             raise ValueError(f"Row {i}: shares, invested, valuation_cap, discount and the preference columns "
                              "must be numbers.") from None
@@ -250,7 +257,7 @@ def parse_cap_table(text: str) -> tuple[list[Holder], dict[str, dict]]:
         liq = nums["liq_pref_multiple"] if nums["liq_pref_multiple"] is not None else (1.0 if investor else 0.0)
         holders.append(Holder(r["name"], r["cls"], nums["shares"], nums["invested"] or 0.0, liq,
                               r.get("participating", "").lower() in ("true", "yes", "1", "y"),
-                              nums["participation_cap_multiple"]))
+                              nums["participation_cap_multiple"], nums["seniority"] or 0.0))
         if r["cls"] == "safe" and nums["valuation_cap"]:
             disc = nums["discount"] or 0.0
             safes[r["name"]] = {"valuation_cap": nums["valuation_cap"], "discount": disc / 100 if disc > 1 else disc}

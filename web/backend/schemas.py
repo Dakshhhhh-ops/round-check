@@ -156,6 +156,7 @@ class TermCard(Model):
     document_tick_ok: bool
     moves_numbers: bool
     safe_only: bool
+    note: str = ""  # why this value needs its own check
     glossary: Optional[str] = None
 
 
@@ -209,6 +210,8 @@ class RevealRequest(Model):
     safe_caps: dict[str, float] = Field(default_factory=dict)
     cash: Optional[float] = Field(default=None, ge=0)
     monthly_burn: Optional[float] = Field(default=None, ge=0)
+    cash_cell: Optional[str] = None  # one of runway.choices[].candidates[].cell
+    monthly_burn_cell: Optional[str] = None
 
 
 class GapPart(Model):
@@ -249,6 +252,28 @@ class Waterfall(Model):
     rows: list[WaterfallRow]
 
 
+class ModelCandidate(Model):
+    value: float
+    cell: str
+    label: str
+    column: str
+    sheet: str
+    currency: Literal["EUR", "USD", "GBP", "unknown"]
+
+
+class ModelChoice(Model):
+    """A value the model states more than once: the founder picks a cell or types another number."""
+    metric: Literal["cash", "monthly_burn"]
+    candidates: list[ModelCandidate]
+    chosen_cell: Optional[str]
+
+
+class OtherCurrency(Model):
+    metric: Literal["cash", "monthly_burn"]
+    model: str
+    terms: str
+
+
 class Runway(Model):
     cash: Optional[float]
     monthly_burn: Optional[float]
@@ -257,6 +282,8 @@ class Runway(Model):
     new_money_months: Optional[float]
     cells: list[str]
     missing: list[Literal["cash", "monthly_burn"]]
+    choices: list[ModelChoice] = Field(default_factory=list)
+    other_currency: list[OtherCurrency] = Field(default_factory=list)  # the founder types the converted amount
 
 
 class RevealResponse(Model):
@@ -515,6 +542,7 @@ class Measured(Model):
     mode: Mode
     source: Optional[str]
     ai_calls: int
+    resumed: bool  # continued from a saved file: no times are reported
     note: str
 
 
@@ -530,12 +558,20 @@ class Feedback(FeedbackIn):
     submitted_at: str
 
 
+class LeftOutClause(Model):
+    title: str
+    quote: str
+    page: int
+    can_change_payout: bool
+
+
 class ReportView(Model):
     status: Literal["ready"] = "ready"
     holder: str
     summary: ReportSummary
     guess_gaps: list[ReportGap]
     open_points: list[OpenPoint]
+    not_included: list[LeftOutClause]
     unchecked_terms: list[ConfirmedTermRow]
     decisions: list[DecisionRow]
     negotiate_markdown: str

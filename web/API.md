@@ -49,16 +49,17 @@ Every non-2xx response has the same shape. `message` is written for the founder 
 
 | HTTP | code | when |
 |---|---|---|
-| 400 | `bad_file` | empty file, wrong extension, unreadable / password-protected PDF, bad XLSX, cap-table CSV errors (row-level message from `session.parse_cap_table`), cap table with no `common` holder or 0 shares |
-| 400 | `file_too_large` | any file over 20 MB |
+| 400 | `bad_file` | empty file, wrong extension, unreadable / password-protected PDF, bad XLSX, cap-table CSV errors (row-level message from `session.parse_cap_table`), cap table with no `common` holder or 0 shares, a saved file that is damaged, from another version or does not replay |
+| 400 | `file_too_large` | any file over 20 MB, a saved file included |
 | 400 | `missing_file` | term sheet, model or cap table missing from the upload |
 | 404 | `not_found` | unknown `/api/...` path |
-| 404 | `session_not_found` | unknown or expired session id. next_step: "Start again with the sample company or your files." |
+| 404 | `session_not_found` | unknown or expired session id. next_step: "Start again with the sample company or your files. If you have a saved file, choose “Continue from a saved file”." |
 | 409 | `step_locked` | step called before its gate opens; `message` is the gate text, e.g. "Lock your guesses first." |
 | 409 | `still_reading` | confirming terms, deciding a conflict, `/conflicts` or a report download while that read is running |
 | 409 | `already_locked` | files already read / guesses already locked / terms already confirmed |
 | 409 | `stale_plan` | what-if run with a `plan_id` that is not the latest plan |
 | 422 | `validation` | a required reason is missing, too short or reused (text from `session.validate_reason`), bad cell ref ("Name the model cell to fix, like Summary!C7."), unknown choice, guess out of range, term that still needs a tick (`details.unchecked`: labels with the file name), plan not confirmed or with no scenario, unknown decision subject |
+| 422 | `validation` | the documents use different currencies (nothing is converted); `message` names each amount and its currency |
 | 422 | `needs_input` | the maths needs a value: missing term ("The maths needs: Pre-money valuation (EUR). Go back to Confirm terms, re-open them and type the value from your document.") or a SAFE cap (`details.safe_cap_holders`) |
 | 422 | `mode_unavailable` | `local` mode requested while Ollama is not running |
 | 500 | `internal` | anything else: "Something went wrong on this step (KeyError). Your guesses and decisions are kept. Try again, switch on No-LLM mode, or start over with the sample." |
@@ -100,6 +101,33 @@ key is configured on the server (environment variables), else `hosted`.
 `DELETE /api/sessions/{sid}` → `204`. "Start over" / "Use different files": drops everything; the frontend then
 creates a new session.
 
+### Save and finish later (`web/backend/saved.py`)
+
+`GET /api/sessions/{sid}/save` → `application/json` attachment `round-check-saved.json`. `409 step_locked` before files
+are loaded. `422 validation` when the file would be over 20 MB. AI answers that have already arrived are included; a read
+that is still running, and a what-if question that was never calculated, are not.
+```json
+{"format": "round-check-save", "version": 1, "saved_at": "...", "created_at": "...", "mode": "no_llm",
+ "docs": {"source": "your files", "files": {"term": "term_sheet.pdf", "...": "..."}, "term_pages": ["text of page 1", "..."],
+          "safe_pages": [], "deck_pages": [], "facts": ["Fact"], "cap": ["Holder"], "safe_terms": {}},
+ "terms": ["Term as read"], "safe_doc_terms": null, "claims": null, "ai_calls": [], "notices": [],
+ "guesses": {"holder": "Founder A", "dilution_pts": 8, "payout_20m": 7500000, "runway_months": 18, "locked_at": "..."},
+ "confirmed": {"documents": {"...": "body of POST /terms/confirm"}, "confirmed_at": "..."},
+ "reveal": {"safe_caps": {}, "cash": null, "monthly_burn": null},
+ "decisions": [{"kind": "clause", "subject": "Participation", "choice": "negotiate", "reason": "", "at": "...", "model_cell_to_fix": null}],
+ "whatif": [{"after": 1, "question": "...", "plan": {"scenarios": ["..."], "problems": [], "source": "regex"}}],
+ "feedback": null}
+```
+**The file contains the text of the founder's documents: keep it private.** It never holds an API key or the session id,
+and no calculated result. `terms`, `claims`, `guesses`, `confirmed` and `reveal` are `null` until that step is done.
+
+`POST /api/sessions/{sid}/resume` (`multipart/form-data`, field `file`, max 20 MB) → `200` [SessionSnapshot]; go to
+`unlocked_step`. Only in a session without files (`409 already_locked` otherwise). The file is untrusted: it is validated,
+then replayed through the same methods as the normal steps, so every gate applies and every number is calculated again.
+The original `locked_at`, `confirmed_at` and decision times are kept. Anything wrong is `400 bad_file` (or
+`file_too_large`) and the session stays empty and usable; nothing is half-restored. Nothing the file already holds is
+read by AI again. A session saved with hosted AI off stays off after resuming.
+
 ### Settings (sidebar)
 
 `PUT /api/sessions/{sid}/settings` [SettingsUpdate] → `200` [Settings]
@@ -116,6 +144,8 @@ creates a new session.
   (names only, e.g. `["groq"]`).
 - Changing the mode or a key while documents are being read drops that read and starts it again with the new setting
   (none in `no_llm`). Values already shown stay as they are.
+
+The cap-table CSV may have an optional `seniority` column (a number; higher is paid first, empty = 0, equal = pari passu).
 
 `GET /api/cap-template.csv` → `text/csv` attachment `cap_table_template.csv` (`CAP_TEMPLATE` in `flow.py`).
 
@@ -198,6 +228,9 @@ Check this page yourself.").
   MFN, board seats, vesting...) never blocks; show it as "not checked" and let the founder tick it if they want.
   `moves_numbers` is computed for the extracted values. If the founder changes `instrument` or `participating`, the
   server works it out again on confirm: use `details.unchecked` from the 422 to show what is still open.
+- `note`: why a value found by the reader still needs the founder's eye (a pool stated on the pre-money and restated
+  post-money, a currency other than the euro), else `""`. A card with a note never gets the document tick.
+- `senior_to_existing` appears only when the term sheet says it and the cap table has earlier investors.
 - `groups` is only a layout for the cards; there is no tick per group.
 - `safe_only` (valuation cap, discount, MFN): when the instrument the founder sets is `priced` and the term was not
   found, the frontend shows it as "N/A for a priced round" and does not need a tick.
@@ -243,12 +276,22 @@ clauses, what-if and **all decisions**. Extracted values are kept.
 `POST /api/sessions/{sid}/reveal` [RevealRequest] → `200` [RevealResponse]. Runs the round maths on the confirmed
 terms (deterministic, no AI). Body is optional:
 ```json
-{"safe_caps": {"Angel 1": 6000000}, "cash": null, "monthly_burn": null}
+{"safe_caps": {"Angel 1": 6000000}, "cash": null, "monthly_burn": null, "cash_cell": null, "monthly_burn_cell": null}
 ```
 - `safe_caps`: only needed for a cap-table SAFE holder with 0 shares whose cap is neither in the cap table nor in an
   existing SAFE document; otherwise `422 needs_input` with `details.safe_cap_holders: ["Angel 1"]`.
-- `cash` / `monthly_burn`: only used when the model did not contain them; without them runway is `null`
-  (`runway.missing: ["cash"]`).
+- `cash` / `monthly_burn`: only used when the model did not contain them, or has more than one value for them (below);
+  without them runway is `null` (`runway.missing: ["cash"]`).
+- **More than one value in the model.** When rows or columns disagree and the model does not say which column is today,
+  `runway.choices` lists every plausible cell and runway stays `null` until the founder picks. Send `cash_cell` /
+  `monthly_burn_cell` with a candidate's `cell`, or type another number in `cash` / `monthly_burn`. `422 validation` for a
+  cell that is not a candidate. The pick is kept in the session, replaces the model value everywhere (runway,
+  deck vs model) and is written to the log (`model_values`); until then that value is left out of the deck-vs-model check.
+  Picking again is allowed and marks earlier decisions on Cash, Monthly burn or Runway conflicts as superseded.
+  ```json
+  {"metric": "cash", "chosen_cell": null, "candidates": [
+    {"value": 1100000.0, "cell": "Summary!B2", "label": "Cash", "column": "Jan", "sheet": "Summary", "currency": "EUR"}, "..."]}
+  ```
 - Re-posting re-runs the maths and overwrites the reveal; it does not touch decisions.
 
 Response (sample company, priced round, Angel 1 SAFE converting, No-LLM):
@@ -279,12 +322,14 @@ Response (sample company, priced round, Angel 1 SAFE converting, No-LLM):
     {"exit": 20000000, "payouts": {"Founder A": 6677419, "Founder B": 6677419, "ESOP": 0, "Angel 1": 645161, "Investor 1": 6000000}},
     "..."]},
  "runway": {"cash": 1100000.0, "monthly_burn": 100000.0, "amount": 2000000.0, "months": 31.0,
-            "new_money_months": 20.0, "cells": ["Cash: Summary!B2", "Monthly burn: Summary!B3"], "missing": []},
+            "new_money_months": 20.0, "cells": ["Cash: Summary!B2", "Monthly burn: Summary!B3"], "missing": [], "choices": [], "other_currency": []},
  "price_per_share": 0.7207, "new_pool_shares": 664962,
  "notes": ["Investor stake = 2,000,000 / (8,000,000 + 2,000,000) = 20.00 % of post-money.", "..."],
  "modelling_choices": "text after 'Modelling choices' in the maths module docstring",
  "glossary": {"option_pool_post_pct": "Pool top-up: options for future hires are created before the new money comes in, so only the existing holders are diluted by them."}}
 ```
+`runway.other_currency`: `{metric, model, terms}` for cash or burn read in another currency than the terms. It is left out of the
+runway until the founder types the converted amount (`cash` / `monthly_burn` in the request). Nothing is converted.
 `off_rel` = |guess - maths| / |maths|; `far_off` = `round(off_rel, 2) >= 0.2`. Driver attribution failing never
 fails the reveal (drivers become `null`). The response is also written to the log (`maths`, `guess_gaps`).
 
@@ -453,6 +498,7 @@ needed. Answers `reading` while the deck is being read.
  "ai_calls": [{"provider": "groq", "model": "openai/gpt-oss-20b", "purpose": "terms", "prompt_tokens": 2310,
                "completion_tokens": 402, "ok": true, "error": ""}],
  "decision_count": 8,
+ "not_included": [{"title": "Cumulative dividends", "quote": "...", "page": 2, "can_change_payout": true}],
  "measured": {"clock": "server time, UTC", "started_at": "2026-12-18T09:12:40+00:00",
               "report_reached_at": "2026-12-18T09:31:55+00:00", "founder_minutes": 19.25,
               "steps": [{"step": "Files", "opened_at": "2026-12-18T09:12:01+00:00", "completed_at": "2026-12-18T09:12:40+00:00", "minutes": 0.65},
@@ -460,7 +506,7 @@ needed. Answers `reading` while the deck is being read.
               "actions": {"guesses_locked": 1, "term_document_ticks": 2, "term_own_ticks": 3, "term_values_edited": 0,
                           "decisions_conflict": 5, "decisions_clause": 4, "decisions_rejected": 1,
                           "reveal_runs": 1, "whatif_questions": 1, "whatif_runs": 1},
-              "founder_actions": 17, "mode": "no_llm", "source": "sample company", "ai_calls": 0,
+              "founder_actions": 17, "mode": "no_llm", "source": "sample company", "ai_calls": 0, "resumed": false,
               "note": "founder_minutes runs from the files being read to the report first opening. ..."},
  "feedback": null}
 ```
@@ -470,6 +516,8 @@ absolute `impact_20m` first (+ = the founder would get this much more with the s
 clauses without a cost. Post a choice to `/conflicts/decide` or `/clauses/decide` by `kind`, then refetch the report. An
 undecided point is never treated as accepted: it says "not decided yet" here, in the markdown ("Not decided yet") and in
 `log.json`.
+`not_included`: term-sheet clauses the maths does not use, found with fixed patterns (`extract.not_included`).
+`can_change_payout: true` = it could move the numbers above; the UI lists those first and the markdown names them all.
 `unchecked_terms`: terms with `checked_by` = "not checked by the founder" that have a value or were not found.
 
 `measured` is the built-in timer. The server stamps each step the first time it is opened and the first time it is
@@ -479,7 +527,8 @@ Report (done when feedback is sent). A step opened without a GET starts at the p
 `founder_minutes` = report first opened − files read: the time to a complete answer, not to every decision. `actions`
 counts what the server sees, refused inputs included (`decisions_rejected`, `term_confirm_rejected`, `uploads_rejected`,
 `guesses_rejected`). `founder_actions` is the sum of guesses_locked, term ticks/edits/not-in-document marks, decisions,
-what-if questions and runs. Nothing here leaves the session: there is no server-side aggregation.
+what-if questions and runs, and values picked from the model. After `POST /resume`, `resumed` is true, every time is `null` (the server cannot know how long
+the founder worked) and `actions` includes the replayed ones. Nothing here leaves the session: there is no server-side aggregation.
 `decisions` = `session.decisions_table` (the latest decision per conflict or clause). What-if entries are in the markdown
 and the log.
 `ai_calls` is empty in No-LLM mode ("No AI calls were made in this session: values were read by pattern matching.").

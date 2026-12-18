@@ -435,3 +435,58 @@ def test_every_quote_can_be_opened_on_its_page():
         assert " ".join(quote.split()) in " ".join(p["text"].split()), (doc, page, quote)
     err(api("GET", sid, "/documents/term/pages/99"), 404, "page_not_found")
     assert api("GET", sid, "/documents/model/pages/1").status_code == 422
+
+
+def own_model(*rows) -> str:
+    """The sample's documents with another model, up to the reveal."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.active.title = "Summary"
+    for row in rows:
+        wb.active.append(row)
+    out = io.BytesIO()
+    wb.save(out)
+    files = {k: (n, (SAMPLE / n).read_bytes()) for k, n in (("term", "term_sheet.pdf"), ("safe", "safe.pdf"),
+                                                            ("deck", "deck.pdf"), ("cap", "cap_table.csv"))}
+    sid = new_session()
+    assert api("POST", sid, "/files", files={**files, "model": ("m.xlsx", out.getvalue())}).status_code == 200
+    api("POST", sid, "/guesses", json={"holder": "Founder A", "dilution_pts": 8, "payout_20m": 7.5e6, "runway_months": 18})
+    assert api("POST", sid, "/terms/confirm", json=confirm_body(api("GET", sid, "/terms").json())).status_code == 200
+    return sid
+
+
+def test_founder_picks_the_cell_when_the_model_has_several():
+    sid = own_model(["", "Jan", "Feb", "Mar", "Total"], ["Cash", 1.1e6, 1.0e6, 0.9e6, 3.0e6],
+                    ["Monthly burn", 1e5, 1e5, 1e5, 3e5], ["ARR", 3e5, 3.2e5, 3.5e5, 9.7e5])
+    rv = api("POST", sid, "/reveal").json()
+    run = rv["runway"]
+    assert run["months"] is None and run["missing"] == [] and run["monthly_burn"] == 1e5
+    assert [(c["metric"], c["chosen_cell"], len(c["candidates"])) for c in run["choices"]] == [("cash", None, 3)]
+    assert rv["gaps"][1]["maths"] and api("GET", sid, "").json()["unlocked_step"] == 6  # nothing else waits
+    c = api("GET", sid, "/conflicts").json()
+    assert {"Cash", "Runway"} <= set(c["not_checked"]) and not {"Cash", "Runway"} & {i["subject"] for i in c["items"]}
+    arr = next(i for i in c["items"] if i["subject"] == "ARR")  # not asked, but said
+    assert arr["model_cell"] == "Summary!D4" and 'column "Mar"; the model also says 300,000 in Summary!B4 (Jan)' in arr["explanation"]
+
+    err(api("POST", sid, "/reveal", json={"cash_cell": "Summary!E2"}), 422, "validation")  # the Total
+    run = api("POST", sid, "/reveal", json={"cash_cell": "Summary!B2"}).json()["runway"]
+    assert run["months"] == pytest.approx(31) and run["choices"][0]["chosen_cell"] == "Summary!B2"
+    assert run["cells"] == ["Cash: Summary!B2 (Jan)", "Monthly burn: Summary!D3"]
+    assert api("POST", sid, "/reveal").json()["runway"]["months"] == pytest.approx(31)  # kept on the next visit
+    rw = next(i for i in api("GET", sid, "/conflicts").json()["items"] if i["subject"] == "Runway")
+    assert rw["model_value"] == pytest.approx(31) and rw["model_cell"].startswith("Summary!B2,")
+    assert api("POST", sid, "/conflicts/decide", json={"subject": "Runway", "choice": "model_right"}).status_code == 201
+    log = json.loads(api("GET", sid, "/report/log.json").content)
+    assert log["maths"]["runway_months"] == pytest.approx(31)
+    assert [(v["metric"], v["cell"], v["value"], v["column"]) for v in log["model_values"]] == [("cash", "Summary!B2", 1.1e6, "Jan")]
+
+    # a typed number works too, and a decision made on the old one no longer stands
+    run = api("POST", sid, "/reveal", json={"cash": 500_000}).json()["runway"]
+    assert run["months"] == pytest.approx(25) and run["choices"][0]["chosen_cell"] == "typed by you"
+    rw = next(i for i in api("GET", sid, "/conflicts").json()["items"] if i["subject"] == "Runway")
+    assert rw["decision"] is None and "typed by you" in rw["explanation"]
+
+
+def test_sample_model_is_not_asked_about():
+    rv = api("POST", through_terms(), "/reveal").json()
+    assert rv["runway"]["choices"] == [] and rv["runway"]["months"] == pytest.approx(31)

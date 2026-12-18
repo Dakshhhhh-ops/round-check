@@ -39,6 +39,7 @@ TERM_LABELS = {
     "liq_pref_multiple": "Liquidation preference (x invested)", "participating": "Participating preferred",
     "participation_cap_multiple": "Participation cap (x invested)", "anti_dilution": "Anti-dilution",
     "pro_rata": "Pro-rata rights", "mfn": "Most-favoured-nation (MFN) clause",
+    "senior_to_existing": "New investors are paid before earlier investors",
     "board_seats_investor": "Investor board seats", "founder_vesting_months": "Founder vesting (months)",
 }
 CHOICE_OPTS = {
@@ -46,7 +47,7 @@ CHOICE_OPTS = {
     "anti_dilution": {"broad_weighted": "Broad-based weighted average", "full_ratchet": "Full ratchet", "none": "None"},
 }
 SOURCE_LABELS = {"regex": "pattern matching", "llm": "an AI model", "founder": "you"}
-BOOL_KEYS = {"participating", "pro_rata", "mfn"}
+BOOL_KEYS = {"participating", "pro_rata", "mfn", "senior_to_existing"}
 INT_KEYS = {"board_seats_investor", "founder_vesting_months"}
 PCT_KEYS = {"discount", "option_pool_post_pct"}
 MULT_KEYS = {"liq_pref_multiple", "participation_cap_multiple"}
@@ -74,7 +75,7 @@ CLAUSE_KEYS = {"Liquidation preference": "liq_pref_multiple", "Participation": "
 TERM_GROUPS = {
     "Price and amount": ("instrument", "investment_amount", "valuation_cap", "discount", "pre_money_valuation",
                          "option_pool_post_pct"),
-    "Preference": ("liq_pref_multiple", "participating", "participation_cap_multiple"),
+    "Preference": ("liq_pref_multiple", "participating", "participation_cap_multiple", "senior_to_existing"),
     "Governance and rights": ("anti_dilution", "pro_rata", "mfn", "board_seats_investor", "founder_vesting_months"),
 }
 # What the maths (compute) and the clause cost lines read, by instrument: only these block when uncertain.
@@ -109,8 +110,8 @@ def needs(msg: str, **details) -> ApiError:
                                              "your document.", **details)
 
 
-def bad(msg: str, **details) -> ApiError:
-    return ApiError(422, "validation", msg, **details)
+def bad(msg: str, next_step: str = "", **details) -> ApiError:
+    return ApiError(422, "validation", msg, next_step, **details)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -137,7 +138,7 @@ def _same(a, b) -> bool:
 def clean(t: Term) -> bool:
     """Quote verified and the value read from it; a keyword-read yes/no or category keeps its own tick."""
     low = t.source == "regex" and (t.key in BOOL_KEYS or t.key in CHOICE_OPTS)
-    return t.status == "found" and bool(t.quote) and t.value is not None and not low
+    return t.status == "found" and bool(t.quote) and t.value is not None and not low and not t.note
 
 
 def instrument_of(t: dict) -> str:
@@ -206,7 +207,8 @@ TIMELINE = [("Files", "session_created", "files_read"), ("Your guesses", "guesse
 # what counts as one founder action the server can see
 FOUNDER_ACTIONS = ("guesses_locked", "term_document_ticks", "term_own_ticks", "term_values_edited",
                    "term_marked_not_in_document", "decisions_conflict", "decisions_clause", "decisions_whatif",
-                   "whatif_questions", "whatif_runs")
+                   "whatif_questions", "whatif_runs", "model_values_chosen")
+RUNWAY_INPUTS = ("cash", "monthly_burn")  # the two that move the runway: never guessed when the model has several
 REJECTED = ("validation", "bad_file", "file_too_large", "missing_file")
 
 
@@ -309,6 +311,14 @@ class Session:
         self.events: dict[str, float] = {"session_created": time.time()}
         self.actions: Counter = Counter()
         self.feedback: dict | None = None
+        self.currency = ""  # of the confirmed terms; "" = the documents do not say
+        # kept for web/backend/saved.py: what the founder sent, so a saved file can be replayed
+        self.confirm_input: dict | None = None
+        self.confirmed_at: str | None = None
+        self.reveals: list[tuple] = []  # (decisions made before it, time, what the founder sent) of each reveal
+        self.facts_read: list | None = None  # the model as read, before the founder picked another cell
+        self.wi_runs: list[tuple] = []  # (decisions made before it, question, plan) of each what-if run
+        self.resumed: str | None = None  # when the file this session continues from was saved
 
     # ---------------------------------------------------------------- measurement
     def mark(self, event: str):
@@ -321,7 +331,7 @@ class Session:
                 self.mark(event)
 
     def measured(self) -> dict:
-        ev, steps, prev = self.events, [], None
+        ev, steps, prev = {} if self.resumed else self.events, [], None  # a replay's times are not the founder's
         for name, opened, completed in TIMELINE:
             a, b = ev.get(opened, prev), ev.get(completed)
             steps.append({"step": name, "opened_at": iso(a), "completed_at": iso(b),
@@ -333,8 +343,10 @@ class Session:
                 "founder_minutes": round((end - start) / 60, 2) if start and end else None,
                 "steps": steps, "actions": acts, "founder_actions": sum(self.actions[k] for k in FOUNDER_ACTIONS),
                 "mode": self.effective_mode(), "source": self.docs and self.docs["source"],
-                "ai_calls": len(self.calls),
-                "note": "founder_minutes runs from the files being read to the report first opening. It includes "
+                "ai_calls": len(self.calls), "resumed": bool(self.resumed),
+                "note": "Continued from a saved file, so this is not a timed run. The actions include the ones "
+                        "replayed from the file." if self.resumed else
+                        "founder_minutes runs from the files being read to the report first opening. It includes "
                         "reading, thinking and any AI wait; it is measured by the server, not self-reported."}
 
     @step(opens="feedback_sent")
@@ -440,7 +452,7 @@ class Session:
         if not self.docs or not self.use_llm():
             return
         d, kw = self.docs, self.llm_kwargs()
-        if d["source"] == "sample company" and not kw["local_only"]:
+        if d["source"] == "sample company" and not kw["local_only"] and not self.resumed:  # a file only claims to be it
             kw["use_cache"] = True  # made-up, never changes: one AI answer serves every visitor and spares the free
             # quota (one sample run uses about a minute of Groq's). Uploaded documents are never cached.
         todo = {"term": ("term sheet", extract.extract_terms, d["term_pages"], self.terms),
@@ -640,6 +652,13 @@ class Session:
         found = {t.key: t for t in self.take(kind, lambda: self.without_ai(extract.extract_terms, pages, what))}
         return [found.get(k) or Term(k, None, status="not_found", source="regex") for k in keys]
 
+    def take_terms(self):
+        if self.docs["safe_pages"]:
+            self.safe_doc_terms = self.read_terms("safe", self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
+        self.terms = self.read_terms("term", self.docs["term_pages"], "term sheet", TERM_KEYS)
+        if senior := extract.seniority_term(self.docs["term_pages"]):  # shown only when the document says so
+            self.terms.append(senior)
+
     def missing_terms(self, terms: list[Term]) -> list[str]:
         inst = next((t.value for t in terms if t.key == "instrument"), None)
         try:
@@ -656,7 +675,6 @@ class Session:
             out.append(("safe", f["safe"], self.safe_doc_terms))
         return out
 
-    @step(opens="terms_opened")
     def page(self, doc: str, number: int) -> dict:
         """The text the quotes were checked against, so the founder can read around a quote."""
         self.require(2)
@@ -666,15 +684,14 @@ class Session:
         return {"filename": self.docs["files"].get(doc, ""), "page": number, "pages": len(pages),
                 "text": pages[number - 1]}
 
+    @step(opens="terms_opened")
     def terms_view(self) -> dict:
         self.require(2)
         self.mark("terms_opened")  # also while reading: the wait is part of this step
         if self.terms is None:
             if wait := self.reading("terms"):
                 return wait
-            if self.docs["safe_pages"]:
-                self.safe_doc_terms = self.read_terms("safe", self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
-            self.terms = self.read_terms("term", self.docs["term_pages"], "term sheet", TERM_KEYS)
+            self.take_terms()
         docs = []
         for kind, name, terms in self.doc_list():
             groups, money = [], self.money_keys(kind, {t.key: t.value for t in terms})
@@ -685,7 +702,7 @@ class Session:
                           "value": t.value, "quote": t.quote or "", "page": t.page, "status": t.status,
                           "source": t.source, "source_label": SOURCE_LABELS.get(t.source, t.source),
                           "document_tick_ok": clean(t), "moves_numbers": t.key in money,
-                          "safe_only": t.key in SAFE_ONLY, "glossary": GLOSSARY.get(t.key)}
+                          "safe_only": t.key in SAFE_ONLY, "note": t.note, "glossary": GLOSSARY.get(t.key)}
                          for t in terms if t.key in keys]
                 if cards:
                     groups.append({"name": gname, "terms": cards})
@@ -711,6 +728,9 @@ class Session:
         keys = set(MONEY_KEYS["safe" if instrument_of(v).startswith("safe") else "priced"])
         if not v.get("instrument"):
             keys |= {"valuation_cap", "pre_money_valuation"}  # they decide which instrument is calculated
+        if "senior_to_existing" in v and "pre_money_valuation" in keys and any(
+                h.cls in ("safe", "preferred") for h in self.docs["cap"]):  # otherwise nobody to be paid before
+            keys.add("senior_to_existing")
         if v.get("participating") and "participating" in keys:
             keys.add("participation_cap_multiple")
         return keys
@@ -763,6 +783,8 @@ class Session:
             raise bad(f"{total - len(unchecked)} of {total} terms reviewed: tick each document's values, and each "
                       "uncertain term that changes the numbers.", unchecked=unchecked)
 
+        self.check_currencies({kind: (name, terms, reviews[kind][0]) for kind, name, terms in self.doc_list()})
+
         def confirm(terms, values, by):
             out = []
             for t in terms:
@@ -770,16 +792,17 @@ class Session:
                 if by[t.key] == S.NOT_CHECKED:
                     out.append(replace(t))  # keeps found / not_found: nobody confirmed it
                 elif absent:
-                    out.append(Term(t.key, None, t.quote, t.page, "not_found", "founder"))
+                    out.append(replace(t, value=None, status="not_found", source="founder"))
                 elif _same(val, t.value):
-                    out.append(Term(t.key, val, t.quote, t.page, "confirmed", t.source))
+                    out.append(replace(t, status="confirmed"))
                 else:
-                    out.append(Term(t.key, val, t.quote, t.page, "edited", "founder"))
+                    out.append(replace(t, value=val, status="edited", source="founder", unit="", note=""))
             return out
 
         self.confirmed = confirm(self.terms, *reviews["term"][:2])
         self.safe_doc_confirmed = confirm(self.safe_doc_terms, *reviews["safe"][:2]) if "safe" in reviews else None
         at, files, ticked = S.now_iso(), self.docs["files"], []
+        self.confirm_input, self.confirmed_at = documents, at
         for kind, (values, by, _) in reviews.items():
             keys = [k for k, how in by.items() if how == "document tick"]
             if keys:
@@ -794,6 +817,23 @@ class Session:
                               for (name, ts), (_, by, _) in zip(self.confirmed_docs(), reviews.values()) for t in ts]}
         return self.terms_view()
 
+    def check_currencies(self, docs: dict):
+        """Refuse to add euros to dollars. A value the founder typed is taken as being in the currency of the others."""
+        seen = {}
+        for kind, (name, terms, values) in docs.items():
+            used = self.money_keys(kind, {k: x[0] for k, x in values.items()})
+            for t in terms:
+                if t.key in extract.MONEY_TERMS and t.key in used and t.unit and _same(values[t.key][0], t.value):
+                    seen.setdefault(t.unit, []).append(f"{TERM_LABELS[t.key].split(' (')[0]} ({name})")
+        if len(seen) > 1:
+            raise bad("These amounts are in different currencies, so they cannot go into one calculation: "
+                      + "; ".join(f"{cur}: {', '.join(what)}" for cur, what in seen.items()) + ".",
+                      "Change the values of one currency to the other, using the exchange rate in your deal.")
+        self.currency = next(iter(seen), "")
+        if self.currency not in ("", "EUR"):
+            self.note(f"Your documents are in {self.currency}. Round Check writes every amount with a € sign: read it as "
+                      f"{self.currency}. Nothing is converted.")
+
     def reopen_terms(self) -> dict:
         self.require(2)
         self.actions["terms_reopened"] += 1
@@ -801,7 +841,8 @@ class Session:
         self.conflicts = self.clauses = self.wi_plan = self.wi_rows = None
         if plan := self.reads.pop("plan", None):  # asked about the old terms
             plan.stop()
-        self.unchecked, self.clause_cost20 = [], {}
+        self.unchecked, self.clause_cost20, self.wi_runs = [], {}, []
+        self.reveals, self.facts_read = [], None  # a picked cell stays picked
         self.log = {**self.log, "terms": [], "maths": None, "decisions": []}
         return self.terms_view()
 
@@ -863,11 +904,20 @@ class Session:
             pool = _num(t.get("option_pool_post_pct"))
             liq = _num(t.get("liq_pref_multiple"))
 
+            # silent document: the new money is paid together with the most senior earlier investors
+            rank = max((h.seniority for h in cap if h.cls in ("safe", "preferred")), default=0.0)
+            if t.get("senior_to_existing"):
+                rank += 1
+                assumptions.append("The new investors are paid before earlier investors, as you confirmed.")
+            elif rank:
+                assumptions.append("The new investors are paid together with the most senior investors in your cap table. "
+                                   "The term sheet does not put them first.")
+
             def run(round_price):
                 conv = maths.convert_post_money_safes(base, earlier, round_price) if earlier else None
                 out = maths.priced_round(conv.post if conv else base, pre, amount, pool or 0.0,
                                          1.0 if liq is None else liq, bool(t.get("participating")),
-                                         _num(t.get("participation_cap_multiple")))
+                                         _num(t.get("participation_cap_multiple")), seniority=rank)
                 out.notes = (conv.notes if conv else []) + out.notes
                 return out
 
@@ -913,15 +963,55 @@ class Session:
                                           ("the cash already in the bank", runway)])
         return out
 
+    def foreign(self, f) -> bool:
+        """Is this cash or burn in another currency than the terms? Then it is asked for, never added up or converted."""
+        return f.metric in RUNWAY_INPUTS and bool(self.currency) and f.currency not in ("", "unknown", self.currency)
+
+    def model_values(self) -> list[dict]:
+        return [{"metric": f.metric, "value": f.value, "cell": f.cell, "label": f.label, "column": f.column,
+                 "currency": f.currency, "chosen_by": "founder",
+                 "other_cells": [c["cell"] for c in f.candidates if c["cell"] != f.cell]}
+                for f in self.docs["facts"] if f.chosen]
+
+    def choose_model_values(self, typed: dict, cells: dict, at: str):
+        """The founder's pick replaces the fact itself, so runway, conflicts and the log all use the same cell."""
+        facts, changed = [], []
+        for f in self.docs["facts"]:
+            cell, value = cells.get(f.metric), typed.get(f.metric)
+            new = f
+            if f.metric in RUNWAY_INPUTS and (f.candidates or self.foreign(f)):
+                if cell:
+                    c = next((c for c in f.candidates if c["cell"] == cell), None)
+                    if not c:
+                        raise bad(f"{cell} is not one of the {METRIC_LABELS[f.metric].lower()} values found in your model.")
+                    new = replace(f, chosen=True, **{k: c[k] for k in ("value", "cell", "label", "column", "currency")})
+                elif value is not None:
+                    new = replace(f, chosen=True, value=float(value), cell="typed by you", column="", currency="unknown")
+            facts.append(new)
+            if new != f:
+                changed.append(METRIC_LABELS[f.metric])
+        if not changed:
+            return
+        self.facts_read = self.facts_read or self.docs["facts"]
+        self.docs["facts"], self.conflicts = facts, None
+        self.actions["model_values_chosen"] += len(changed)
+        stale = (*changed, METRIC_LABELS["runway_months"])  # decided on the number that was just replaced
+        self.log = {**self.log, "model_values": self.model_values(), "decisions": [
+            {**d, "superseded_at": at} if d["kind"] == "conflict" and d["subject"].startswith(stale)
+            and "superseded_at" not in d else d for d in self.log["decisions"]]}
+
     @step(opens="reveal_opened")
-    def reveal(self, safe_caps: dict, cash_typed, burn_typed) -> dict:
+    def reveal(self, safe_caps: dict, cash_typed, burn_typed, cells: dict | None = None) -> dict:
         self.require(3)
+        typed = {"cash": cash_typed, "monthly_burn": burn_typed}
+        at, made = S.now_iso(), len(self.log["decisions"])
+        self.choose_model_values(typed, cells or {}, at)
         self.actions["reveal_runs"] += 1
         self.safe_caps.update({k: float(v) for k, v in (safe_caps or {}).items() if v})
         r = self.compute()
         res, g, f = r["res"], self.log["guesses"], r["facts"]
-        cash = f["cash"].value if "cash" in f else cash_typed
-        burn = f["monthly_burn"].value if "monthly_burn" in f else burn_typed
+        other = [m for m in RUNWAY_INPUTS if m in f and not f[m].ambiguous and self.foreign(f[m])]
+        cash, burn = ((None if f[m].ambiguous or m in other else f[m].value) if m in f else typed[m] for m in RUNWAY_INPUTS)
         runway = maths.runway_months(cash, r["amount"], burn) if cash is not None and burn else None
         r["runway_months"] = runway
         specs = [("dilution_pts", "Your dilution", "pts", g["dilution_pts"], r["dilution_pts"]),
@@ -965,13 +1055,22 @@ class Session:
                                                     for row in r["table"]]},
             "runway": {"cash": cash, "monthly_burn": burn, "amount": r["amount"], "months": runway,
                        "new_money_months": r["amount"] / burn if burn and r["amount"] else None,
-                       "cells": [f"{METRIC_LABELS[m]}: {f[m].cell}" for m in ("cash", "monthly_burn") if m in f],
-                       "missing": [m for m, v in (("cash", cash), ("monthly_burn", burn)) if v is None]},
+                       "cells": [f"{METRIC_LABELS[m]}: {f[m].cell}"
+                                 + (f" ({f[m].column})" if f[m].candidates and f[m].column else "")
+                                 for m in RUNWAY_INPUTS if m in f and not f[m].ambiguous and m not in other],
+                       "missing": [m for m in RUNWAY_INPUTS if m not in f and typed[m] is None],
+                       "other_currency": [{"metric": m, "model": f[m].currency, "terms": self.currency} for m in other],
+                       "choices": [{"metric": m, "candidates": f[m].candidates,
+                                    "chosen_cell": f[m].cell if f[m].chosen else None}
+                                   for m in RUNWAY_INPUTS if m in f and f[m].candidates]},
             "price_per_share": res.price_per_share, "new_pool_shares": res.new_pool_shares, "notes": res.notes,
             "modelling_choices": doc[1].split(":", 1)[-1].strip() if len(doc) == 2 else "",
             "glossary": gloss,
         }
         self.result, self.reveal_view = r, view
+        sent = {"safe_caps": dict(safe_caps or {}), **typed, **{f"{m}_cell": (cells or {}).get(m) for m in RUNWAY_INPUTS}}
+        if not self.reveals or self.reveals[-1][2] != sent:  # opening the page again sends the same
+            self.reveals.append((made, at, sent))
         self.clauses = None  # cost lines compare with this result
         self.log = {**self.log, "maths": {
             "instrument": r["instrument"], "holder": r["holder"], "dilution_pts": r["dilution_pts"],
@@ -1013,8 +1112,9 @@ class Session:
             self.still_reading("deck")
             self.claims = self.take("deck", lambda: self.without_ai(extract.extract_claims, self.docs["deck_pages"], "deck"))
         claims = self.claims
-        self.conflicts = reconcile.reconcile(claims, self.docs["facts"], self.confirmed)
-        self.unchecked = reconcile.unchecked(claims, self.docs["facts"], self.confirmed)
+        facts = [f for f in self.docs["facts"] if not (f.metric in RUNWAY_INPUTS and (f.ambiguous or self.foreign(f)))]  # not compared yet
+        self.conflicts = reconcile.reconcile(claims, facts, self.confirmed)
+        self.unchecked = reconcile.unchecked(claims, facts, self.confirmed)
         self.log = {**self.log, "not_checked": self.unchecked}
 
     def conflict_subjects(self) -> list[str]:
@@ -1193,6 +1293,7 @@ class Session:
         if not self.wi_plan.scenarios:
             raise bad("The plan has no scenario to calculate.", "Ask the question again with a term change.")
         self.wi_rows = W.run(self.wi_plan.scenarios, self.compute, self.result, self.result["holder"], EXITS)
+        self.wi_runs.append((len(self.log["decisions"]), self.wi_question, self.wi_plan))
         self.actions["whatif_runs"] += 1
         return self.results_view()
 
@@ -1251,6 +1352,7 @@ class Session:
         if self.claims is None and (wait := self.reading("deck")):
             return wait
         points = self.open_points()
+        self.log = {**self.log, "not_included": extract.not_included(self.docs["term_pages"], self.confirmed)}
         self.mark("points_opened")
         self.mark("report_reached")  # before measured() below, so the first report already has founder_minutes
         m, g = self.log.get("maths") or {}, self.log["guesses"]
@@ -1269,6 +1371,7 @@ class Session:
             "guess_gaps": [{**r, "main_driver": drivers.get(k)}
                            for r, k in zip(rows, ("dilution_pts", "payout_20m", "runway_months"))],
             "open_points": points,
+            "not_included": self.log["not_included"],
             "unchecked_terms": [t for t in self.term_rows() if t["checked_by"] == S.NOT_CHECKED],
             "decisions": [{"type": d["Type"], "item": d["Item"], "choice": d["Your choice"], "reason": d["Reason"],
                            "at": d["At (UTC)"]} for d in S.decisions_table(self.log)],
@@ -1313,7 +1416,8 @@ class Store:
             s = self.items.get(sid)
             if s is None:
                 raise ApiError(404, "session_not_found", "This session has expired or does not exist.",
-                               "Start again with the sample company or your files.")
+                               "Start again with the sample company or your files. If you have a saved "
+                               "file, choose “Continue from a saved file”.")
             self.items.move_to_end(sid)
             s.touched = time.time()
             return s

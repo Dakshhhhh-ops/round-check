@@ -1,7 +1,11 @@
+from dataclasses import asdict
+from datetime import date, datetime
+
 import openpyxl
 import pytest
 
 from roundcheck.parse import docx_pages, pdf_pages, read_model, to_number
+from roundcheck.types import Fact
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -72,3 +76,97 @@ def test_pdf_hidden_text_dropped(tmp_path):
     pdf.output(str(tmp_path / "h.pdf"))
     text = pdf_pages(tmp_path / "h.pdf")[0]
     assert "Visible cap" in text and "White" not in text and "Tiny" not in text
+
+
+TODAY = date(2026, 12, 18)
+
+
+def model(tmp_path, *rows, more=None, fmt=None):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Summary"
+    for row in rows:
+        ws.append(row)
+    for name, extra in (more or {}).items():
+        sheet = wb.create_sheet(name)
+        for row in extra:
+            sheet.append(row)
+    if fmt:
+        for row in ws.iter_rows(min_row=2, min_col=2):
+            for c in row:
+                c.number_format = fmt
+    wb.save(tmp_path / "m.xlsx")
+    return {f.metric: f for f in read_model(tmp_path / "m.xlsx", TODAY)}
+
+
+def cells(f):
+    return [c["cell"] for c in f.candidates]
+
+
+def test_total_column_is_never_the_value_and_undated_months_are_asked(tmp_path):
+    f = model(tmp_path, ["", "Jan", "Feb", "Mar", "Total"], ["Cash", 1.1e6, 1.0e6, 0.9e6, 3.0e6],
+              ["Monthly burn", 1e5, 1e5, 1e5, 3e5])
+    assert f["cash"].value == 0.9e6 and f["cash"].column == "Mar" and f["cash"].ambiguous
+    assert cells(f["cash"]) == ["Summary!B2", "Summary!C2", "Summary!D2"]
+    assert f["cash"].candidates[0] == {"value": 1.1e6, "cell": "Summary!B2", "label": "Cash", "column": "Jan",
+                                       "sheet": "Summary", "currency": "unknown"}
+    assert f["monthly_burn"].value == 1e5 and not f["monthly_burn"].ambiguous  # every month agrees
+    assert Fact(**asdict(f["cash"])) == f["cash"]  # plain data: survives a save file
+
+
+@pytest.mark.parametrize("last", ["FY2026", "Total 2026", "YTD", "Average", 2026, "2026"])
+def test_year_end_columns_are_dropped_when_there_are_months(tmp_path, last):
+    f = model(tmp_path, ["", datetime(2026, 10, 1), datetime(2026, 11, 30), last], ["Cash", 1.2e6, 1.1e6, 5e6])
+    assert (f["cash"].value, f["cash"].column, f["cash"].ambiguous) == (1.1e6, "Nov 2026", False)  # both months are over
+
+
+def test_two_sheets_that_disagree_are_asked_and_equal_ones_are_not(tmp_path):
+    rows = [["", "Value"], ["Cash", 1.1e6]]
+    f = model(tmp_path, *rows, more={"Bank": [["", "Value"], ["Cash balance", 0.8e6]]})
+    assert f["cash"].value == 1.1e6 and cells(f["cash"]) == ["Summary!B2", "Bank!B2"]
+    assert not model(tmp_path, *rows, more={"Bank": rows})["cash"].ambiguous
+
+
+@pytest.mark.parametrize("head,column,asked", [
+    (["Oct 2026", "Nov 2026", "Jan 2027"], "Nov 2026", True),        # runs past today, nothing marks the forecast
+    (["Jan 2027", "Nov 2026", "Oct 2026"], "Nov 2026", True),        # newest first
+    (["Nov 2026", "Oct 2026", "Sep 2026"], "Nov 2026", False),
+    (["Oct 2026 Actual", "Nov 2026 Actual", "Jan 2027 Forecast"], "Nov 2026 Actual", False),
+    (["Oct", "Nov", "Dec (forecast)"], "Nov", False),
+    (["Forecast Jan", "Feb", "Mar"], "Mar", True),                   # the mark may cover the columns after it
+    (["2025A", "2026E", "2027E"], "2025A", True),                    # a year's last month is not today
+    (["Current", "Target", "Budget"], "Current", False),
+    (["", "", ""], "", True),
+])
+def test_forecast_models(tmp_path, head, column, asked):
+    f = model(tmp_path, ["", *head], ["Cash", 3e6, 2e6, 1e6])["cash"]
+    assert (f.column, f.ambiguous) == (column, asked)
+
+
+def test_actual_and_year_rows_above_the_months_are_read(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in (["", "Actual", None, "Forecast"], ["", "Jan", "Feb", "Mar"], ["Cash", 3e6, 2e6, 1e6]):
+        ws.append(row)
+    ws.merge_cells("B1:C1")
+    wb.save(tmp_path / "a.xlsx")
+    f = read_model(tmp_path / "a.xlsx", TODAY)[0]
+    assert (f.value, f.column, f.ambiguous) == (2e6, "Feb Actual", False)
+    f = model(tmp_path, ["Cash plan", 2025, 2026, 2027], ["Cash", 3e6, 2e6, 1e6])["cash"]
+    assert (f.cell, f.column, f.ambiguous) == ("Summary!C2", "2026", True)  # row 1 holds headers, not cash
+
+
+@pytest.mark.parametrize("fmt,label,value,currency", [
+    ("$#,##0", "Cash", 1e6, "USD"), ("[$$-409]#,##0", "Cash", 1e6, "USD"), ("[$€-407]#,##0", "Cash", 1e6, "EUR"),
+    ("General", "Cash (USD)", 1e6, "USD"), ("General", "Cash (k€)", 1e3, "EUR"), ("General", "Cash", "£1,000,000", "GBP"),
+    ("[$-409]#,##0", "Cash", 1e6, "unknown"), ("General", "Cash EUR/USD", 1e6, "unknown"),
+])
+def test_currency(tmp_path, fmt, label, value, currency):
+    f = model(tmp_path, ["", "Value"], [label, value], fmt=fmt)["cash"]
+    assert (f.value, f.currency, f.ambiguous) == (1e6, currency, False)
+
+
+def test_single_values_never_ask_and_neighbours_are_not_mixed_in(tmp_path):
+    f = model(tmp_path, ["Metric", "Value"], ["Cash", 1.1e6, "Burn", 1e5], ["Net cash flow", -1e5], ["Burn multiple", 1.4])
+    assert f["cash"].value == 1.1e6 and f["monthly_burn"].value == 1e5  # two tables side by side
+    assert not any(x.ambiguous for x in f.values())

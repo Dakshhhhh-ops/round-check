@@ -77,6 +77,14 @@ def _mult(m):
     return float(m.group(1).replace(",", "."))
 
 
+_CURRENCIES = {"EUR": r"€|\bEUR\b|\beuros?\b", "USD": r"\$|\bUSD\b|\b(?:US )?dollars?\b",
+               "GBP": r"£|\bGBP\b|\bpounds?(?: sterling)?\b", "CHF": r"\bCHF\b|\bSwiss francs?\b"}
+
+
+def currencies(text: str) -> set[str]:
+    return {c for c, rx in _CURRENCIES.items() if re.search(rx, text or "", re.I)}
+
+
 def _money(m):
     v = to_number(m.group(1))
     return v if v is not None and v >= 1000 else None  # "(1)" or a year fragment is not an amount
@@ -99,6 +107,36 @@ def _const(v):
 
 def _rx(p):
     return re.compile(p, re.I)
+
+
+# "Participating" also names investors who take part in a later round (pay-to-play, pro rata). Those sentences say
+# nothing about what the investor is paid in a sale, so they never back the participation term.
+_OTHER_PARTICIPATION = re.compile(
+    r"pay[- ]to[- ]play|\bparticipating (?:investors?|holders?|purchasers?|parties|party|lenders?)\b"
+    r"|\b(?:take part|participat\w*)\s+(?:pro[- ]rata\s+|fully\s+)?in\s+(?:(?:a|an|any|the|all|such|each|its|their|that|this)\s+)?"
+    r"(?:\w+\s+){0,3}?(?:rounds?|financings?|offerings?|issuances?|issues?|fund ?rais\w*)\b", re.I)
+_PAYOUT_CLAUSE = re.compile(r"liquidat|\bliq\b|\bpref|pr[ée]f[ée]r|proceeds|remaining|residual|\bexit\b|\bsale\b", re.I)
+_SECOND_NUMBER_CLAUSE = re.compile(r"redempt|redeem|dividend|warrant|penalt|break[- ]?up|interest", re.I)
+
+
+def _sentence(text: str, a: int, b: int) -> str:
+    """The sentence around text[a:b], across line breaks."""
+    cuts = [x.end() for x in re.finditer(r"[.;!?](?=\s)", text[:a])]
+    tail = re.search(r"[.;!?](?=\s|$)", text[b:])
+    return text[cuts[-1] if cuts else 0:b + tail.end() if tail else len(text)]
+
+
+def right_clause(key: str, text: str, a: int, b: int) -> bool:
+    """False when text[a:b] sits in a clause about something else, however real the quote is."""
+    said = _sentence(text, a, b)
+    if key in ("participating", "participation_cap_multiple"):
+        # its own sentence, or the lines just above it (the clause heading), must be about the payout in a sale
+        row = text[text.rfind("\n", 0, a) + 1:b]
+        return not _OTHER_PARTICIPATION.search(said) and bool(
+            _PAYOUT_CLAUSE.search(text[max(0, a - 400):b + 120]) or re.match(r"\W*(?:\d+[.)]?\s*)?participation\b", row, re.I))
+    if key == "liq_pref_multiple":
+        return not (_SECOND_NUMBER_CLAUSE.search(said) and not re.search(r"liquidat|\bpref", said, re.I))
+    return True
 
 
 # key -> [(pattern, value from match)]; earlier patterns win, then earlier pages.
@@ -145,6 +183,10 @@ TERM_PATTERNS = {
     ],
     "participating": [
         (_rx(r"non[- ]?part(?:icipa(?:ting|tive|nte)|\.)"), _const(False)),
+        (_rx(r"\b(?:not|nor|no)\s+(?:be\s+|is\s+|are\s+)?(?:further\s+|fully\s+)?participat\w*"
+             r"|\b(?:not|nor)\b[^.;:]{0,30}?\bshares?\b[^.;:]{0,30}?\b(?:remaining|residual|left)\b"), _const(False)),
+        (_rx(r"\bparticipation\s*[:|]\s*(?:no|none|not applicable|n/a)\b(?! cap| limit)"), _const(False)),
+        (_rx(r"\bparticipation\s*[:|]\s*yes\b"), _const(True)),
         (_rx(r"(?<!non-)(?<!non )\b(?:fully )?participa(?:ting|tive|nte)\b"), _const(True)),
         (_rx(r"\bparticipates\b|\bshares?\s+(?:ratably\s+|pro rata\s+)?in\s+(?:the\s+)?(?:remaining|residual)"), _const(True)),  # "the Preferred participates with the Ordinary Shares"
     ],
@@ -363,7 +405,8 @@ def regex_terms(pages: list[str]) -> dict[str, Term]:
     found = {}
     for key, pats in TERM_PATTERNS.items():
         for rx, fn in pats:  # pattern priority first (e.g. "non-participating" before "participating"), then page
-            hit = next(((no, m) for no, p in enumerate(pages, 1) for m in [rx.search(p)] if m and fn(m) is not None), None)
+            hit = next(((no, m) for no, p in enumerate(pages, 1) for m in rx.finditer(p)
+                        if fn(m) is not None and right_clause(key, p, *m.span())), None)
             if hit:
                 no, m = hit
                 found[key] = Term(key, fn(m), quote=_context(m), page=no, source="regex")
@@ -426,6 +469,9 @@ def _accept_term(item, pages: list[str]) -> tuple[str | None, Term | None, str]:
         checked = _check_cell(key, value, item["quote"])
     else:
         quote = norm(item["quote"])
+        m = re.search(r"\s+".join(map(re.escape, quote.split())), pages[page - 1])
+        if m and not right_clause(key, pages[page - 1], *m.span()):
+            return key, None, f"your quote {quote[:120]!r} is from a clause about something else, not {key}"
         checked = _check_term(key, value, quote)
     if checked is None:
         return key, Term(key, None, status="not_found", source="llm"), \
@@ -465,7 +511,149 @@ def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None 
                         cited.add(int(item["page"]))
             _repair_terms(pages, terms, redo, cited, call_log, warnings, llm_kwargs)
     regex = regex_terms(pages)
-    return [terms.get(k) or regex.get(k) or Term(k, None, status="not_found", source="regex") for k in TERM_KEYS]
+    return add_units([terms.get(k) or regex.get(k) or Term(k, None, status="not_found", source="regex")
+                      for k in TERM_KEYS], pages)
+
+
+MONEY_TERMS = ("investment_amount", "valuation_cap", "pre_money_valuation")
+_POST = r"post[- ]?(?:money|closing|close|financing|investment|round)|\bpost\b|(?:after|following)\s+(?:the\s+)?(?:closing|investment|financing|round)"
+_PRE = r"pre[- ]?(?:money|closing|close|financing|investment)|(?:before|prior to)\s+(?:the\s+)?(?:closing|investment|financing|round)"
+
+
+def pool_basis(quote: str) -> str:
+    """"post" | "pre" | "": what the option-pool percentage is a percentage of. "10% of the post-money, included in
+    the pre-money valuation" is post: the words after "of" decide, then whichever basis is the only one named."""
+    of = re.search(PCT + r"\s*(?:\w+\s+){0,4}?(?:of|on)\s+[^.;]{0,60}?(" + _POST + "|" + _PRE + ")", quote, re.I)
+    near = re.search("(" + _POST + "|" + _PRE + r")\W+(?:\w+\W+){0,3}?(?:pool|ESOP)", quote, re.I)  # "a post-closing option pool of 15%"
+    said = of.group(2) if of else near.group(1) if near else quote
+    post, pre = re.search(_POST, said, re.I), re.search(_PRE, said, re.I)
+    return "post" if post and not pre else "pre" if pre and not post else ""
+
+
+def add_units(terms: list[Term], pages: list[str]) -> list[Term]:
+    """Currency for money terms (the quote's own, else the only one the document uses) and the option-pool basis.
+    A pool stated on the pre-money is restated on the post-money, which is what every later step reads."""
+    by = {t.key: t for t in terms}
+    doc = currencies("\n".join(pages))
+    for k in MONEY_TERMS:
+        t = by.get(k)
+        if t and t.value is not None:
+            own = currencies(t.quote)
+            t.unit = next(iter(own or doc)) if len(own or doc) == 1 else ""
+            if not t.unit and len(own or doc) > 1:
+                t.note = "The document uses more than one currency and this value does not say which one it is in."
+    pool = by.get("option_pool_post_pct")
+    if pool and pool.value is not None:
+        basis, pct = pool_basis(pool.quote), pool.value
+        amount, pre = (by[k].value if k in by else None for k in ("investment_amount", "pre_money_valuation"))
+        if basis == "pre" and amount and pre:
+            pool.value = round(pct * pre / (pre + amount), 6)
+            pool.note = (f"Your document says {pct * 100:g}% of the company before the investment. "
+                         f"That is {pool.value * 100:.3g}% after it, which is what we use.")
+        elif not basis:
+            pool.note = "Your document does not say if this is before or after the investment. We read it as after."
+        elif basis == "pre":
+            pool.note = "Your document gives this before the investment. Type the percentage after it."
+    return terms
+
+
+_SENIOR = re.compile(
+    r"\b(?:senior to|in priority to|ahead of|(?:prior(?: and in preference)?|in preference) to|before)\s+"
+    r"(?:(?:any|all|the|every|each)\s+)*(?:(?:payments?|distributions?)\s+to\s+)?(?:(?:the|holders of|any|all)\s+)*"
+    r"(?:other|existing|earlier|previous|prior|outstanding|series [a-z]+|preferred|safes?)\b(?!\s+(?:common|ordinary))", re.I)
+
+
+def seniority_term(pages: list[str]) -> Term | None:
+    """Whether the new money is paid before earlier investors; None when the document is silent."""
+    for no, p in enumerate(pages, 1):
+        for m in _SENIOR.finditer(p):
+            said = _sentence(p, *m.span())
+            if _PAYOUT_CLAUSE.search(said) and not re.search(r"pari[- ]?passu", said, re.I):
+                return Term("senior_to_existing", True, quote=norm(said), page=no, source="regex")
+    return None
+
+
+# ---------------------------------------------------------------- clauses Round Check does not calculate
+# (title, pattern, can it change what the founder is paid?)
+UNMODELLED = [
+    ("Cumulative dividends", r"(?<!non-)(?<!non )(?<!not )\bcumulative\b[^.]{0,60}dividend|dividends?[^.]{0,60}(?<!non-)(?<!non )(?<!not )(?:\bcumulative\b|\baccru\w+)|dividendes?[^.]{0,40}cumulatifs?", True),
+    ("Redemption", r"\bredemption\b|\bredeem\w*|put option|rachat des actions", True),
+    ("Warrants", r"\bwarrants?\b(?!\s+(?:that|and represent))|\bBSA\b(?![- ]AIR)", True),
+    ("Pay-to-play", r"pay[- ]to[- ]play|not participat\w+ in[^.]{0,60}(?:convert|lose|forfeit)", True),
+    ("Money paid in stages", r"\btranch\w*|\bmilestones?\b|second closing|subsequent closing", True),
+    ("Leaver terms", r"\b(?:good|bad) leaver|leaver\b|forfeit\w*|repurchased? at (?:nominal|cost|par)", True),
+    ("Management carve-out", r"carve[- ]?out plan|management (?:carve|incentive|bonus)[^.]{0,30}(?:sale|exit|plan)", True),
+    ("Fees paid by the company", r"(?:legal|advis\w+|due diligence|transaction|monitoring|arrangement)\s+(?:fees?|costs?|expenses)", True),
+    ("Founder salary or secondary sale", r"secondary (?:sale|purchase)|founder(?:s'|'s)? salar", True),
+    ("Super pro rata", r"super[- ]pro[- ]?rata", True),
+    ("Interest or maturity", r"(?<!no )\binterest (?:rate|of|at|accrues)\b|maturity date(?! (?:and|or) no)", True),
+    ("Drag-along", r"drag[- ]?along", False),
+    ("Tag-along", r"tag[- ]?along|co-sale", False),
+    ("Investor vetoes", r"protective provisions?|\bveto\b|consent of the (?:investors?|preferred|majority)|reserved matters", False),
+    ("Right of first refusal", r"right of first refusal|\bROFR\b|droit de pr[ée]emption sur les cessions", False),
+    ("Exclusivity", r"exclusivity|no[- ]shop", False),
+    ("Dividends", r"\bdividends?\b", False),
+]
+_UNREAD_MONEY = re.compile(r"liquidation preference|preference on|gets? its money back|pre[- ]money|valuation cap|option (?:pool|re)"
+                           r"|\bESOP\b|repurchase|par(?:ticipat)\w* (?:in|with) the (?:remaining|proceeds)", re.I)
+_NO_NEWS = re.compile(r"date|security|securities|issuer|company|investors?|parties|closing(?: date)?|governing law.*|confidential.*|signatures?|signed.*", re.I)
+_BULLET = r"^\s*(?:[•\-–*]\s*|\(?\d{1,2}(?:\.\d+)*[.)]?\s+|\(?[a-z][.)]\s+)?"
+_LABEL = re.compile(_BULLET + r"(?P<t>[A-ZÀ-Ý][^.:;|\n]{1,58}?)\s*[:|]\s*(?P<rest>.*)$")
+_NUMBERED = re.compile(r"^\s*\d{1,2}[.)]\s+(?P<t>[A-ZÀ-Ý][^.:;|\n]{1,40})\.\s+(?P<rest>.+)$")
+_BARE = re.compile(_BULLET + r"(?P<t>[A-ZÀ-Ý][^.:;|\n]{1,58})\s*$")
+
+
+def _clauses(page: str) -> list[tuple[str, str]]:
+    """(title, text) per clause: a short line without an ending dot, or "Title: text", starts a new one."""
+    out: list[list[str]] = []
+    for line in (page or "").splitlines():
+        if not line.strip():
+            continue
+        label, bare = _NUMBERED.match(line) or _LABEL.match(line), _BARE.match(line)
+        prev_open = out and out[-1][1] and not re.search(r"[.:;]\s*$", out[-1][1])  # a wrapped line, not a title
+        if label and len(label["t"].split()) <= 5 and not label["t"].startswith("The "):
+            out.append([label["t"].strip(), label["rest"].strip()])
+        elif bare and len(bare["t"].split()) <= 7 and not prev_open:
+            out.append([bare["t"].strip(), ""])
+        elif out:
+            out[-1][1] = f"{out[-1][1]} {line.strip()}".strip()
+        else:
+            out.append(["", line.strip()])
+    return [(t, x) for t, x in out if x]
+
+
+def not_included(pages: list[str], terms: list[Term]) -> list[dict]:
+    """Clauses no calculation reads: named ones anywhere in the text, then every clause no accepted quote came from.
+    Those that can change a payout come first. It finds wording; it does not judge the clause."""
+    quotes = [norm(t.quote) for t in terms if t.quote and t.value is not None]
+    heads = [f"{t} " for p in pages for t, _ in _clauses(p) if t]
+    found, taken = [], set()
+    for title, rx, pays in UNMODELLED:
+        if title == "Dividends" and any(f["title"] == "Cumulative dividends" for f in found):
+            continue
+        for no, p in enumerate(pages, 1):
+            m = next((m for m in re.finditer(rx, p or "", re.I)
+                      if title != "Dividends" or not re.search(r"liquidat|unpaid dividends", _sentence(p, *m.span()), re.I)), None)
+            if m:
+                said = norm(_sentence(p, *m.span()))
+                said = next((said[len(h):] for h in heads if said.startswith(h)), said)  # the heading above it
+                taken.add((no, said))
+                if len(said) < 25:  # "Dividends." is only the heading: show the sentence after it
+                    said = norm(_sentence(p, m.start(), min(len(p), m.end() + 4)))
+                found.append({"title": title, "quote": said[:400], "page": no, "can_change_payout": pays})
+                break
+    for no, p in enumerate(pages, 1):
+        for title, text in _clauses(p):
+            text = norm(text)
+            whole = norm(f"{title} {text}")
+            if len(text) < 25 or _NO_NEWS.fullmatch(title) or any(q in whole or q in norm(f"{title}: {text}") or text in q for q in quotes):
+                continue
+            if any(n == no and (s in whole or s in norm(f"{title}: {text}") or text in s) for n, s in taken):
+                continue
+            # a price or preference clause nobody could read is the one the founder most needs to see
+            found.append({"title": title or text[:50], "quote": text[:400], "page": no,
+                          "can_change_payout": bool(_UNREAD_MONEY.search(whole))})
+    return sorted(found, key=lambda f: not f["can_change_payout"])
 
 
 def expected_missing(terms: list[Term], instrument: str | None = None) -> list[str]:

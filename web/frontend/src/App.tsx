@@ -28,9 +28,13 @@ const providerName = (p: string) => (p === "cache" ? "saved AI answer for the sa
 // which AI provider failed and what took over: one plain sentence, the rest one click away
 const isProviderNote = (n: string) => /^AI reading of /.test(n) || /^Reading the .*; used (the next provider|pattern matching)\.$/.test(n);
 
-async function openSession(): Promise<Snapshot> {
+async function openSession(onExpired: (e: ApiError) => void): Promise<Snapshot> {
   if (session.get()) {
-    try { return await api.snapshot(); } catch (e) { if (asApiError(e).code !== "session_not_found") throw e; }
+    try { return await api.snapshot(); } catch (x) {
+      const e = asApiError(x);
+      if (e.code !== "session_not_found") throw e;
+      onExpired(e);
+    }
   }
   const s = await api.createSession();
   session.set(s.session_id);
@@ -41,7 +45,8 @@ export function App() {
   const [route, setRoute] = useState(parse);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const [dialog, setDialog] = useState<"" | "help" | "log" | "settings">("");
+  const [dialog, setDialog] = useState<"" | "help" | "log" | "settings" | "save">("");
+  const [expired, setExpired] = useState<ApiError | null>(null); // the earlier session is gone: say so on the first page
   const [calls, setCalls] = useState<AiCall[]>([]);
 
   useEffect(() => {
@@ -52,7 +57,7 @@ export function App() {
 
   const boot = useCallback(async () => {
     setError(null);
-    try { setSnap(await openSession()); } catch (e) { setError(asApiError(e)); }
+    try { setSnap(await openSession(setExpired)); } catch (e) { setError(asApiError(e)); }
   }, []);
   useEffect(() => { boot(); }, [boot]);
 
@@ -63,7 +68,7 @@ export function App() {
   const startOver = async () => {
     if (!confirm("Start over? This clears your files, guesses and decisions.")) return;
     try { await api.deleteSession(); } catch { /* already gone is fine */ }
-    session.clear(); setCalls([]); setSnap(null); go(0);
+    session.clear(); setExpired(null); setCalls([]); setSnap(null); go(0);
     await boot();
   };
 
@@ -74,7 +79,7 @@ export function App() {
 
   const props: PageProps | null = snap && { snap, refresh, go };
   const page = props && [
-    <FilesPage {...props} openHelp={() => setDialog("help")} />, <GuessesPage {...props} />, <TermsPage {...props} />, <RevealPage {...props} />, <ReportPage {...props} onCalls={setCalls} />,
+    <FilesPage {...props} onResumed={(s) => go(unlockedOf(s))} openHelp={() => setDialog("help")} />, <GuessesPage {...props} />, <TermsPage {...props} />, <RevealPage {...props} />, <ReportPage {...props} onCalls={setCalls} />,
   ][step];
   const usage = snap?.ai_usage;
   const noAi = !!usage?.calls && usage.providers.join() === "none"; // AI was tried and nothing answered
@@ -86,12 +91,13 @@ export function App() {
     <AppShell mode={noAi ? "no_llm" : snap?.settings.mode ?? null} onHelp={() => setDialog("help")} menu={[
       { label: "Settings", onClick: () => setDialog("settings") },
       { label: "AI log", onClick: () => setDialog("log") },
-      ...(snap?.files ? [{ label: "Start over", onClick: startOver }] : []),
+      ...(snap?.files ? [{ label: "Save and finish later", onClick: () => setDialog("save") }, { label: "Start over", onClick: startOver }] : []),
     ]}>
       {error && <Failure error={error} onRetry={boot} />}
       {!snap && !error && <Loading>Opening Round Check…</Loading>}
       {snap && <>
         {snap.files && <Stepper current={step} unlocked={unlocked} onGo={go} />}
+        {expired && !snap.files && <p className="note" role="status">{expired.message} {expired.next_step}</p>}
         {warnings.length > 0 && <div className="note" role="status"><ul>{warnings.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
         {aiNotes.length > 0 && fellBack && <div className="note" role="status">
           <p>{noAi ? "AI did not read your documents" : "AI did not read everything"}, so we matched text patterns instead. The calculations are the same. Compare each value with its quote.</p>
@@ -105,6 +111,11 @@ export function App() {
         <HowItWorks step={step} />
       </Dialog>
       <Dialog open={dialog === "settings" && !!snap} title="Settings" onClose={() => setDialog("")}>{snap && <SettingsForm settings={snap.settings} onSaved={refresh} />}</Dialog>
+      <Dialog open={dialog === "save"} title="Save and finish later" onClose={() => setDialog("")}>
+        <p>The file contains the text of your documents, so keep it private.</p>
+        <p>To go on later, open Round Check and choose “Continue from a saved file” on the first page.</p>
+        <a className="btn btn-primary" href={api.saveUrl()} download>Download my saved file</a>
+      </Dialog>
       <Dialog open={dialog === "log"} title="AI log" onClose={() => setDialog("")}>
         {aiNotes.length > 0 && <ul>{aiNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
         {!usage?.calls ? <p>No AI was used in this session. Values were found by matching text patterns, and every number was calculated by code.</p> : <>

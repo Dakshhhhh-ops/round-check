@@ -150,6 +150,7 @@ export function TermsPage({ refresh, go }: PageProps) {
                   <div className="eye-text">
                     <h3>{termLabel(t.label)}: <span>{e.nid ? "not in the document" : fmtTerm(t, e.value)}</span></h3>
                     <p className="muted">{TERM_PLAIN[t.key]}</p>
+                    {t.note && <p className="why">{t.note}</p>}
                     <p><Quote t={t} />{t.page && t.quote && <> <Source named doc={d.doc} page={t.page} quote={t.quote} /></>}</p>
                   </div>
                   {editing === id ? editor(d, t) : (

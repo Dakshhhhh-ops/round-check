@@ -17,6 +17,7 @@ from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response  # noqa: E402
 
+from web.backend import saved  # noqa: E402
 from web.backend import schemas as M  # noqa: E402
 from web.backend.flow import CAP_TEMPLATE, MAX_MB, ApiError, Store  # noqa: E402
 
@@ -112,6 +113,19 @@ async def upload(sid: str, term: UploadFile | None = File(None), model: UploadFi
     return await run_in_threadpool(run, sid, lambda s: s.read_docs(files, "your files"))  # parsing blocks
 
 
+# ---------------------------------------------------------------- save and finish later
+@app.get("/api/sessions/{sid}/save")
+def save_session(sid: str):
+    return Response(run(sid, saved.save), media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="round-check-saved.json"'})
+
+
+@app.post("/api/sessions/{sid}/resume", response_model=M.SessionSnapshot)
+async def resume_session(sid: str, file: UploadFile = File()):
+    data = (await _read(file) or ("", b""))[1]
+    return await run_in_threadpool(run, sid, lambda s: saved.resume(s, data))  # parsing and the maths block
+
+
 # ---------------------------------------------------------------- step 1-3
 @app.get("/api/sessions/{sid}/guesses", response_model=M.GuessesView)
 def get_guesses(sid: str):
@@ -152,7 +166,8 @@ def reopen_terms(sid: str):
 @app.post("/api/sessions/{sid}/reveal", response_model=M.RevealResponse)
 def reveal(sid: str, body: M.RevealRequest | None = None):
     body = body or M.RevealRequest()
-    return run(sid, lambda s: s.reveal(body.safe_caps, body.cash, body.monthly_burn))
+    return run(sid, lambda s: s.reveal(body.safe_caps, body.cash, body.monthly_burn,
+                                       {"cash": body.cash_cell, "monthly_burn": body.monthly_burn_cell}))
 
 
 # ---------------------------------------------------------------- step 4-5

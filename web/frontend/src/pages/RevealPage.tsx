@@ -1,14 +1,39 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { api, type ApiError, type RevealRequest, type RevealResponse } from "../api";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { api, type ApiError, type ModelChoice, type RevealRequest, type RevealResponse, type RunwayInput } from "../api";
 import { Button } from "../components/Button";
 import { Details, TableScroll } from "../components/Details";
 import { GuessVsMaths, fmtUnit } from "../components/GuessVsMaths";
-import { formatEur } from "../components/Money";
+import { formatEur, formatMoney } from "../components/Money";
 import { asApiError } from "../useLoad";
 import { Failure, Loading, PageHead, type PageProps } from "./common";
 
 const LABEL = { dilution_pts: "You give up", payout_20m: "You take home at a €20M sale", runway_months: "The money lasts" } as const;
 const PART = { dilution_pts: "pts", payout_20m: "EUR", runway_months: "months" } as const;
+
+const PICK = { cash: "How much cash do you have today?", monthly_burn: "How much do you spend per month now, net?" } as const;
+const SHOWN = 6;
+
+/** One click per value found in the model. */
+function PickValue({ choice, busy, onPick }: { choice: ModelChoice; busy: boolean; onPick: (cell: string) => void }) {
+  const [all, setAll] = useState(false);
+  const { candidates, chosen_cell: chosen, metric } = choice;
+  const rows = new Set(candidates.map((c) => c.label)).size > 1;
+  const shown = candidates.filter((c, i) => all || i < SHOWN || c.cell === chosen);
+  return (
+    <div className="field">
+      <h3 id={`pick-${metric}`}>{PICK[metric]}</h3>
+      <p className="muted">Your model has more than one value. Pick the right one, or type it below.</p>
+      <div className="choices" role="group" aria-labelledby={`pick-${metric}`} aria-busy={busy}>
+        {shown.map((c) => (
+          <button key={c.cell} type="button" aria-pressed={c.cell === chosen} onClick={() => { if (!busy && c.cell !== chosen) onPick(c.cell); }}>
+            {[formatMoney(c.value, c.currency), rows && c.label, c.column, c.cell].filter(Boolean).join(", ")}
+          </button>
+        ))}
+      </div>
+      {shown.length < candidates.length && <button type="button" className="link" onClick={() => setAll(true)}>Show all {candidates.length} values</button>}
+    </div>
+  );
+}
 
 export function RevealPage({ refresh, go }: PageProps) {
   const [data, setData] = useState<RevealResponse | null>(null);
@@ -31,6 +56,11 @@ export function RevealPage({ refresh, go }: PageProps) {
       <div className="input-unit"><input id={id} type="number" inputMode="decimal" min={0} step="any" value={typed[id] ?? ""} onChange={(e) => setTyped((x) => ({ ...x, [id]: e.target.value }))} /><span className="muted">EUR</span></div>
     </div>
   );
+  // what is typed for the other value goes along: the server does not keep a value the model lacks
+  const pick = (metric: RunwayInput, cell: string) => {
+    setTyped((x) => ({ ...x, [metric]: "" }));
+    run({ cash: num("cash"), monthly_burn: num("monthly_burn"), [metric]: null, [`${metric}_cell`]: cell });
+  };
   const num = (id: string) => (typed[id] ? Number(typed[id]) : null);
   const send = (e: FormEvent) => {
     e.preventDefault();
@@ -52,6 +82,8 @@ export function RevealPage({ refresh, go }: PageProps) {
   );
 
   const r = data.runway;
+  const open = r.choices.filter((c) => c.chosen_cell === null);
+  const asks = (m: RunwayInput) => r.missing.includes(m) || r.other_currency.some((o) => o.metric === m) || r.choices.some((c) => c.metric === m);
   const top = Math.max(...data.waterfall.rows.map((w) => w.payouts[data.holder] ?? 0), 1);
   const holders = data.ownership.map((o) => o.holder);
   return (
@@ -63,11 +95,18 @@ export function RevealPage({ refresh, go }: PageProps) {
       </div>
       {data.example_note && <p className="muted">{data.example_note}</p>}
       {error && <Failure error={error} />}
-      {r.missing.length > 0 && (
+      {(r.missing.length > 0 || r.choices.length > 0 || r.other_currency.length > 0) && (
         <form className="form" onSubmit={send}>
-          <p>Your model does not say {r.missing.map((m) => (m === "cash" ? "how much cash you have" : "how much you spend a month")).join(" or ")}. Add it to see how long the money lasts.</p>
-          {r.missing.includes("cash") && ask("cash", "Cash in the bank")}
-          {r.missing.includes("monthly_burn") && ask("monthly_burn", "Money spent per month, net")}
+          {r.missing.length > 0 && <p>Your model does not say {r.missing.map((m) => (m === "cash" ? "how much cash you have" : "how much you spend a month")).join(" or ")}. Add it to see how long the money lasts.</p>}
+          {r.other_currency.map((o) => <p key={o.metric}>In your model, {o.metric === "cash" ? "cash" : "monthly spend"} is in {o.model}, but your term sheet is in {o.terms}. We do not convert currencies. Type the amount in {o.terms}.</p>)}
+          {open.length > 0 && <p>We need your answer to work out how long the money lasts. Everything else is ready.</p>}
+          {(["cash", "monthly_burn"] as const).filter(asks).map((m) => {
+            const choice = r.choices.find((c) => c.metric === m);
+            return <Fragment key={m}>
+              {choice && <PickValue choice={choice} busy={busy} onPick={(cell) => pick(m, cell)} />}
+              {ask(m, choice ? `Another amount for ${m === "cash" ? "cash" : "monthly spend"}` : m === "cash" ? "Cash in the bank" : "Money spent per month, net")}
+            </Fragment>;
+          })}
           <Button type="submit" variant="secondary" loading={busy}>Update</Button>
         </form>
       )}
@@ -92,7 +131,7 @@ export function RevealPage({ refresh, go }: PageProps) {
           </TableScroll>
         </Details>
         <Details summary="How long the money lasts">
-          {r.months === null ? <p>Not enough information in the model yet.</p> : <>
+          {r.months === null ? <p>{open.length > 0 ? "Not calculated yet: pick the right value from your model above." : "Not enough information in the model yet."}</p> : <>
             <p>({formatEur(r.cash ?? 0)} cash + {formatEur(r.amount ?? 0)} new money) ÷ {formatEur(r.monthly_burn ?? 0)} spent a month = <strong>{+r.months.toFixed(1)} months</strong>.{r.new_money_months !== null && <> The new money alone lasts {+r.new_money_months.toFixed(1)} months.</>}</p>
             <p className="muted">From your model. {r.cells.join(", ")}.</p></>}
         </Details>

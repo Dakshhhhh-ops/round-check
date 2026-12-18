@@ -12,7 +12,8 @@ Modelling choices (shown to the founder via RoundResult.notes where relevant):
 - SAFE holders are converted to shares before the priced round. They count in the pre-money fully diluted
   shares and become preferred (1x non-participating on the amount paid unless set otherwise).
 - Waterfall: the unallocated option pool gets nothing; payouts go to issued shares only.
-  Preferences are paid pari passu, non-cumulative. Non-participating preferred and capped
+  Preferences are paid most senior first (cap table column "seniority"; equal numbers are paid together,
+  pari passu, which is what we assume when nothing is stated), non-cumulative. Non-participating preferred and capped
   participating preferred convert to common when that pays more (iterated until stable).
 """
 from __future__ import annotations
@@ -105,7 +106,7 @@ def convert_post_money_safe(cap: list[Holder], amount, valuation_cap, discount=0
 
 
 def priced_round(cap, pre_money, amount, pool_post_pct, liq_pref_multiple=1.0, participating=False,
-                 participation_cap_multiple=None, investor_name="Investor 1") -> RoundResult:
+                 participation_cap_multiple=None, investor_name="Investor 1", seniority=0.0) -> RoundResult:
     if pre_money <= 0 or amount <= 0:
         raise ValueError("pre-money and amount must be positive")
     for h in cap:
@@ -148,7 +149,8 @@ def priced_round(cap, pre_money, amount, pool_post_pct, liq_pref_multiple=1.0, p
             post.append(pool)
         pool.shares += new_pool
     post.append(Holder(investor_name, "preferred", inv_shares, invested=amount, liq_pref_multiple=liq_pref_multiple,
-                       participating=participating, participation_cap_multiple=participation_cap_multiple))
+                       participating=participating, participation_cap_multiple=participation_cap_multiple,
+                       seniority=seniority))
     before, after = _ownership(cap), _ownership(post)
     for name in before:
         notes.append(f"{name}: {_pct(before[name])} before, {_pct(after[name])} after.")
@@ -159,11 +161,14 @@ def _payouts(holders: list[Holder], exit_value: float, converted: set[int]) -> d
     pay = {i: 0.0 for i in range(len(holders))}
     prefs = {i: h.invested * h.liq_pref_multiple for i, h in enumerate(holders)
              if h.liq_pref_multiple > 0 and h.invested > 0 and i not in converted}
-    claims = sum(prefs.values())
-    paid = min(exit_value, claims)
-    for i, c in prefs.items():
-        pay[i] = paid * c / claims
-    remaining = exit_value - paid
+    remaining = exit_value
+    for rank in sorted({holders[i].seniority for i in prefs}, reverse=True):  # senior first; one rank shares pro rata
+        tier = {i: c for i, c in prefs.items() if holders[i].seniority == rank}
+        claims = sum(tier.values())
+        paid = min(remaining, claims)
+        for i, c in tier.items():
+            pay[i] = paid * c / claims
+        remaining -= paid
     # Remainder goes pro rata to common, converted preferred and participating preferred.
     sharers = {i for i, h in enumerate(holders) if i not in prefs or h.participating}
     while remaining > 1e-9 and sharers:
