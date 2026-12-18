@@ -311,6 +311,7 @@ class Session:
         self.events: dict[str, float] = {"session_created": time.time()}
         self.actions: Counter = Counter()
         self.feedback: dict | None = None
+        self.currency = ""  # of the confirmed terms; "" = the documents do not say
 
     # ---------------------------------------------------------------- measurement
     def mark(self, event: str):
@@ -948,13 +949,17 @@ class Session:
                                           ("the cash already in the bank", runway)])
         return out
 
+    def foreign(self, f) -> bool:
+        """Is this cash or burn in another currency than the terms? Then it is asked for, never added up or converted."""
+        return f.metric in RUNWAY_INPUTS and bool(self.currency) and f.currency not in ("", "unknown", self.currency)
+
     def choose_model_values(self, typed: dict, cells: dict):
         """The founder's pick replaces the fact itself, so runway, conflicts and the log all use the same cell."""
         facts, changed = [], []
         for f in self.docs["facts"]:
             cell, value = cells.get(f.metric), typed.get(f.metric)
             new = f
-            if f.metric in RUNWAY_INPUTS and f.candidates:
+            if f.metric in RUNWAY_INPUTS and (f.candidates or self.foreign(f)):
                 if cell:
                     c = next((c for c in f.candidates if c["cell"] == cell), None)
                     if not c:
@@ -987,7 +992,8 @@ class Session:
         self.safe_caps.update({k: float(v) for k, v in (safe_caps or {}).items() if v})
         r = self.compute()
         res, g, f = r["res"], self.log["guesses"], r["facts"]
-        cash, burn = ((None if f[m].ambiguous else f[m].value) if m in f else typed[m] for m in RUNWAY_INPUTS)
+        other = [m for m in RUNWAY_INPUTS if m in f and not f[m].ambiguous and self.foreign(f[m])]
+        cash, burn = ((None if f[m].ambiguous or m in other else f[m].value) if m in f else typed[m] for m in RUNWAY_INPUTS)
         runway = maths.runway_months(cash, r["amount"], burn) if cash is not None and burn else None
         r["runway_months"] = runway
         specs = [("dilution_pts", "Your dilution", "pts", g["dilution_pts"], r["dilution_pts"]),
@@ -1033,8 +1039,9 @@ class Session:
                        "new_money_months": r["amount"] / burn if burn and r["amount"] else None,
                        "cells": [f"{METRIC_LABELS[m]}: {f[m].cell}"
                                  + (f" ({f[m].column})" if f[m].candidates and f[m].column else "")
-                                 for m in RUNWAY_INPUTS if m in f and not f[m].ambiguous],
+                                 for m in RUNWAY_INPUTS if m in f and not f[m].ambiguous and m not in other],
                        "missing": [m for m in RUNWAY_INPUTS if m not in f and typed[m] is None],
+                       "other_currency": [{"metric": m, "model": f[m].currency, "terms": self.currency} for m in other],
                        "choices": [{"metric": m, "candidates": f[m].candidates,
                                     "chosen_cell": f[m].cell if f[m].chosen else None}
                                    for m in RUNWAY_INPUTS if m in f and f[m].candidates]},
@@ -1084,7 +1091,7 @@ class Session:
             self.still_reading("deck")
             self.claims = self.take("deck", lambda: self.without_ai(extract.extract_claims, self.docs["deck_pages"], "deck"))
         claims = self.claims
-        facts = [f for f in self.docs["facts"] if not (f.metric in RUNWAY_INPUTS and f.ambiguous)]  # not compared yet
+        facts = [f for f in self.docs["facts"] if not (f.metric in RUNWAY_INPUTS and (f.ambiguous or self.foreign(f)))]  # not compared yet
         self.conflicts = reconcile.reconcile(claims, facts, self.confirmed)
         self.unchecked = reconcile.unchecked(claims, facts, self.confirmed)
         self.log = {**self.log, "not_checked": self.unchecked}

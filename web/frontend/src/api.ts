@@ -64,7 +64,7 @@ export type RevealResponse = {
   gaps: Gap[]; assumptions: string[];
   ownership: { holder: string; before_pct: number; after_pct: number; change_pts: number }[];
   waterfall: { exits: number[]; rows: { exit: number; payouts: Record<string, number> }[] };
-  runway: { cash: number | null; monthly_burn: number | null; amount: number | null; months: number | null; new_money_months: number | null; cells: string[]; missing: RunwayInput[]; choices: ModelChoice[] };
+  runway: { cash: number | null; monthly_burn: number | null; amount: number | null; months: number | null; new_money_months: number | null; cells: string[]; missing: RunwayInput[]; choices: ModelChoice[]; other_currency: { metric: RunwayInput; model: string; terms: string }[] };
   price_per_share: number | null; new_pool_shares: number; notes: string[]; modelling_choices: string; glossary: Record<string, string>;
 };
 

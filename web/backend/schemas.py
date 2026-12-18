@@ -268,6 +268,12 @@ class ModelChoice(Model):
     chosen_cell: Optional[str]
 
 
+class OtherCurrency(Model):
+    metric: Literal["cash", "monthly_burn"]
+    model: str
+    terms: str
+
+
 class Runway(Model):
     cash: Optional[float]
     monthly_burn: Optional[float]
@@ -277,6 +283,7 @@ class Runway(Model):
     cells: list[str]
     missing: list[Literal["cash", "monthly_burn"]]
     choices: list[ModelChoice] = Field(default_factory=list)
+    other_currency: list[OtherCurrency] = Field(default_factory=list)  # the founder types the converted amount
 
 
 class RevealResponse(Model):

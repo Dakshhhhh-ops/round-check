@@ -295,12 +295,14 @@ Response (sample company, priced round, Angel 1 SAFE converting, No-LLM):
     {"exit": 20000000, "payouts": {"Founder A": 6677419, "Founder B": 6677419, "ESOP": 0, "Angel 1": 645161, "Investor 1": 6000000}},
     "..."]},
  "runway": {"cash": 1100000.0, "monthly_burn": 100000.0, "amount": 2000000.0, "months": 31.0,
-            "new_money_months": 20.0, "cells": ["Cash: Summary!B2", "Monthly burn: Summary!B3"], "missing": [], "choices": []},
+            "new_money_months": 20.0, "cells": ["Cash: Summary!B2", "Monthly burn: Summary!B3"], "missing": [], "choices": [], "other_currency": []},
  "price_per_share": 0.7207, "new_pool_shares": 664962,
  "notes": ["Investor stake = 2,000,000 / (8,000,000 + 2,000,000) = 20.00 % of post-money.", "..."],
  "modelling_choices": "text after 'Modelling choices' in the maths module docstring",
  "glossary": {"option_pool_post_pct": "Pool top-up: options for future hires are created before the new money comes in, so only the existing holders are diluted by them."}}
 ```
+`runway.other_currency`: `{metric, model, terms}` for cash or burn read in another currency than the terms. It is left out of the
+runway until the founder types the converted amount (`cash` / `monthly_burn` in the request). Nothing is converted.
 `off_rel` = |guess - maths| / |maths|; `far_off` = `round(off_rel, 2) >= 0.2`. Driver attribution failing never
 fails the reveal (drivers become `null`). The response is also written to the log (`maths`, `guess_gaps`).
 

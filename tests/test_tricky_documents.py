@@ -189,3 +189,16 @@ def test_the_sample_report_lists_what_it_leaves_out():
     r = s.report()
     assert [c["title"] for c in r["not_included"] if c["can_change_payout"]] == ["Leaver terms"]
     assert "## Clauses not included in these numbers" in r["negotiate_markdown"]
+
+
+def test_a_model_in_another_currency_is_asked_for_not_added_up():
+    from dataclasses import replace
+    s = app_session(PRICED + REST)
+    s.docs["facts"] = [replace(f, currency="USD") if f.metric in ("cash", "monthly_burn") else f for f in s.docs["facts"]]
+    confirm(s)
+    run = s.reveal({}, None, None)["runway"]
+    assert run["months"] is None and run["cells"] == []
+    assert run["other_currency"] == [{"metric": m, "model": "USD", "terms": "EUR"} for m in ("cash", "monthly_burn")]
+    run = s.reveal({}, 500_000, 100_000)["runway"]
+    assert run["months"] == pytest.approx(25) and run["other_currency"] == []
+    assert s.reveal({}, None, None)["runway"]["months"] == pytest.approx(25)  # kept when the page is opened again

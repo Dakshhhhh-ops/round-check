@@ -83,7 +83,7 @@ export function RevealPage({ refresh, go }: PageProps) {
 
   const r = data.runway;
   const open = r.choices.filter((c) => c.chosen_cell === null);
-  const asks = (m: RunwayInput) => r.missing.includes(m) || r.choices.some((c) => c.metric === m);
+  const asks = (m: RunwayInput) => r.missing.includes(m) || r.other_currency.some((o) => o.metric === m) || r.choices.some((c) => c.metric === m);
   const top = Math.max(...data.waterfall.rows.map((w) => w.payouts[data.holder] ?? 0), 1);
   const holders = data.ownership.map((o) => o.holder);
   return (
@@ -95,9 +95,10 @@ export function RevealPage({ refresh, go }: PageProps) {
       </div>
       {data.example_note && <p className="muted">{data.example_note}</p>}
       {error && <Failure error={error} />}
-      {(r.missing.length > 0 || r.choices.length > 0) && (
+      {(r.missing.length > 0 || r.choices.length > 0 || r.other_currency.length > 0) && (
         <form className="form" onSubmit={send}>
           {r.missing.length > 0 && <p>Your model does not say {r.missing.map((m) => (m === "cash" ? "how much cash you have" : "how much you spend a month")).join(" or ")}. Add it to see how long the money lasts.</p>}
+          {r.other_currency.map((o) => <p key={o.metric}>In your model, {o.metric === "cash" ? "cash" : "monthly spend"} is in {o.model}, but your term sheet is in {o.terms}. We do not convert currencies. Type the amount in {o.terms}.</p>)}
           {open.length > 0 && <p>We need your answer to work out how long the money lasts. Everything else is ready.</p>}
           {(["cash", "monthly_burn"] as const).filter(asks).map((m) => {
             const choice = r.choices.find((c) => c.metric === m);
