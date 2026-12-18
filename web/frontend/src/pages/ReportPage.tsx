@@ -22,9 +22,11 @@ const ClauseList = ({ items }: { items: LeftOut }) => (
 function Headline({ r }: { r: ReportView }) {
   const sm = r.summary, d = Math.round(sm.standard_terms_delta_20m ?? 0);
   const rest = sm.not_costed.length ? ` We could not put a price on: ${sm.not_costed.join(", ")}.` : "";
+  const left = r.not_included.filter((c) => c.can_change_payout).length;
+  const warn = left ? ` Your term sheet also has ${left} clause${left === 1 ? "" : "s"} we cannot calculate: see “Not included in these numbers” below.` : "";
   if (d > 0) return <PageHead title={<>Unusual clauses cost you <strong>{formatEur(d)}</strong></>} lede={`That is how much more ${r.holder} would take home at a €20 million sale with the usual terms.${rest}`} />;
-  if (d < 0) return <PageHead title={<>These terms are worth <strong>{formatEur(-d)}</strong> more to you than the usual ones</>} lede={`For ${r.holder}, at a €20 million sale.${rest}`} />;
-  return <PageHead title={sm.differing_clauses ? "The unusual clauses cost you nothing at a €20M sale" : "Every clause we checked is standard"} lede={sm.differing_clauses ? `${sm.differing_clauses} still differ from the usual terms and may matter in other cases.${rest}` : "Nothing here costs you more than the usual terms."} />;
+  if (d < 0) return <PageHead title={<>These terms are worth <strong>{formatEur(-d)}</strong> more to you than the usual ones</>} lede={`For ${r.holder}, at a €20 million sale.${rest}${warn}`} />;
+  return <PageHead title={sm.differing_clauses ? "The unusual clauses cost you nothing at a €20M sale" : left ? "The clauses we can calculate are standard" : "Every clause we checked is standard"} lede={sm.differing_clauses ? `${sm.differing_clauses} still differ from the usual terms and may matter in other cases.${rest}${warn}` : warn.trim() || "Nothing here costs you more than the usual terms."} />;
 }
 
 type Props = PageProps & { onCalls: (c: AiCall[]) => void };

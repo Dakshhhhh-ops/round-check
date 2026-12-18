@@ -568,7 +568,7 @@ def test_boolean_from_label_and_negation():
     assert get(False, "Participation: No.") is False
     assert get(True, "Participation: Yes, alongside the common.") is True
     # wrong polarity, or a quote that does not name the key: not accepted
-    assert get(True, "Participation: No.") is None
+    assert get(True, "Participation: No.") is False  # the quote is read, not the label the model gave it
     key, t, why = _first({"key": "participating", "value": False, "quote": "MFN clause applies to the holder.", "page": 1}, pages)
     assert key == "participating" and t is None and why
 
