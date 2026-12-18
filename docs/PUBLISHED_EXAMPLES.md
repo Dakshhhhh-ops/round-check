@@ -20,8 +20,12 @@ The published numbers are rounded. YC prints prices to 4 decimals and computes s
 | 9 | Same, participating with a 2x cap | CRV | investor $8M / $10M; common $12M / $40M | same | yes |
 | 10 | Offer A: 2x participating at $25M post, $30M exit | CRV | investor $14M; common $16M | same | yes |
 | 11 | Offer B: 1x non-participating at $20M post, $30M exit | CRV | investor $7.5M; common $22.5M | same | yes |
+| 12 | $5M seed, $15M Series A, $40M Series B at 1x, $50M exit, newest investor paid first | CRV | Series B $40M, Series A $10M, seed and common nothing | same | yes |
+| 13 | Same, all rounds equal (pari passu) | CRV | the $10M shortfall is spread across all three rounds (no split printed) | seed $4.17M, A $12.5M, B $33.33M, common nothing | yes |
 
-10 of 11 match. The one that does not, #6, is a documented approximation, not a bug.
+CRV gives no share counts for 12 and 13, so the tests use counts of our own. They do not matter below the $60M stack.
+
+12 of 13 match. The one that does not, #6, is a documented approximation, not a bug.
 
 ## The fix found by example 5
 
@@ -39,5 +43,4 @@ A pre-money SAFE's price depends on the option-pool increase of the round it con
 ## Not modelled
 
 - **Pro rata purchases.** In YC's examples Investor B also buys 10 % of the new shares under its side letter (9.06 % in YC's table). Round Check treats the new money as one investor and reports a SAFE holder's converted shares only (6.56 % in YC's own share counts).
-- **Senior preference stacks.** CRV's seniority examples (Series B paid before Series A) need a seniority order. Round Check pays preferences pari passu, so those examples are not reproduced.
 - **Trados.** CRV's Trados figures ($57.9M preference, $52.2M to the preferred at a $60M sale) do not give the share counts needed to rerun them.

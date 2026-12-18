@@ -59,6 +59,7 @@ Every non-2xx response has the same shape. `message` is written for the founder 
 | 409 | `already_locked` | files already read / guesses already locked / terms already confirmed |
 | 409 | `stale_plan` | what-if run with a `plan_id` that is not the latest plan |
 | 422 | `validation` | a required reason is missing, too short or reused (text from `session.validate_reason`), bad cell ref ("Name the model cell to fix, like Summary!C7."), unknown choice, guess out of range, term that still needs a tick (`details.unchecked`: labels with the file name), plan not confirmed or with no scenario, unknown decision subject |
+| 422 | `validation` | the documents use different currencies (nothing is converted); `message` names each amount and its currency |
 | 422 | `needs_input` | the maths needs a value: missing term ("The maths needs: Pre-money valuation (EUR). Go back to Confirm terms, re-open them and type the value from your document.") or a SAFE cap (`details.safe_cap_holders`) |
 | 422 | `mode_unavailable` | `local` mode requested while Ollama is not running |
 | 500 | `internal` | anything else: "Something went wrong on this step (KeyError). Your guesses and decisions are kept. Try again, switch on No-LLM mode, or start over with the sample." |
@@ -116,6 +117,8 @@ creates a new session.
   (names only, e.g. `["groq"]`).
 - Changing the mode or a key while documents are being read drops that read and starts it again with the new setting
   (none in `no_llm`). Values already shown stay as they are.
+
+The cap-table CSV may have an optional `seniority` column (a number; higher is paid first, empty = 0, equal = pari passu).
 
 `GET /api/cap-template.csv` → `text/csv` attachment `cap_table_template.csv` (`CAP_TEMPLATE` in `flow.py`).
 
@@ -198,6 +201,9 @@ Check this page yourself.").
   MFN, board seats, vesting...) never blocks; show it as "not checked" and let the founder tick it if they want.
   `moves_numbers` is computed for the extracted values. If the founder changes `instrument` or `participating`, the
   server works it out again on confirm: use `details.unchecked` from the 422 to show what is still open.
+- `note`: why a value found by the reader still needs the founder's eye (a pool stated on the pre-money and restated
+  post-money, a currency other than the euro), else `""`. A card with a note never gets the document tick.
+- `senior_to_existing` appears only when the term sheet says it and the cap table has earlier investors.
 - `groups` is only a layout for the cards; there is no tick per group.
 - `safe_only` (valuation cap, discount, MFN): when the instrument the founder sets is `priced` and the term was not
   found, the frontend shows it as "N/A for a priced round" and does not need a tick.
@@ -453,6 +459,7 @@ needed. Answers `reading` while the deck is being read.
  "ai_calls": [{"provider": "groq", "model": "openai/gpt-oss-20b", "purpose": "terms", "prompt_tokens": 2310,
                "completion_tokens": 402, "ok": true, "error": ""}],
  "decision_count": 8,
+ "not_included": [{"title": "Cumulative dividends", "quote": "...", "page": 2, "can_change_payout": true}],
  "measured": {"clock": "server time, UTC", "started_at": "2026-12-18T09:12:40+00:00",
               "report_reached_at": "2026-12-18T09:31:55+00:00", "founder_minutes": 19.25,
               "steps": [{"step": "Files", "opened_at": "2026-12-18T09:12:01+00:00", "completed_at": "2026-12-18T09:12:40+00:00", "minutes": 0.65},
@@ -470,6 +477,8 @@ absolute `impact_20m` first (+ = the founder would get this much more with the s
 clauses without a cost. Post a choice to `/conflicts/decide` or `/clauses/decide` by `kind`, then refetch the report. An
 undecided point is never treated as accepted: it says "not decided yet" here, in the markdown ("Not decided yet") and in
 `log.json`.
+`not_included`: term-sheet clauses the maths does not use, found with fixed patterns (`extract.not_included`).
+`can_change_payout: true` = it could move the numbers above; the UI lists those first and the markdown names them all.
 `unchecked_terms`: terms with `checked_by` = "not checked by the founder" that have a value or were not found.
 
 `measured` is the built-in timer. The server stamps each step the first time it is opened and the first time it is
