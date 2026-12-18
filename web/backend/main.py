@@ -17,6 +17,7 @@ from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response  # noqa: E402
 
+from web.backend import saved  # noqa: E402
 from web.backend import schemas as M  # noqa: E402
 from web.backend.flow import CAP_TEMPLATE, MAX_MB, ApiError, Store  # noqa: E402
 
@@ -110,6 +111,19 @@ async def upload(sid: str, term: UploadFile | None = File(None), model: UploadFi
     files = {"term": await _read(term), "safe": await _read(safe), "model": await _read(model),
              "deck": await _read(deck), "cap": await _read(cap)}
     return await run_in_threadpool(run, sid, lambda s: s.read_docs(files, "your files"))  # parsing blocks
+
+
+# ---------------------------------------------------------------- save and finish later
+@app.get("/api/sessions/{sid}/save")
+def save_session(sid: str):
+    return Response(run(sid, saved.save), media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="round-check-saved.json"'})
+
+
+@app.post("/api/sessions/{sid}/resume", response_model=M.SessionSnapshot)
+async def resume_session(sid: str, file: UploadFile = File()):
+    data = (await _read(file) or ("", b""))[1]
+    return await run_in_threadpool(run, sid, lambda s: saved.resume(s, data))  # parsing and the maths block
 
 
 # ---------------------------------------------------------------- step 1-3

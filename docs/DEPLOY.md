@@ -81,7 +81,7 @@ Put the URL in `docs/DEVPOST.md` ("Live app") and in the README's "Try it" line.
 **One worker, sessions in memory.** Each founder's progress lives in the server's memory (`web/backend/flow.py`, `Store`). Nothing is written to disk. That means:
 
 - Run **one** uvicorn worker (the image does). With more workers, a request can land on a worker that does not know the session.
-- A restart, redeploy or sleep drops every session. The founder sees "This session has expired or does not exist" and starts again with the sample or their files.
+- A restart, redeploy or sleep drops every session. The founder sees "This session has expired or does not exist" and starts again with the sample or their files, or continues from the file they downloaded with "Save and finish later" in the menu.
 - At most 200 sessions are kept, and a session idle for 2 hours is dropped.
 
 This is a deliberate demo shortcut (marked `shortcut:` in the code); move sessions to a shared store before running more than one worker.
