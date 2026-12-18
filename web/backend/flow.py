@@ -656,7 +656,6 @@ class Session:
             out.append(("safe", f["safe"], self.safe_doc_terms))
         return out
 
-    @step(opens="terms_opened")
     def page(self, doc: str, number: int) -> dict:
         """The text the quotes were checked against, so the founder can read around a quote."""
         self.require(2)
@@ -666,6 +665,7 @@ class Session:
         return {"filename": self.docs["files"].get(doc, ""), "page": number, "pages": len(pages),
                 "text": pages[number - 1]}
 
+    @step(opens="terms_opened")
     def terms_view(self) -> dict:
         self.require(2)
         self.mark("terms_opened")  # also while reading: the wait is part of this step
