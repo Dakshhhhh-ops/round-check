@@ -141,6 +141,7 @@ pre { margin: 0; padding: 18px; border-radius: var(--r); background: var(--soft)
 .eye li[data-done="true"] { border-color: var(--line); background: none; }
 .eye-text { flex: 1 1 420px; min-width: 0; display: grid; gap: 4px; }
 .eye h3 span { color: var(--blue); }
+.why { font-weight: 600; }
 .terms { width: 100%; border-collapse: collapse; }
 .terms th, .terms td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .terms thead th { padding-block: 6px; color: var(--muted); font-size: 15px; font-weight: 400; }

@@ -39,6 +39,7 @@ TERM_LABELS = {
     "liq_pref_multiple": "Liquidation preference (x invested)", "participating": "Participating preferred",
     "participation_cap_multiple": "Participation cap (x invested)", "anti_dilution": "Anti-dilution",
     "pro_rata": "Pro-rata rights", "mfn": "Most-favoured-nation (MFN) clause",
+    "senior_to_existing": "New investors are paid before earlier investors",
     "board_seats_investor": "Investor board seats", "founder_vesting_months": "Founder vesting (months)",
 }
 CHOICE_OPTS = {
@@ -46,7 +47,7 @@ CHOICE_OPTS = {
     "anti_dilution": {"broad_weighted": "Broad-based weighted average", "full_ratchet": "Full ratchet", "none": "None"},
 }
 SOURCE_LABELS = {"regex": "pattern matching", "llm": "an AI model", "founder": "you"}
-BOOL_KEYS = {"participating", "pro_rata", "mfn"}
+BOOL_KEYS = {"participating", "pro_rata", "mfn", "senior_to_existing"}
 INT_KEYS = {"board_seats_investor", "founder_vesting_months"}
 PCT_KEYS = {"discount", "option_pool_post_pct"}
 MULT_KEYS = {"liq_pref_multiple", "participation_cap_multiple"}
@@ -74,7 +75,7 @@ CLAUSE_KEYS = {"Liquidation preference": "liq_pref_multiple", "Participation": "
 TERM_GROUPS = {
     "Price and amount": ("instrument", "investment_amount", "valuation_cap", "discount", "pre_money_valuation",
                          "option_pool_post_pct"),
-    "Preference": ("liq_pref_multiple", "participating", "participation_cap_multiple"),
+    "Preference": ("liq_pref_multiple", "participating", "participation_cap_multiple", "senior_to_existing"),
     "Governance and rights": ("anti_dilution", "pro_rata", "mfn", "board_seats_investor", "founder_vesting_months"),
 }
 # What the maths (compute) and the clause cost lines read, by instrument: only these block when uncertain.
@@ -109,8 +110,8 @@ def needs(msg: str, **details) -> ApiError:
                                              "your document.", **details)
 
 
-def bad(msg: str, **details) -> ApiError:
-    return ApiError(422, "validation", msg, **details)
+def bad(msg: str, next_step: str = "", **details) -> ApiError:
+    return ApiError(422, "validation", msg, next_step, **details)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -137,7 +138,7 @@ def _same(a, b) -> bool:
 def clean(t: Term) -> bool:
     """Quote verified and the value read from it; a keyword-read yes/no or category keeps its own tick."""
     low = t.source == "regex" and (t.key in BOOL_KEYS or t.key in CHOICE_OPTS)
-    return t.status == "found" and bool(t.quote) and t.value is not None and not low
+    return t.status == "found" and bool(t.quote) and t.value is not None and not low and not t.note
 
 
 def instrument_of(t: dict) -> str:
@@ -675,6 +676,8 @@ class Session:
             if self.docs["safe_pages"]:
                 self.safe_doc_terms = self.read_terms("safe", self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
             self.terms = self.read_terms("term", self.docs["term_pages"], "term sheet", TERM_KEYS)
+            if senior := extract.seniority_term(self.docs["term_pages"]):  # shown only when the document says so
+                self.terms.append(senior)
         docs = []
         for kind, name, terms in self.doc_list():
             groups, money = [], self.money_keys(kind, {t.key: t.value for t in terms})
@@ -685,7 +688,7 @@ class Session:
                           "value": t.value, "quote": t.quote or "", "page": t.page, "status": t.status,
                           "source": t.source, "source_label": SOURCE_LABELS.get(t.source, t.source),
                           "document_tick_ok": clean(t), "moves_numbers": t.key in money,
-                          "safe_only": t.key in SAFE_ONLY, "glossary": GLOSSARY.get(t.key)}
+                          "safe_only": t.key in SAFE_ONLY, "note": t.note, "glossary": GLOSSARY.get(t.key)}
                          for t in terms if t.key in keys]
                 if cards:
                     groups.append({"name": gname, "terms": cards})
@@ -711,6 +714,9 @@ class Session:
         keys = set(MONEY_KEYS["safe" if instrument_of(v).startswith("safe") else "priced"])
         if not v.get("instrument"):
             keys |= {"valuation_cap", "pre_money_valuation"}  # they decide which instrument is calculated
+        if "senior_to_existing" in v and "pre_money_valuation" in keys and any(
+                h.cls in ("safe", "preferred") for h in self.docs["cap"]):  # otherwise nobody to be paid before
+            keys.add("senior_to_existing")
         if v.get("participating") and "participating" in keys:
             keys.add("participation_cap_multiple")
         return keys
@@ -763,6 +769,8 @@ class Session:
             raise bad(f"{total - len(unchecked)} of {total} terms reviewed: tick each document's values, and each "
                       "uncertain term that changes the numbers.", unchecked=unchecked)
 
+        self.check_currencies({kind: (name, terms, reviews[kind][0]) for kind, name, terms in self.doc_list()})
+
         def confirm(terms, values, by):
             out = []
             for t in terms:
@@ -770,11 +778,11 @@ class Session:
                 if by[t.key] == S.NOT_CHECKED:
                     out.append(replace(t))  # keeps found / not_found: nobody confirmed it
                 elif absent:
-                    out.append(Term(t.key, None, t.quote, t.page, "not_found", "founder"))
+                    out.append(replace(t, value=None, status="not_found", source="founder"))
                 elif _same(val, t.value):
-                    out.append(Term(t.key, val, t.quote, t.page, "confirmed", t.source))
+                    out.append(replace(t, status="confirmed"))
                 else:
-                    out.append(Term(t.key, val, t.quote, t.page, "edited", "founder"))
+                    out.append(replace(t, value=val, status="edited", source="founder", unit="", note=""))
             return out
 
         self.confirmed = confirm(self.terms, *reviews["term"][:2])
@@ -793,6 +801,23 @@ class Session:
                                "confirmed_at": None if by[t.key] == S.NOT_CHECKED else at, "checked_by": by[t.key]}
                               for (name, ts), (_, by, _) in zip(self.confirmed_docs(), reviews.values()) for t in ts]}
         return self.terms_view()
+
+    def check_currencies(self, docs: dict):
+        """Refuse to add euros to dollars. A value the founder typed is taken as being in the currency of the others."""
+        seen = {}
+        for kind, (name, terms, values) in docs.items():
+            used = self.money_keys(kind, {k: x[0] for k, x in values.items()})
+            for t in terms:
+                if t.key in extract.MONEY_TERMS and t.key in used and t.unit and _same(values[t.key][0], t.value):
+                    seen.setdefault(t.unit, []).append(f"{TERM_LABELS[t.key].split(' (')[0]} ({name})")
+        if len(seen) > 1:
+            raise bad("These amounts are in different currencies, so they cannot go into one calculation: "
+                      + "; ".join(f"{cur}: {', '.join(what)}" for cur, what in seen.items()) + ".",
+                      "Change the values of one currency to the other, using the exchange rate in your deal.")
+        self.currency = next(iter(seen), "")
+        if self.currency not in ("", "EUR"):
+            self.note(f"Your documents are in {self.currency}. Round Check writes every amount with a € sign: read it as "
+                      f"{self.currency}. Nothing is converted.")
 
     def reopen_terms(self) -> dict:
         self.require(2)
@@ -863,11 +888,20 @@ class Session:
             pool = _num(t.get("option_pool_post_pct"))
             liq = _num(t.get("liq_pref_multiple"))
 
+            # silent document: the new money is paid together with the most senior earlier investors
+            rank = max((h.seniority for h in cap if h.cls in ("safe", "preferred")), default=0.0)
+            if t.get("senior_to_existing"):
+                rank += 1
+                assumptions.append("The new investors are paid before earlier investors, as you confirmed.")
+            elif rank:
+                assumptions.append("The new investors are paid together with the most senior investors in your cap table. "
+                                   "The term sheet does not put them first.")
+
             def run(round_price):
                 conv = maths.convert_post_money_safes(base, earlier, round_price) if earlier else None
                 out = maths.priced_round(conv.post if conv else base, pre, amount, pool or 0.0,
                                          1.0 if liq is None else liq, bool(t.get("participating")),
-                                         _num(t.get("participation_cap_multiple")))
+                                         _num(t.get("participation_cap_multiple")), seniority=rank)
                 out.notes = (conv.notes if conv else []) + out.notes
                 return out
 
@@ -1251,6 +1285,7 @@ class Session:
         if self.claims is None and (wait := self.reading("deck")):
             return wait
         points = self.open_points()
+        self.log = {**self.log, "not_included": extract.not_included(self.docs["term_pages"], self.confirmed)}
         self.mark("points_opened")
         self.mark("report_reached")  # before measured() below, so the first report already has founder_minutes
         m, g = self.log.get("maths") or {}, self.log["guesses"]
@@ -1269,6 +1304,7 @@ class Session:
             "guess_gaps": [{**r, "main_driver": drivers.get(k)}
                            for r, k in zip(rows, ("dilution_pts", "payout_20m", "runway_months"))],
             "open_points": points,
+            "not_included": self.log["not_included"],
             "unchecked_terms": [t for t in self.term_rows() if t["checked_by"] == S.NOT_CHECKED],
             "decisions": [{"type": d["Type"], "item": d["Item"], "choice": d["Your choice"], "reason": d["Reason"],
                            "at": d["At (UTC)"]} for d in S.decisions_table(self.log)],

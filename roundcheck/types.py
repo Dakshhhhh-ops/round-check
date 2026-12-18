@@ -30,6 +30,8 @@ class Term:
     page: Optional[int] = None     # 1-based page
     status: Literal["found", "not_found", "confirmed", "edited"] = "found"
     source: Literal["llm", "regex", "founder"] = "llm"
+    unit: str = ""                 # money: "EUR" | "USD" | "GBP" | "CHF"; "" = the document does not say
+    note: str = ""                 # why this value needs the founder's own check, in plain words; "" = nothing unusual
 
 
 # ---------- cap table ----------
@@ -42,6 +44,7 @@ class Holder:
     liq_pref_multiple: float = 0.0
     participating: bool = False
     participation_cap_multiple: Optional[float] = None
+    seniority: float = 0.0         # higher = preference paid earlier; equal = paid together (pari passu)
 
 
 @dataclass

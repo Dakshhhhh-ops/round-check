@@ -569,7 +569,8 @@ def test_boolean_from_label_and_negation():
     assert get(True, "Participation: Yes, alongside the common.") is True
     # wrong polarity, or a quote that does not name the key: not accepted
     assert get(True, "Participation: No.") is None
-    assert get(False, "MFN clause applies to the holder.") is None
+    key, t, why = _first({"key": "participating", "value": False, "quote": "MFN clause applies to the holder.", "page": 1}, pages)
+    assert key == "participating" and t is None and why
 
 
 def test_word_numbers_years_and_zero_seats():

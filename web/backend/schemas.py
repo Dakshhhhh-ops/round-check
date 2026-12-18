@@ -156,6 +156,7 @@ class TermCard(Model):
     document_tick_ok: bool
     moves_numbers: bool
     safe_only: bool
+    note: str = ""  # why this value needs its own check
     glossary: Optional[str] = None
 
 
@@ -530,12 +531,20 @@ class Feedback(FeedbackIn):
     submitted_at: str
 
 
+class LeftOutClause(Model):
+    title: str
+    quote: str
+    page: int
+    can_change_payout: bool
+
+
 class ReportView(Model):
     status: Literal["ready"] = "ready"
     holder: str
     summary: ReportSummary
     guess_gaps: list[ReportGap]
     open_points: list[OpenPoint]
+    not_included: list[LeftOutClause]
     unchecked_terms: list[ConfirmedTermRow]
     decisions: list[DecisionRow]
     negotiate_markdown: str

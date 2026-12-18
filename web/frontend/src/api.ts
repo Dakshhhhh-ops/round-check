@@ -33,7 +33,7 @@ export type TermStatus = "found" | "not_found" | "confirmed" | "edited";
 export type TermCard = {
   key: string; label: string; input: "choice" | "bool" | "int" | "pct" | "mult" | "money"; options?: Option[] | null;
   value: TermValue; quote: string; page: number | null; status: TermStatus; source: "llm" | "regex" | "founder";
-  source_label: string; document_tick_ok: boolean; moves_numbers: boolean; safe_only: boolean; glossary?: string | null;
+  source_label: string; document_tick_ok: boolean; moves_numbers: boolean; safe_only: boolean; note?: string; glossary?: string | null;
 };
 export type TermDocument = { doc: DocKind; filename: string; title: string; groups: { name: string; terms: TermCard[] }[] };
 /** Sent instead of the result while AI still reads; ask again in about a second. */
@@ -108,6 +108,7 @@ export type ReportView = {
     standard_terms_delta_20m: number | null; costed_clauses: number; not_costed: string[]; example_note: string | null;
   };
   guess_gaps: { metric: string; unit: string; guess: number | null; maths: number | null; gap: number | null; gap_rel: number | null; main_driver?: string | null }[];
+  not_included: { title: string; quote: string; page: number; can_change_payout: boolean }[];
   open_points: OpenPoint[]; unchecked_terms: ConfirmedTerm[];
   decisions: { type: "Deck vs model" | "Clause"; item: string; choice: string; reason: string; at: string }[];
   negotiate_markdown: string; ai_calls: AiCall[]; decision_count: number;

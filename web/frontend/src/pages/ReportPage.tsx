@@ -3,6 +3,7 @@ import { api, type AiCall, type ApiError, type ReportView } from "../api";
 import { Details } from "../components/Details";
 import { GuessVsMaths, type Unit } from "../components/GuessVsMaths";
 import { formatEur } from "../components/Money";
+import { Source } from "../components/Source";
 import { TERM_PLAIN, termLabel } from "../plain";
 import { useLoad, useReading } from "../useLoad";
 import { CounterOffers } from "./CounterOffers";
@@ -12,6 +13,11 @@ import { WhatIfPanel } from "./WhatIfPanel";
 import { Failure, Loading, PageHead, ReadingLine, type PageProps } from "./common";
 
 const LABELS = ["You give up", "You take home at a €20M sale", "The money lasts"]; // order of guess_gaps: dilution, payout, runway
+
+type LeftOut = ReportView["not_included"];
+const ClauseList = ({ items }: { items: LeftOut }) => (
+  <ul>{items.map((c, i) => <li key={i}><strong>{c.title}</strong>. <q>{c.quote}</q> <Source doc="term" page={c.page} quote={c.quote} /></li>)}</ul>
+);
 
 function Headline({ r }: { r: ReportView }) {
   const sm = r.summary, d = Math.round(sm.standard_terms_delta_20m ?? 0);
@@ -39,6 +45,7 @@ function Report({ view, refresh, go, onCalls }: Props & { view: { data: ReportVi
   useEffect(() => { onCalls(view.data.ai_calls); }, [view.data, onCalls]);
   const r = view.data, m = r.measured;
   const saved = async () => { await Promise.all([view.reload(), refresh()]); };
+  const pays = r.not_included.filter((c) => c.can_change_payout), others = r.not_included.filter((c) => !c.can_change_payout);
   const times = m.steps.filter((x) => x.minutes !== null);
 
   return (
@@ -58,6 +65,14 @@ function Report({ view, refresh, go, onCalls }: Props & { view: { data: ReportVi
       <CounterOffers onDecided={saved} />
       <WhatIfPanel onDecided={saved} />
 
+      {pays.length > 0 && (
+        <section aria-labelledby="left-out">
+          <h2 id="left-out">Not included in these numbers</h2>
+          <p>Your term sheet also says this. It can change what you are paid, and Round Check does not calculate it. Ask your lawyer what it means for you.</p>
+          <ClauseList items={pays} />
+        </section>
+      )}
+
       <section aria-labelledby="take">
         <h2 id="take">Take it with you</h2>
         <p>The list to bring to your investor or lawyer, and a full record of every value, quote and decision.</p>
@@ -74,6 +89,12 @@ function Report({ view, refresh, go, onCalls }: Props & { view: { data: ReportVi
         {clauses.data && clauses.data.matching.length > 0 && (
           <Details summary={`${clauses.data.matching.length} clauses that match the usual terms`}>
             <ul>{clauses.data.matching.map((c) => <li key={c.clause}><strong>{c.clause}</strong>{c.page && <span className="muted">, page {c.page}</span>}. {c.what_changes}</li>)}</ul>
+          </Details>
+        )}
+        {others.length > 0 && (
+          <Details summary={`${others.length} other clause${others.length === 1 ? "" : "s"} we did not use`}>
+            <p>We look for wording, so this list can miss something. Read the whole document before you sign.</p>
+            <ClauseList items={others} />
           </Details>
         )}
         {r.unchecked_terms.length > 0 && (

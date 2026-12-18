@@ -25,6 +25,7 @@ export const TERM_PLAIN: Record<string, string> = {
   anti_dilution: "How the investor is protected if you later sell shares at a lower price.",
   pro_rata: "The investor may buy enough shares in later rounds to keep its percentage.",
   mfn: "If someone else later gets better terms, this holder can take them too.",
+  senior_to_existing: "In a sale, the new money is paid back first, before earlier investors get theirs.",
   board_seats_investor: "Board seats the investor chooses.",
   founder_vesting_months: "How long until all your shares are fully yours.",
 };
