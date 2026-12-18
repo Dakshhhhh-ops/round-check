@@ -76,7 +76,7 @@ Then in the browser:
 
 Put the URL in `docs/DEVPOST.md` ("Live app") and in the README's "Try it" line.
 
-**Cold start.** Free hosts put an idle app to sleep: Hugging Face free hardware sleeps after a period without use, and Render's free instances after 15 minutes. The first visitor then waits while it starts (Render says about a minute). Open the app yourself before a demo, and once a day during judging (19 Dec 2026 – 8 Jan 2027).
+**Cold start.** Free hosts put an idle app to sleep: Hugging Face free hardware sleeps after a period without use, and Render's free instances after 15 minutes. The first visitor then waits while it starts (Render says about a minute). `.github/workflows/awake.yml` opens the app every 10 minutes to prevent that, but GitHub may run it late, so a free monitor such as UptimeRobot on `/api/health` is safer. Open the app yourself before a demo, and once a day during judging (19 Dec 2026 – 8 Jan 2027).
 
 **One worker, sessions in memory.** Each founder's progress lives in the server's memory (`web/backend/flow.py`, `Store`). Nothing is written to disk. That means:
 

@@ -59,7 +59,7 @@ export function WhatIfPanel({ onDecided }: { onDecided: () => Promise<void> }) {
       <form className="form" onSubmit={ask}>
         <div className="field">
           <label htmlFor="wi-q">Ask in your own words</label>
-          <textarea id="wi-q" rows={2} maxLength={600} placeholder={GOAL} value={question} onChange={(e) => setQuestion(e.target.value)} />
+          <textarea id="wi-q" rows={3} maxLength={600} placeholder={GOAL} value={question} onChange={(e) => setQuestion(e.target.value)} />
         </div>
         <div className="row"><Button type="submit" variant="secondary" loading={busy === "plan"} disabled={!question.trim()}>Ask</Button>
           {!question && !plan && <><button type="button" className="link" onClick={() => setQuestion(GOAL)}>Example goal</button><button type="button" className="link" onClick={() => setQuestion(EXAMPLE)}>Example change</button></>}</div>
