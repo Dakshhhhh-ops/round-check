@@ -108,7 +108,7 @@ creates a new session.
 ```
 - `mode`: `no_llm` | `hosted` (free hosted providers: Groq, Gemini, OpenRouter free models, Ollama as last fallback) |
   `local` (Ollama only, nothing leaves the machine). `local` is refused with `422 mode_unavailable` unless
-  `llm.ollama_up()` is true; if Ollama stops later, the server falls back to `hosted`.
+  `llm.ollama_up()` is true; if Ollama stops later, the server switches to `no_llm` with a notice, never to `hosted`.
 - `keys`: optional; a string sets the key for this session only, `""` clears it, `null`/absent leaves it unchanged.
   Keys are kept in memory for this session only, never logged, never returned: the response only says
   `keys_present`. Keys also come from env vars `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`.

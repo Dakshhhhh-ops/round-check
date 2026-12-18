@@ -351,12 +351,15 @@ class Session:
         return list(dict.fromkeys(n for n, _, _, env in llm.PROVIDERS if env and llm._key(n, env, self.keys)))
 
     def effective_mode(self) -> str:
-        if self.mode == "local" and not ollama_running():  # Ollama stopped: fall back, as the sidebar did
-            self.mode = "hosted"
+        if self.mode == "local" and not ollama_running():  # local is a privacy choice: never fall back to hosted
+            self.mode = "no_llm"
+            self.note("Ollama stopped running on this computer, so AI is now off. Pattern matching reads the rest, and "
+                      "no text goes to an AI service. To use AI again, choose it in Settings.")
         return self.mode
 
     def llm_kwargs(self) -> dict:
-        return {"api_keys": dict(self.keys), "local_only": self.effective_mode() == "local"}
+        hosted = self.effective_mode() == "hosted"  # keys leave only in hosted mode, even if the mode just changed
+        return {"api_keys": dict(self.keys) if hosted else {}, "local_only": not hosted}
 
     def use_llm(self) -> bool:
         return self.effective_mode() != "no_llm"
