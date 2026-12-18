@@ -62,6 +62,15 @@ class Fact:
     unit: str                      # "EUR" | "months" | "people"
     cell: str                      # e.g. "Summary!C7" (model) or "" (deck)
     label: str = ""                # row label text found next to the value
+    column: str = ""               # column header above the cell, e.g. "Mar 2026"
+    currency: str = "unknown"      # "EUR" | "USD" | "GBP" | "unknown"
+    candidates: list[dict] = field(default_factory=list)  # every plausible reading, only when they disagree; plain
+    #                                dicts (value, cell, label, column, sheet, currency) so Fact(**asdict(f)) works
+    chosen: bool = False           # the founder picked or typed this value
+
+    @property
+    def ambiguous(self) -> bool:
+        return bool(self.candidates) and not self.chosen
 
 
 # ---------- deck ----------

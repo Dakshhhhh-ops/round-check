@@ -18,6 +18,16 @@ def _fact(facts: list[Fact], metric: str) -> Optional[Fact]:
     return next((f for f in facts if f.metric == metric and f.value is not None), None)
 
 
+def _others(f: Fact) -> str:
+    """Said next to a value the code had to pick: which column it used, and what else the model states."""
+    if not f.ambiguous:
+        return ""
+    rest = [c for c in f.candidates if c["cell"] != f.cell]
+    more = f" and {len(rest) - 4} more" if len(rest) > 4 else ""
+    return (f" (column \"{f.column}\"" if f.column else " (no column header") + "; the model also says " + ", ".join(
+        f"{_n(c['value'])} in {c['cell']}" + (f" ({c['column']})" if c["column"] else "") for c in rest[:4]) + more + ")"
+
+
 def _term(terms: list[Term], key: str) -> Optional[Term]:
     return next((t for t in terms if t.key == key and t.value is not None and t.status != "not_found"), None)
 
@@ -26,22 +36,22 @@ def _model_value(metric: str, facts: list[Fact], terms: list[Term]) -> Optional[
     """(value, cell, arithmetic) the deck is checked against, or None when data is missing."""
     if metric == "arr":
         if f := _fact(facts, "arr"):
-            return f.value, f.cell, f"ARR {f.cell} = {_n(f.value)}"
+            return f.value, f.cell, f"ARR {f.cell} = {_n(f.value)}{_others(f)}"
         if f := _fact(facts, "mrr"):
-            return f.value * 12, f.cell, f"MRR {_n(f.value)} ({f.cell}) x 12 = {_n(f.value * 12)}"
+            return f.value * 12, f.cell, f"MRR {_n(f.value)} ({f.cell}) x 12 = {_n(f.value * 12)}{_others(f)}"
         return None
     if metric == "mrr":
         if f := _fact(facts, "mrr"):
-            return f.value, f.cell, f"MRR {f.cell} = {_n(f.value)}"
+            return f.value, f.cell, f"MRR {f.cell} = {_n(f.value)}{_others(f)}"
         if f := _fact(facts, "arr"):
-            return f.value / 12, f.cell, f"ARR {_n(f.value)} ({f.cell}) / 12 = {_n(f.value / 12)}"
+            return f.value / 12, f.cell, f"ARR {_n(f.value)} ({f.cell}) / 12 = {_n(f.value / 12)}{_others(f)}"
         return None
     if metric == "raise_amount":
         if t := _term(terms, "investment_amount"):
             where = f"term sheet p.{t.page}" if t.page else "term sheet"
             return float(t.value), where, f"investment amount in {where} = {_n(float(t.value))}"
         if f := _fact(facts, "raise_amount"):
-            return f.value, f.cell, f"raise amount {f.cell} = {_n(f.value)}"
+            return f.value, f.cell, f"raise amount {f.cell} = {_n(f.value)}{_others(f)}"
         return None
     if metric == "runway_months":
         cash, burn = _fact(facts, "cash"), _fact(facts, "monthly_burn")
@@ -53,7 +63,7 @@ def _model_value(metric: str, facts: list[Fact], terms: list[Term]) -> Optional[
                  f"/ burn {_n(burn.value)} ({burn.cell}) = {months:.1f} months")
         return months, f"{cash.cell},{burn.cell}", maths
     f = _fact(facts, metric)
-    return (f.value, f.cell, f"{f.label or metric} {f.cell} = {_n(f.value)}") if f else None
+    return (f.value, f.cell, f"{f.label or metric} {f.cell} = {_n(f.value)}{_others(f)}") if f else None
 
 
 def _runway_context(c: Claim, claims: list[Claim], facts: list[Fact], terms: list[Term]) -> tuple[str, bool]:
