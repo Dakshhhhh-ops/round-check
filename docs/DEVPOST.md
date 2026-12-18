@@ -70,7 +70,7 @@ Local qwen3:8b on a 6 GB laptop GPU took about 4 minutes per term sheet, and tim
 
 ## Accomplishments that we're proud of
 
-- 376 backend tests pass (including 14 that reproduce published SAFE and liquidation-preference worked examples), 1 live LLM test skipped by default (`python -m pytest -q`, 18 Dec 2026), including the API tests that drive the sample end to end and try to skip each gate.
+- 377 backend tests pass (including 14 that reproduce published SAFE and liquidation-preference worked examples), 1 live LLM test skipped by default (`python -m pytest -q`, 18 Dec 2026), including the API tests that drive the sample end to end and try to skip each gate.
 - No key, no network, regex only, on the sample (`python scripts/eval_sample.py`): 17/17 terms, 6/6 deck claims (plus 1 extra, TAM, which is not compared), 5/5 planted conflicts, 0 false conflicts, 5/5 maths checks against gold, in 2.1 s, almost all of it PDF parsing (16 Dec 2026). These rules were fixed against this sample, so see the held-out numbers below.
 - With local qwen3:8b on the sample (9 Dec, [EVAL.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/EVAL.md)): 11/11 term-sheet terms, 6/6 deck claims, 5/5 planted conflicts, 0 false ones, using 5,501 tokens over 3 calls.
 - Every failure is written up in EVAL.md and EVAL_HELDOUT.md.

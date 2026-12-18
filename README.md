@@ -106,7 +106,7 @@ Measured on 18 December 2026. All documents are synthetic; no real term sheet ha
 | Goal agent on 6 goals, sample company, one run | All 6 read correctly. Reached all 4 that were open and possible, spotted 1 already met and 1 out of reach. Never touched a ruled-out term |
 | Sample company by pattern matching (the rules were tuned on it) | 17 of 17 terms, 5 of 5 planted conflicts, no false ones |
 | Published worked examples from Y Combinator and CRV | 12 of 13 reproduced; the other one is a [documented approximation](docs/PUBLISHED_EXAMPLES.md) |
-| Automated tests | 376 backend tests pass (1 live AI test skipped by default), 19 frontend tests pass |
+| Automated tests | 377 backend tests pass (1 live AI test skipped by default), 19 frontend tests pass |
 
 Set 5 was written by a separate agent that never saw the reading code, and it was scored before anyone looked at it. The gain comes from a larger free model, clearer definitions in the prompt, and keeping a term that is described but not named when two AI answers agree, with a note that asks the founder to check it. About 1 term in 12 is still missed, which is why the founder compares the quotes. Every run and every failure is in [EVAL_HELDOUT.md](docs/EVAL_HELDOUT.md).
 
