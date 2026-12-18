@@ -1,0 +1,331 @@
+{
+  "h5_heads_of_terms": {
+    "file": "docs5/h5_heads_of_terms.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series A Preference Shares"
+      ],
+      "investment_amount": [
+        5500000,
+        "subscribe £5,500,000 in cash"
+      ],
+      "pre_money_valuation": [
+        19500000,
+        "worth £19,500,000 immediately before the new money is received"
+      ],
+      "option_pool_post_pct": [
+        0.11,
+        "11 per cent. of the fully diluted share capital, as enlarged by the round"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "first repaid 1x their subscription price"
+      ],
+      "participating": [
+        false,
+        "They take no part in the balance"
+      ],
+      "anti_dilution": [
+        "broad_weighted",
+        "broad-based weighted average formula"
+      ],
+      "board_seats_investor": [
+        2,
+        "The Investors may together appoint two directors"
+      ],
+      "pro_rata": [
+        true,
+        "may subscribe for new shares in any later issue in proportion to its holding"
+      ],
+      "founder_vesting_months": [
+        36,
+        "earned in equal monthly portions across three years"
+      ]
+    }
+  },
+  "h5_lettre_fr": {
+    "file": "docs5/h5_lettre_fr.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "actions de préférence de catégorie A"
+      ],
+      "investment_amount": [
+        4200000,
+        "un montant total de 4 200 000 €"
+      ],
+      "pre_money_valuation": [
+        12600000,
+        "avant l'augmentation de capital est arrêtée à 12 600 000 €"
+      ],
+      "option_pool_post_pct": [
+        0.08,
+        "8 % du capital entièrement dilué après l'opération"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "reçoivent d'abord une fois leur prix de souscription"
+      ],
+      "participating": [
+        true,
+        "Ils participent ensuite au partage du solde"
+      ],
+      "anti_dilution": [
+        "broad_weighted",
+        "broad-based weighted average"
+      ],
+      "board_seats_investor": [
+        1,
+        "dont un désigné par le Fonds"
+      ],
+      "founder_vesting_months": [
+        48,
+        "progressive sur 48 mois"
+      ]
+    }
+  },
+  "h5_docx_seed": {
+    "file": "docs5/h5_docx_seed.docx",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series Seed Preferred Stock"
+      ],
+      "investment_amount": [
+        2400000,
+        "Fund's cheque | USD 2,400,000"
+      ],
+      "pre_money_valuation": [
+        9600000,
+        "Company value, pre-money | USD 9,600,000"
+      ],
+      "option_pool_post_pct": [
+        0.13,
+        "Unissued options, share of post-money | 13%"
+      ],
+      "board_seats_investor": [
+        1,
+        "The Fund fills one of these places"
+      ],
+      "pro_rata": [
+        true,
+        "to buy enough of each new issue to hold its percentage steady"
+      ],
+      "founder_vesting_months": [
+        30,
+        "released month by month over the next 30 months"
+      ]
+    }
+  },
+  "h5_table_notes": {
+    "file": "docs5/h5_table_notes.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "Series A-1 Preferred"
+      ],
+      "investment_amount": [
+        4800000,
+        "New money CHF 4.8M"
+      ],
+      "pre_money_valuation": [
+        17200000,
+        "Value before new money CHF 17.2M"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "Capital returned first 1x"
+      ],
+      "participating": [
+        true,
+        "Share of the remainder Yes, participating"
+      ],
+      "participation_cap_multiple": [
+        2.5,
+        "Limit on total proceeds 2.5x"
+      ],
+      "anti_dilution": [
+        "full_ratchet",
+        "If a later round is cheaper Full ratchet"
+      ],
+      "option_pool_post_pct": [
+        0.075,
+        "Reserve for hires 7.5% of post-money shares"
+      ],
+      "board_seats_investor": [
+        2,
+        "Seats for the investors 2"
+      ],
+      "pro_rata": [
+        false,
+        "Follow-on rights None"
+      ],
+      "founder_vesting_months": [
+        24,
+        "Founder vesting 24 months"
+      ]
+    }
+  },
+  "h5_offer_letter": {
+    "file": "docs5/h5_offer_letter.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "priced",
+        "new Series B Preferred Stock"
+      ],
+      "investment_amount": [
+        14000000,
+        "USD 14 million of new Series B Preferred Stock"
+      ],
+      "pre_money_valuation": [
+        61000000,
+        "pre-money value of USD 61 million"
+      ],
+      "liq_pref_multiple": [
+        1.0,
+        "1x what we paid in"
+      ],
+      "participating": [
+        false,
+        "the stock is non-participating"
+      ],
+      "anti_dilution": [
+        "none",
+        "We do not ask for any anti-dilution adjustment"
+      ],
+      "board_seats_investor": [
+        1,
+        "We would name one director"
+      ],
+      "pro_rata": [
+        true,
+        "the right to take up our proportional share of future issues of stock"
+      ]
+    }
+  },
+  "h5_safe_post": {
+    "file": "docs5/h5_safe_post.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_post",
+        "SAFE (Simple Agreement for Future Equity), post-money form"
+      ],
+      "investment_amount": [
+        1250000,
+        "the Investor pays the Company $1,250,000"
+      ],
+      "valuation_cap": [
+        14000000,
+        "The Post-Money Valuation Cap is $14,000,000"
+      ],
+      "discount": [
+        0.15,
+        "converts at a price 15% below the price paid by new investors"
+      ],
+      "mfn": [
+        false,
+        "does not contain a most favoured nation clause"
+      ]
+    }
+  },
+  "h5_safe_pre": {
+    "file": "docs5/h5_safe_pre.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_pre",
+        "a pre-money valuation cap"
+      ],
+      "investment_amount": [
+        400000,
+        "The Investor advances €400,000"
+      ],
+      "valuation_cap": [
+        5500000,
+        "pre-money valuation cap of €5.5 million"
+      ],
+      "pro_rata": [
+        false,
+        "The Investor has no pro rata right"
+      ]
+    }
+  },
+  "h5_safe_side_letter": {
+    "file": "docs5/h5_safe_side_letter.pdf",
+    "kind": "terms",
+    "gold": {
+      "instrument": [
+        "safe_post",
+        "The valuation cap is $8,500,000 on a post-money basis"
+      ],
+      "investment_amount": [
+        300000,
+        "in return for $300,000 received"
+      ],
+      "valuation_cap": [
+        8500000,
+        "The valuation cap is $8,500,000"
+      ],
+      "discount": [
+        0.1,
+        "reduced by one tenth (10%)"
+      ],
+      "mfn": [
+        true,
+        "the Investor may have this Safe amended to match"
+      ],
+      "pro_rata": [
+        true,
+        "the Investor may buy preferred stock up to its ownership percentage"
+      ]
+    }
+  },
+  "h5_deck": {
+    "file": "docs5/h5_deck.pdf",
+    "kind": "claims",
+    "gold": [
+      [
+        "mrr",
+        120000,
+        "Monthly recurring revenue of €120k"
+      ],
+      [
+        "arr",
+        1440000,
+        "€1.44M in ARR"
+      ],
+      [
+        "headcount",
+        34,
+        "34 people on the team"
+      ],
+      [
+        "cash",
+        2640000,
+        "We hold €2.64M in cash"
+      ],
+      [
+        "monthly_burn",
+        165000,
+        "Our net burn is €165k per month"
+      ],
+      [
+        "runway_months",
+        16,
+        "Enough to run for 16 months (runway)"
+      ],
+      [
+        "raise_amount",
+        6500000,
+        "We are raising €6.5M"
+      ]
+    ]
+  }
+}

@@ -22,7 +22,8 @@ import requests
 
 from .types import CallLog
 
-GROQ_MODEL = "openai/gpt-oss-20b"
+GROQ_MODEL = "openai/gpt-oss-120b"
+GROQ_SMALL = "openai/gpt-oss-20b"  # Groq counts the free limits per model, so this one still answers when the first is used up
 GEMINI_MODEL = "gemini-2.5-flash-lite"
 # Tried in order on 429/5xx. All three had prompt/completion/request pricing 0 on GET
 # https://openrouter.ai/api/v1/models on 15 Dec 2026; the first two answered a test call that day,
@@ -37,6 +38,7 @@ OLLAMA_PROBE_URL = "http://127.0.0.1:11434/api/version"
 # (name, base_url, model, env var for the key; None = no key needed)
 PROVIDERS = [
     ("groq", "https://api.groq.com/openai/v1", GROQ_MODEL, "GROQ_API_KEY"),
+    ("groq", "https://api.groq.com/openai/v1", GROQ_SMALL, "GROQ_API_KEY"),
     ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", GEMINI_MODEL, "GEMINI_API_KEY"),
     *[("openrouter", "https://openrouter.ai/api/v1", m, "OPENROUTER_API_KEY") for m in OPENROUTER_MODELS],
     ("ollama", "http://127.0.0.1:11434/v1", OLLAMA_MODEL, None),

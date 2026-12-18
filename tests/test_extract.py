@@ -649,3 +649,27 @@ def test_regex_17_dec_fixes():
     assert by_key(extract_terms(["Purchase of shares for USD 900,000 in aggregate."], use_llm=False))["investment_amount"].value == 900_000
     c = {x.metric: x for x in extract_claims(["We are 6 full-time people."], use_llm=False)}
     assert c["headcount"].value == 6
+
+
+def test_a_term_described_but_not_named_is_kept_for_the_founder_to_check(monkeypatch):
+    page = "Liquidation preference of 1x. The Investor may buy into every later round to hold its stake level."
+    item = {"key": "pro_rata", "value": True, "quote": "The Investor may buy into every later round to hold its stake level.", "page": 1}
+    other = {**item, "value": False}
+
+    def reading(first, second):
+        answers = iter([{"terms": [first]}, {"terms": [second]}])
+        monkeypatch.setattr(extract, "chat_json", lambda **kw: (next(answers), None))
+        return by_key(extract_terms([page]))["pro_rata"]
+    agreed = reading(item, item)
+    assert agreed.value is True and agreed.quote in page and "Check that this sentence" in agreed.note
+    assert reading(item, other).value is None  # two answers that differ prove nothing
+    assert reading(item, {**item, "quote": "The Investor shall have pre-emptive pro-rata entitlements."}).value is None  # invented quote
+
+
+def test_the_type_of_round_is_inferred_from_its_valuation_and_flagged(monkeypatch):
+    page = "The company is worth EUR 8,000,000 pre-money. We put in EUR 2,000,000."
+    reply = {"terms": [{"key": "pre_money_valuation", "value": 8e6, "quote": "The company is worth EUR 8,000,000 pre-money", "page": 1}]}
+    monkeypatch.setattr(extract, "chat_json", lambda **kw: (reply, None))
+    monkeypatch.setattr(extract, "regex_terms", lambda pages: {})
+    t = by_key(extract_terms([page]))["instrument"]
+    assert t.value == "priced" and "8,000,000" in t.quote and "does not say" in t.note

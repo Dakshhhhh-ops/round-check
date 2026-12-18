@@ -1,0 +1,846 @@
+{
+  "mode": "LLM on the free chain (local_only=False): groq:openai/gpt-oss-20b -> gemini:gemini-2.5-flash-lite -> openrouter:nvidia/nemotron-3.5-super-vl:free -> openrouter:google/gemma-4-31b-it:free -> ollama:qwen3:4b + regex fill",
+  "terms": {
+    "per_key": {
+      "anti_dilution": {
+        "gold": 4,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 0.75,
+        "value_accuracy": 1.0
+      },
+      "board_seats_investor": {
+        "gold": 5,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 0.8,
+        "value_accuracy": 1.0
+      },
+      "discount": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "founder_vesting_months": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "instrument": {
+        "gold": 8,
+        "extracted": 6,
+        "both": 6,
+        "correct": 5,
+        "precision": 0.833,
+        "recall": 0.625,
+        "value_accuracy": 0.833
+      },
+      "investment_amount": {
+        "gold": 8,
+        "extracted": 8,
+        "both": 8,
+        "correct": 8,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "liq_pref_multiple": {
+        "gold": 4,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "mfn": {
+        "gold": 2,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "value_accuracy": 1.0
+      },
+      "option_pool_post_pct": {
+        "gold": 4,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 0.75,
+        "value_accuracy": 1.0
+      },
+      "participating": {
+        "gold": 4,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 0.75,
+        "value_accuracy": 1.0
+      },
+      "participation_cap_multiple": {
+        "gold": 1,
+        "extracted": 0,
+        "both": 0,
+        "correct": 0,
+        "precision": null,
+        "recall": 0.0,
+        "value_accuracy": null
+      },
+      "pre_money_valuation": {
+        "gold": 5,
+        "extracted": 6,
+        "both": 5,
+        "correct": 5,
+        "precision": 0.833,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pro_rata": {
+        "gold": 6,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 0.167,
+        "value_accuracy": 1.0
+      },
+      "valuation_cap": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 60,
+      "extracted": 46,
+      "both": 45,
+      "correct": 44,
+      "precision": 0.957,
+      "recall": 0.733,
+      "value_accuracy": 0.978
+    }
+  },
+  "claims": {
+    "per_key": {
+      "arr": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "cash": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "headcount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "monthly_burn": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "mrr": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "raise_amount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "runway_months": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "tam": {
+        "gold": 0,
+        "extracted": 1,
+        "both": 0,
+        "correct": 0,
+        "precision": 0.0,
+        "recall": null,
+        "value_accuracy": null
+      }
+    },
+    "total": {
+      "gold": 7,
+      "extracted": 8,
+      "both": 7,
+      "correct": 7,
+      "precision": 0.875,
+      "recall": 1.0,
+      "value_accuracy": 1.0
+    }
+  },
+  "docs": [
+    {
+      "doc": "h5_heads_of_terms",
+      "kind": "terms",
+      "seconds": 4.86,
+      "correct": 6,
+      "gold": 10,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "priced",
+          "evidence": "Series A Preference Shares",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_heads_of_terms"
+        },
+        {
+          "key": "liq_pref_multiple",
+          "gold": 1.0,
+          "evidence": "first repaid 1x their subscription price",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_heads_of_terms"
+        },
+        {
+          "key": "participating",
+          "gold": false,
+          "evidence": "They take no part in the balance",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_heads_of_terms"
+        },
+        {
+          "key": "pro_rata",
+          "gold": true,
+          "evidence": "may subscribe for new shares in any later issue in proportion to its holding",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_heads_of_terms"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 952,
+          "completion_tokens": 1153,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 1059,
+          "completion_tokens": 514,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 10,
+        "quote_not_verbatim": [
+          {
+            "key": "liq_pref_multiple",
+            "value": 1.0,
+            "quote": "1x"
+          },
+          {
+            "key": "participating",
+            "value": false,
+            "quote": "They take no part in the balance"
+          }
+        ],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "priced",
+            "kept": null,
+            "quote": "Series A Preference Shares"
+          },
+          {
+            "key": "pro_rata",
+            "llm_value": true,
+            "kept": null,
+            "quote": "in proportion to its holding"
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h5_lettre_fr",
+      "kind": "terms",
+      "seconds": 4.64,
+      "correct": 7,
+      "gold": 9,
+      "errors": [
+        {
+          "key": "liq_pref_multiple",
+          "gold": 1.0,
+          "evidence": "reçoivent d'abord une fois leur prix de souscription",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_lettre_fr"
+        },
+        {
+          "key": "board_seats_investor",
+          "gold": 1,
+          "evidence": "dont un désigné par le Fonds",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_lettre_fr"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 916,
+          "completion_tokens": 1550,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 1133,
+          "completion_tokens": 329,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "participating",
+            "llm_value": true,
+            "kept": null,
+            "quote": "Les titulaires d'ADP A reçoivent d'abord une fois leur prix de souscription. Ils participent ensuite au partage du solde avec les autres actionnaires, en propor"
+          },
+          {
+            "key": "board_seats_investor",
+            "llm_value": 1,
+            "kept": null,
+            "quote": "Le conseil d'administration comptera cinq membres, dont un désigné par le Fonds."
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h5_docx_seed",
+      "kind": "terms",
+      "seconds": 5.76,
+      "correct": 6,
+      "gold": 7,
+      "errors": [
+        {
+          "key": "pro_rata",
+          "gold": true,
+          "evidence": "to buy enough of each new issue to hold its percentage steady",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_docx_seed"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 784,
+          "completion_tokens": 1286,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 937,
+          "completion_tokens": 478,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 6,
+        "quote_not_verbatim": [
+          {
+            "key": "board_seats_investor",
+            "value": 1,
+            "quote": "the Fund fills one of these places"
+          }
+        ],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 1
+      }
+    },
+    {
+      "doc": "h5_table_notes",
+      "kind": "terms",
+      "seconds": 19.34,
+      "correct": 7,
+      "gold": 11,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "priced",
+          "evidence": "Series A-1 Preferred",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_table_notes"
+        },
+        {
+          "key": "option_pool_post_pct",
+          "gold": 0.075,
+          "evidence": "Reserve for hires 7.5% of post-money shares",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_table_notes"
+        },
+        {
+          "key": "participation_cap_multiple",
+          "gold": 2.5,
+          "evidence": "Limit on total proceeds 2.5x",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_table_notes"
+        },
+        {
+          "key": "pro_rata",
+          "gold": false,
+          "evidence": "Follow-on rights None",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_table_notes"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 717,
+          "completion_tokens": 1069,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 725,
+          "completion_tokens": 1351,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "priced",
+            "kept": null,
+            "quote": "Series A-1 Preferred new class"
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h5_offer_letter",
+      "kind": "terms",
+      "seconds": 35.62,
+      "correct": 6,
+      "gold": 8,
+      "errors": [
+        {
+          "key": "anti_dilution",
+          "gold": "none",
+          "evidence": "We do not ask for any anti-dilution adjustment",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_offer_letter"
+        },
+        {
+          "key": "pro_rata",
+          "gold": true,
+          "evidence": "the right to take up our proportional share of future issues of stock",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_offer_letter"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 791,
+          "completion_tokens": 1156,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_***` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7460, Requ"
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 891,
+          "completion_tokens": 1587,
+          "error": "fell back after groq:openai/gpt-oss-20b 429"
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "anti_dilution",
+            "llm_value": "none",
+            "kept": null,
+            "quote": "We do not ask for any anti-dilution adjustment if a later round is priced lower."
+          },
+          {
+            "key": "pro_rata",
+            "llm_value": true,
+            "kept": null,
+            "quote": "We ask for the right to take up our proportional share of future issues of stock."
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h5_safe_post",
+      "kind": "terms",
+      "seconds": 3.34,
+      "correct": 5,
+      "gold": 5,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 758,
+          "completion_tokens": 814,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 762,
+          "completion_tokens": 193,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 4,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h5_safe_pre",
+      "kind": "terms",
+      "seconds": 17.7,
+      "correct": 3,
+      "gold": 4,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "safe_pre",
+          "evidence": "a pre-money valuation cap",
+          "got": "priced",
+          "quote": "pre-money valuation cap of €5.5 million",
+          "source": "llm",
+          "correct": false,
+          "doc": "h5_safe_pre"
+        },
+        {
+          "key": "pre_money_valuation",
+          "gold": null,
+          "evidence": "",
+          "got": 5500000.0,
+          "quote": "pre-money valuation cap of €5.5 million.",
+          "source": "regex",
+          "correct": false,
+          "doc": "h5_safe_pre"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 699,
+          "completion_tokens": 1270,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 811,
+          "completion_tokens": 643,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 4,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "safe_pre",
+            "kept": "priced",
+            "quote": "pre-money valuation cap of €5.5 million"
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h5_safe_side_letter",
+      "kind": "terms",
+      "seconds": 87.15,
+      "correct": 4,
+      "gold": 6,
+      "errors": [
+        {
+          "key": "pro_rata",
+          "gold": true,
+          "evidence": "the Investor may buy preferred stock up to its ownership percentage",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_safe_side_letter"
+        },
+        {
+          "key": "mfn",
+          "gold": true,
+          "evidence": "the Investor may have this Safe amended to match",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h5_safe_side_letter"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 797,
+          "completion_tokens": 1280,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_***` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7538, Requ"
+        },
+        {
+          "provider": "openrouter",
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 822,
+          "completion_tokens": 6767,
+          "error": "fell back after groq:openai/gpt-oss-20b 429"
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 4,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "safe_post",
+            "kept": "safe_pre",
+            "quote": "Simple Agreement for Future Equity"
+          }
+        ],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h5_deck",
+      "kind": "claims",
+      "seconds": 2.53,
+      "correct": 7,
+      "gold": 7,
+      "errors": [
+        {
+          "key": "tam",
+          "gold": null,
+          "evidence": "",
+          "got": 12000000000.0,
+          "quote": "€12 billion is spent each year on office glazing in Europe",
+          "correct": false,
+          "extra": true,
+          "doc": "h5_deck"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_claims",
+          "ok": true,
+          "prompt_tokens": 470,
+          "completion_tokens": 1224,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 0
+      }
+    }
+  ],
+  "seconds_total": 180.9,
+  "measured_at": "2026-12-18T18:31:59",
+  "extract_py_sha256": "95fbed0d8390",
+  "ollama_timeout_s": 60,
+  "llm": {
+    "calls": 19,
+    "calls_ok": 17,
+    "prompt_tokens": 14024,
+    "completion_tokens": 22664,
+    "docs_where_llm_failed": [],
+    "repair_calls": 8,
+    "seconds_per_doc": 20.1,
+    "llm_items_with_value": 60,
+    "rejected_quote_not_verbatim": 3,
+    "rejected_value_not_in_quote": 9,
+    "short_cells_accepted": 1
+  },
+  "set": "heldout5",
+  "command": "python scripts/eval_heldout.py --set 5 --hosted --label before"
+}

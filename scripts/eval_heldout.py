@@ -4,6 +4,7 @@ python eval/make_heldout.py                          # build set 1 (8 docs + 3 d
 python eval/make_heldout2.py                         # build set 2 (6 docs + 2 decks) once; never tune on it
 python eval/make_heldout3.py                         # build set 3 (6 docs + 1 deck, 2 with prompt injection)
 python eval/make_heldout4.py                         # build set 4 (6 docs incl. 1 DOCX + 1 deck)
+python eval/make_heldout5.py                         # build set 5 (8 docs incl. 1 DOCX and 1 in French + 1 deck)
 python scripts/eval_heldout.py                       # set 1, regex only (no network)
 python scripts/eval_heldout.py --set 2 --regex       # set 2, regex only
 python scripts/eval_heldout.py --hosted              # LLM on the hosted free chain (Groq/Gemini/OpenRouter :free), then Ollama if up
@@ -201,8 +202,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     m.add_argument("--llm", dest="mode", action="store_const", const="llm", help="LLM on local Ollama only")
     m.add_argument("--hosted", dest="mode", action="store_const", const="hosted",
                    help="LLM on the hosted free chain (local_only=False)")
-    ap.add_argument("--set", choices=("1", "2", "3", "4"), default="1",
-                    help="held-out set 1 (heldout_gold.json), 2 (heldout2_gold.json) or 3 (heldout3_gold.json) or 4 (heldout4_gold.json)")
+    ap.add_argument("--set", choices=("1", "2", "3", "4", "5"), default="1",
+                    help="held-out set 1 (heldout_gold.json), 2 (heldout2_gold.json) or 3 (heldout3_gold.json), 4 or 5 in the same pattern")
     ap.add_argument("--ollama-timeout", type=int, help="seconds per Ollama call (overrides the default)")
     ap.add_argument("--cache", action="store_true", help="opt in to the on-disk LLM answer cache (off by default)")
     ap.add_argument("--out", help="result file (default eval/results_<set>_<mode>_<date>[_<label>].json)")

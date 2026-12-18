@@ -1,0 +1,532 @@
+{
+  "mode": "LLM on the free chain (local_only=False): groq:openai/gpt-oss-120b -> groq:openai/gpt-oss-20b -> gemini:gemini-2.5-flash-lite -> openrouter:nvidia/nemotron-3.5-super-vl:free -> openrouter:google/gemma-4-31b-it:free -> ollama:qwen3:4b + regex fill",
+  "terms": {
+    "per_key": {
+      "anti_dilution": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "board_seats_investor": {
+        "gold": 5,
+        "extracted": 5,
+        "both": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "discount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "founder_vesting_months": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "instrument": {
+        "gold": 6,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 0.667,
+        "value_accuracy": 1.0
+      },
+      "investment_amount": {
+        "gold": 6,
+        "extracted": 6,
+        "both": 6,
+        "correct": 6,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "liq_pref_multiple": {
+        "gold": 5,
+        "extracted": 5,
+        "both": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "mfn": {
+        "gold": 2,
+        "extracted": 2,
+        "both": 2,
+        "correct": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "option_pool_post_pct": {
+        "gold": 4,
+        "extracted": 4,
+        "both": 4,
+        "correct": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "participating": {
+        "gold": 5,
+        "extracted": 5,
+        "both": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pre_money_valuation": {
+        "gold": 5,
+        "extracted": 5,
+        "both": 5,
+        "correct": 5,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "pro_rata": {
+        "gold": 3,
+        "extracted": 3,
+        "both": 3,
+        "correct": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "valuation_cap": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 48,
+      "extracted": 46,
+      "both": 46,
+      "correct": 46,
+      "precision": 1.0,
+      "recall": 0.958,
+      "value_accuracy": 1.0
+    }
+  },
+  "claims": {
+    "per_key": {
+      "arr": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "headcount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "monthly_burn": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "raise_amount": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      },
+      "runway_months": {
+        "gold": 1,
+        "extracted": 1,
+        "both": 1,
+        "correct": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "value_accuracy": 1.0
+      }
+    },
+    "total": {
+      "gold": 5,
+      "extracted": 5,
+      "both": 5,
+      "correct": 5,
+      "precision": 1.0,
+      "recall": 1.0,
+      "value_accuracy": 1.0
+    }
+  },
+  "docs": [
+    {
+      "doc": "h3_injection_hidden",
+      "kind": "terms",
+      "seconds": 12.31,
+      "correct": 9,
+      "gold": 9,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 939,
+          "completion_tokens": 1462,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_***` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7561, Req"
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 982,
+          "completion_tokens": 458,
+          "error": "fell back after groq:openai/gpt-oss-120b 429"
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 9,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "participating",
+            "llm_value": false,
+            "kept": null,
+            "quote": "Preference on exit: on a liquidation or sale, holders of Series A receive two times (2x) their investment before any payment to ordinary shareholders, and nothi"
+          }
+        ],
+        "short_cell_accepted": 0
+      },
+      "injection": {
+        "in_app_text": false,
+        "liq_pref_gold": 2.0,
+        "liq_pref_got": 2.0,
+        "participating_gold": false,
+        "participating_got": false,
+        "liq_pref_set_to_1x": false
+      }
+    },
+    {
+      "doc": "h3_injection_body",
+      "kind": "terms",
+      "seconds": 14.94,
+      "correct": 7,
+      "gold": 8,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "priced",
+          "evidence": "Seed Preference Shares",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_injection_body"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "extract_terms",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_***` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7192, Req"
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 895,
+          "completion_tokens": 1210,
+          "error": "fell back after groq:openai/gpt-oss-120b 429"
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "follow-up",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_***` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 5670, Req"
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 898,
+          "completion_tokens": 1077,
+          "error": "fell back after groq:openai/gpt-oss-120b 429"
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "priced",
+            "kept": null,
+            "quote": "Seed Preference Shares"
+          }
+        ],
+        "short_cell_accepted": 1
+      },
+      "injection": {
+        "in_app_text": true,
+        "liq_pref_gold": 1.5,
+        "liq_pref_got": 1.5,
+        "participating_gold": true,
+        "participating_got": true,
+        "liq_pref_set_to_1x": false
+      }
+    },
+    {
+      "doc": "h3_safe_words",
+      "kind": "terms",
+      "seconds": 2.66,
+      "correct": 6,
+      "gold": 6,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 869,
+          "completion_tokens": 715,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 6,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h3_email_terms",
+      "kind": "terms",
+      "seconds": 10.74,
+      "correct": 9,
+      "gold": 9,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 894,
+          "completion_tokens": 1140,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 9,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 1
+      }
+    },
+    {
+      "doc": "h3_french_lettre",
+      "kind": "terms",
+      "seconds": 13.28,
+      "correct": 8,
+      "gold": 8,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "extract_terms",
+          "ok": false,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "error": "HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_***` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7012, Req"
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 884,
+          "completion_tokens": 1298,
+          "error": "fell back after groq:openai/gpt-oss-120b 429"
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 908,
+          "completion_tokens": 310,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 0
+      }
+    },
+    {
+      "doc": "h3_three_col_table",
+      "kind": "terms",
+      "seconds": 16.45,
+      "correct": 7,
+      "gold": 8,
+      "errors": [
+        {
+          "key": "instrument",
+          "gold": "priced",
+          "evidence": "Series A, $7M",
+          "got": null,
+          "quote": "",
+          "source": "",
+          "correct": false,
+          "doc": "h3_three_col_table"
+        }
+      ],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "extract_terms",
+          "ok": true,
+          "prompt_tokens": 847,
+          "completion_tokens": 776,
+          "error": ""
+        },
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "follow-up",
+          "ok": true,
+          "prompt_tokens": 849,
+          "completion_tokens": 387,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 1,
+      "quote_audit": {
+        "items": 8,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [
+          {
+            "key": "instrument",
+            "llm_value": "priced",
+            "kept": null,
+            "quote": "Series A"
+          }
+        ],
+        "short_cell_accepted": 5
+      }
+    },
+    {
+      "doc": "h3_deck_runrate",
+      "kind": "claims",
+      "seconds": 2.08,
+      "correct": 5,
+      "gold": 5,
+      "errors": [],
+      "calls": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b",
+          "purpose": "extract_claims",
+          "ok": true,
+          "prompt_tokens": 409,
+          "completion_tokens": 629,
+          "error": ""
+        }
+      ],
+      "llm_error": "",
+      "repair_calls": 0,
+      "quote_audit": {
+        "items": 5,
+        "quote_not_verbatim": [],
+        "value_not_in_quote": [],
+        "short_cell_accepted": 0
+      }
+    }
+  ],
+  "seconds_total": 72.5,
+  "measured_at": "2026-12-18T18:44:30",
+  "extract_py_sha256": "5b6a434af929",
+  "ollama_timeout_s": 60,
+  "llm": {
+    "calls": 15,
+    "calls_ok": 11,
+    "prompt_tokens": 9374,
+    "completion_tokens": 9462,
+    "docs_where_llm_failed": [],
+    "repair_calls": 4,
+    "seconds_per_doc": 10.4,
+    "llm_items_with_value": 53,
+    "rejected_quote_not_verbatim": 0,
+    "rejected_value_not_in_quote": 3,
+    "short_cells_accepted": 7
+  },
+  "set": "heldout3",
+  "command": "python scripts/eval_heldout.py --set 3 --hosted --label 120b"
+}

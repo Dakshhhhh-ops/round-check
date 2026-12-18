@@ -114,7 +114,7 @@ def architecture() -> str:
     b.append(lines(x3 + 24, top + 84, ["Terms from the term sheet or SAFE,", "claims from the deck. Each comes",
                                        "back as JSON with a quote and page."], 21))
     b.append(t(x3 + 24, top + 190, "Free models, first one that answers:", 21, TEXT, 600))
-    chain = [("Groq", "openai/gpt-oss-20b"), ("Gemini", "gemini-2.5-flash-lite"),
+    chain = [("Groq", "openai/gpt-oss-120b"), ("Gemini", "gemini-2.5-flash-lite"),
              ("OpenRouter", "google/gemma-4-31b-it:free"), ("Ollama, local", "qwen3:4b")]
     for i, (prov, model) in enumerate(chain):
         y = top + 226 + i * 37

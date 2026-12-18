@@ -499,3 +499,39 @@ def test_a_large_upload_is_never_written_to_a_temporary_file(monkeypatch):
     sid = new_session()
     api("POST", sid, "/files", files={"term": ("big.pdf", b"x" * 3_000_000)})
     assert not rolled
+
+
+GOAL = "I want at least €7.5M if we sell for €20M, and the investor won't move on the valuation."
+
+
+def test_a_goal_is_confirmed_then_searched_and_its_packages_can_be_proposed():
+    sid = through_terms()
+    api("POST", sid, "/reveal")
+    plan = api("POST", sid, "/whatif/plan", json={"question": GOAL}).json()
+    assert plan["goal"]["target"] == 7.5e6 and plan["goal"]["keep"] == ["Pre-money valuation"]
+    assert plan["goal"]["search"] is None and not plan["scenarios"]  # nothing runs before the founder says yes
+    res = api("POST", sid, "/whatif/run", json={"plan_id": plan["plan_id"], "confirmed": True}).json()
+    g = api("GET", sid, "/whatif").json()["plan"]["goal"]["search"]
+    assert g["found_by"] == "fixed" and g["reached"] and g["start"] == pytest.approx(6677418.81, abs=1)
+    assert len(g["values"]) == len(res["rows"]) and all(v >= 7.5e6 for v in g["values"])
+    assert not any("Pre-money" in c for r in res["rows"] for c in r["changes"])
+    assert api("POST", sid, "/whatif/decide", json={"subject": res["rows"][0]["name"], "choice": "propose"}).status_code == 201
+    assert res["rows"][0]["changes"][0] in api("GET", sid, "/report/negotiate.md").text
+    again = api("POST", sid, "/whatif/run", json={"plan_id": plan["plan_id"], "confirmed": True})
+    assert again.json()["rows"][0]["decision"]["choice"] == "propose"  # pressed twice: same answer, no second search
+
+
+def test_would_you_sign_is_asked_before_and_after_and_never_required():
+    sid = new_session()
+    api("POST", sid, "/sample")
+    err(api("POST", sid, "/sign", json={"answer": "no"}), 409, "step_locked")
+    api("POST", sid, "/guesses", json={"holder": "Founder A", "dilution_pts": 8, "payout_20m": 7e6, "runway_months": 18, "would_sign": "yes"})
+    assert api("POST", sid, "/terms/confirm", json=confirm_body(api("GET", sid, "/terms").json())).status_code == 200
+    api("POST", sid, "/reveal")
+    r = api("GET", sid, "/report").json()
+    assert r["sign_before"] == "yes" and r["sign_after"] is None
+    actions = r["measured"]["founder_actions"]
+    assert api("POST", sid, "/sign", json={"answer": "no"}).status_code == 201
+    log = api("GET", sid, "/report/log.json").json()
+    assert log["guesses"]["would_sign"] == "yes" and log["sign_after"]["answer"] == "no"
+    assert log["measured"]["founder_actions"] == actions  # optional, so not counted as work

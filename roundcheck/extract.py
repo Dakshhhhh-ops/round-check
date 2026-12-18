@@ -47,6 +47,12 @@ EXPECTED_KEYS = {"priced": ("investment_amount", "pre_money_valuation", "liq_pre
                             "option_pool_post_pct", "anti_dilution", "board_seats_investor"),
                  "safe_post": ("investment_amount", "valuation_cap", "discount", "mfn", "pro_rata"),
                  "safe_pre": ("investment_amount", "valuation_cap", "discount", "mfn", "pro_rata")}
+# Terms a document can state without naming them ("may buy its share of the next round"). Code cannot read the value from
+# such a quote; when two AI answers agree on it, it is kept with a note, so the founder must check that one sentence.
+MEANING_KEYS = ("participating", "pro_rata", "mfn", "anti_dilution")
+# Not stated in every document, so a missing one is asked about only when the text hints at it.
+ALSO_ASK = {"pro_rata": r"(?:next|future|later|subsequent|follow-?on)\s+(?:\w+\s+){0,2}(?:financing|round|issue|right)|pro[- ]?rata|proportion",
+            "participation_cap_multiple": r"(?:up to|limited to|capped at|maximum of|total of|until)[^.;]{0,60}?\d(?:\.\d)?\s*x"}
 # Pages worth re-sending for a key the first pass missed (shortcut: keyword pick, all pages if none match).
 REPAIR_HINTS = {"investment_amount": r"amount|invest|raise|round|ticket|check|proceeds|financing|montant|souscription|lev[ée]e",
                 "pre_money_valuation": r"pre[- ]?money|valuation|valori[sz]ation", "valuation_cap": r"\bcap\b|plafond|valuation|valorisation",
@@ -493,8 +499,24 @@ TERMS_SYSTEM = ("You read a startup financing document (term sheet or SAFE) and 
                 "In a table, the quote may be just the value cell (e.g. \"12%\"); it is accepted only when the "
                 "same row names the term. Value rules: money as a number; percentages as fractions (20% -> 0.2); "
                 "instrument is safe_post, safe_pre or priced; anti_dilution is broad_weighted, full_ratchet or none; "
-                "participating, pro_rata, mfn are true/false; liq_pref_multiple 1x -> 1.0. " + FRENCH_HINT)
+                "participating, pro_rata, mfn are true/false; liq_pref_multiple 1x -> 1.0. "
+                "Documents often describe a term without naming it, so look for what each key means: "
+                "instrument = priced when new shares are sold now at a pre-money valuation, safe_post when a SAFE's cap is "
+                "post-money, safe_pre when it is pre-money or a SAFE that does not say; "
+                "investment_amount = the money this investor or round puts in; "
+                "liq_pref_multiple = how many times their money investors get back before others in a sale; "
+                "participating = true when investors take that preference and then also share in the rest, false when they "
+                "choose one of the two or get nothing further; "
+                "participation_cap_multiple = the total, as a multiple of their money, at which that sharing stops; "
+                "option_pool_post_pct = shares set aside for employees; "
+                "anti_dilution = what happens to the investors' price if a later round is cheaper; "
+                "pro_rata = true when the investor may buy into later rounds to keep their share; "
+                "mfn = true when the investor gets any better terms given to later investors. "
+                "Quote the words that say it. " + FRENCH_HINT)
 TERMS_SCHEMA = '{"terms": [{"key": str, "value": number|string|bool|null, "quote": str, "page": int}]}'
+
+
+CANNOT_READ = "code could not read "
 
 
 def _accept_term(item, pages: list[str]) -> tuple[str | None, Term | None, str]:
@@ -522,7 +544,7 @@ def _accept_term(item, pages: list[str]) -> tuple[str | None, Term | None, str]:
         checked = _check_term(key, value, quote)
     if checked is None:
         return key, Term(key, None, status="not_found", source="llm"), \
-            f"the value {raw!r} cannot be read from your quote {quote[:120]!r}"
+            CANNOT_READ + f"{value!r} from your quote {quote[:120]!r}"
     why = "" if checked == value else f"you gave {raw!r} but your quote {quote[:120]!r} reads {checked!r}"
     return key, Term(key, checked, quote=quote, page=page, source="llm"), why
 
@@ -558,8 +580,26 @@ def extract_terms(pages: list[str], use_llm: bool = True, call_log: list | None 
                         cited.add(int(item["page"]))
             _repair_terms(pages, terms, redo, cited, call_log, warnings, llm_kwargs)
     regex = regex_terms(pages)
-    return add_units([terms.get(k) or regex.get(k) or Term(k, None, status="not_found", source="regex")
-                      for k in TERM_KEYS], pages)
+    out = [terms.get(k) or regex.get(k) or Term(k, None, status="not_found", source="regex") for k in TERM_KEYS]
+    _infer_instrument({t.key: t for t in out})
+    return add_units(out, pages)
+
+
+def _infer_instrument(by: dict) -> None:
+    """A document that never names its type still shows it: a cap means a SAFE, a pre-money valuation without one a priced
+    round. The founder sees the quote it rests on and has to check it."""
+    inst, cap, pre = by["instrument"], by["valuation_cap"], by["pre_money_valuation"]
+    if inst.value is not None:
+        return
+    basis = re.search(r"\b(pre|post)[- ]?(?:money|closing)", cap.quote, re.I) if cap.value is not None else None
+    if basis and pre.value is None:
+        value, seen, said = f"safe_{basis.group(1).lower()}", cap, f"It has a {basis.group(1).lower()}-money valuation cap, so we read it as a SAFE."
+    elif pre.value is not None and cap.value is None:
+        value, seen, said = "priced", pre, "It sets a pre-money valuation and no cap, so we read it as a priced round."
+    else:
+        return
+    inst.value, inst.quote, inst.page, inst.status, inst.source = value, seen.quote, seen.page, "found", seen.source
+    inst.note = f"The document does not say what type of round this is. {said}"
 
 
 MONEY_TERMS = ("investment_amount", "valuation_cap", "pre_money_valuation")
@@ -749,6 +789,11 @@ def _repair_terms(pages, terms, redo: dict, cited: set, call_log, warnings, llm_
             cited |= {i for i, p in enumerate(pages, 1) if re.search(REPAIR_HINTS[k], p, re.I)} or set(range(1, len(pages) + 1))
     if not redo:
         return
+    for k, rx in ALSO_ASK.items():  # no call of their own: added when one is made anyway
+        at = {i for i, p in enumerate(pages, 1) if re.search(rx, p, re.I)}
+        if at and not have(k) and k not in redo:
+            redo[k] = "the document seems to mention this and it came back missing"
+            cited |= at
     only = sorted(p for p in cited if 1 <= p <= len(pages)) or None
     asks = "\n".join(f"- {k}: {why}" + _rows_naming(k, pages) for k, why in redo.items())
     try:
@@ -764,6 +809,12 @@ def _repair_terms(pages, terms, redo: dict, cited: set, call_log, warnings, llm_
     done = set()
     for item in data.get("terms") or []:
         key, term, why = _accept_term(item, pages)
+        if key in MEANING_KEYS and key in redo and key not in regex and term and term.value is None and len(norm(item["quote"])) >= 20:
+            value = _coerce(key, item["value"])
+            if why.startswith(CANNOT_READ) and redo[key].startswith(CANNOT_READ + repr(value)):  # both calls, same value
+                term.value, term.status, term.quote = value, "found", norm(item["quote"])
+                term.page = _locate(item["quote"], item.get("page"), pages)
+                term.note = "The document does not use the usual name for this. AI read it twice the same way. Check that this sentence says so."
         if key in redo and key not in done and term and term.value is not None:
             terms[key], done = term, done | {key}
 

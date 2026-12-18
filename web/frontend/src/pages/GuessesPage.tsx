@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type GuessValues } from "../api";
+import { api, type GuessValues, type Sign } from "../api";
 import { Button } from "../components/Button";
 import { fmtUnit } from "../components/GuessVsMaths";
 import { asApiError, useLoad } from "../useLoad";
+import { SIGN } from "./SignCard";
 import { Failure, Loading, PageHead, type PageProps } from "./common";
 
 const FIELDS: { key: keyof GuessValues; label: string; hint: string; unit: string }[] = [
@@ -15,6 +16,7 @@ export function GuessesPage({ refresh, go }: PageProps) {
   const view = useLoad(api.guesses);
   const [holder, setHolder] = useState("");
   const [vals, setVals] = useState<Record<keyof GuessValues, string>>({ dilution_pts: "", payout_20m: "", runway_months: "" });
+  const [sign, setSign] = useState<Sign | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export function GuessesPage({ refresh, go }: PageProps) {
     const first = FIELDS.find((f) => bad(f.key));
     if (first) return document.getElementById(first.key)?.focus();
     setBusy(true); view.setError(null);
-    try { await api.lockGuesses({ holder, ...nums }); await refresh(); go(2); }
+    try { await api.lockGuesses({ holder, ...nums, would_sign: sign }); await refresh(); go(2); }
     catch (err) { view.setError(asApiError(err)); setBusy(false); }
   };
 
@@ -79,6 +81,10 @@ export function GuessesPage({ refresh, go }: PageProps) {
             </div>
           </div>
         ))}
+        <fieldset>
+          <legend>Today, would you sign this round as it is? <span className="muted">(optional)</span></legend>
+          <div className="row">{SIGN.map(([v, l]) => <label key={v} className="radio"><input type="radio" name="sign" checked={sign === v} onChange={() => setSign(v)} />{l}</label>)}</div>
+        </fieldset>
         <div className="action"><Button data-flow="next" type="submit" loading={busy}>Lock my guesses</Button><p className="muted">You can't change them afterwards.</p></div>
       </form>
     </>

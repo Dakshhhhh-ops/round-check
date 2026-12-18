@@ -56,14 +56,15 @@ def validate_cell_ref(ref: str | None) -> str | None:
 
 
 def lock_guesses(holder: str, dilution_pts: float, payout_20m: float, runway: float, at: str | None = None,
-                 example_values: bool = False) -> dict:
+                 example_values: bool = False, would_sign: str | None = None) -> dict:
     """example_values: the founder locked the pre-filled examples unchanged (logged so the reveal can say so)."""
     if not 0 <= dilution_pts <= 100:
         raise ValueError("Dilution guess must be between 0 and 100 percentage points.")
     if payout_20m < 0 or runway < 0:
         raise ValueError("Payout and runway guesses cannot be negative.")
     return {"holder": holder, "dilution_pts": float(dilution_pts), "payout_20m": float(payout_20m),
-            "runway_months": float(runway), "locked_at": at or now_iso(), "example_values": bool(example_values)}
+            "runway_months": float(runway), "locked_at": at or now_iso(), "example_values": bool(example_values),
+            "would_sign": would_sign}
 
 
 def add_decision(log: dict, kind: str, subject: str, choice: str, reason: str,

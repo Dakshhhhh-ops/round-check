@@ -124,8 +124,12 @@ class GuessValues(Model):
     runway_months: float = Field(ge=0)
 
 
+Sign = Literal["yes", "no", "not_sure"]
+
+
 class GuessesLock(GuessValues):
     holder: str
+    would_sign: Optional[Sign] = None  # "would you sign this round as it is?", before any result is shown
 
 
 class LockedGuesses(GuessesLock):
@@ -399,12 +403,52 @@ class PlanScenario(Model):
     changes: list[PlanChange]
 
 
+class GoalTry(Model):
+    changes: list[str]
+    value: Optional[float] = None  # EUR at the goal's sale price, or a fraction for an ownership goal
+    reached: bool = False
+    refused: str = ""  # why code did not run it
+
+
+class GoalStep(Model):
+    why: str
+    tries: list[GoalTry]
+
+
+class GoalBest(Model):
+    changes: list[str]
+    value: float
+
+
+class GoalSearch(Model):
+    found_by: Literal["agent", "fixed"]
+    start: float
+    already: bool
+    reached: bool
+    best: Optional[GoalBest]  # the closest it got, when nothing reaches the goal
+    steps: list[GoalStep]
+    values: list[float]  # one per scenario
+    runway: list[Optional[float]] = Field(default_factory=list)  # months, where a scenario raises another amount
+    runway_now: Optional[float] = None
+
+
+class GoalView(Model):
+    text: str
+    metric: Literal["payout", "ownership"]
+    target: float
+    exit: Optional[float]
+    exit_assumed: bool
+    keep: list[str]
+    search: Optional[GoalSearch]
+
+
 class WhatIfPlan(Model):
     plan_id: int
     source: Literal["llm", "llm+repair", "regex"]
     source_label: str
     scenarios: list[PlanScenario]
     problems: list[str]
+    goal: Optional[GoalView] = None
     placeholder: str
 
 
@@ -554,6 +598,14 @@ class FeedbackIn(Model):
     comment: str = Field(default="", max_length=500)
 
 
+class SignIn(Model):
+    answer: Sign
+
+
+class SignAnswer(SignIn):
+    at: str
+
+
 class Feedback(FeedbackIn):
     submitted_at: str
 
@@ -578,4 +630,6 @@ class ReportView(Model):
     ai_calls: list[AiCall]
     decision_count: int
     measured: Measured
+    sign_before: Optional[Sign] = None
+    sign_after: Optional[SignAnswer] = None
     feedback: Optional[Feedback] = None

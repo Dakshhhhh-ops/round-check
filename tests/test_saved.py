@@ -62,7 +62,11 @@ def full_session() -> str:
     post("/clauses/decide", subject="Participation", choice="negotiate", reason="")
     offer = api("GET", sid, "/whatif/sensitivity").json()["rows"][0]["subject"]
     post("/whatif/decide", subject=offer, choice="keep_in_mind", reason="")
+    plan = post("/whatif/plan", question="My goal is at least 7.5M at a 20M sale, without changing the pool")
+    goal = post("/whatif/run", plan_id=plan["plan_id"], confirmed=True)
+    post("/whatif/decide", subject=goal["rows"][0]["name"], choice="propose", reason=next(why))
     ask("pool 8%")
+    post("/sign", answer="no")
     post("/feedback", manual_minutes_estimate=90, changed_a_decision="yes", would_pay_eur_per_round=None, role="founder",
          comment="")
     return sid
@@ -112,7 +116,7 @@ def test_confirmed_terms_come_back_and_can_be_reopened():
 def test_report_is_the_same_after_resuming_and_is_not_a_timed_run(tmp_path, monkeypatch):
     sid = full_session()
     f = save(sid)
-    assert len(f["decisions"]) == 5 and len(f["whatif"]) == 2
+    assert len(f["decisions"]) == 6 and len(f["whatif"]) == 3
     back = resume(f)
     assert comparable(back) == comparable(sid)
     assert save(resume(save(back)))["decisions"] == f["decisions"]  # saving again loses nothing

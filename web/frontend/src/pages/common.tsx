@@ -12,6 +12,7 @@ export function Loading({ children }: { children: ReactNode }) {
 }
 
 const WHAT: Record<string, string> = { "term sheet": "your term sheet", "existing SAFE": "your existing SAFE", deck: "your pitch deck", question: "your question" };
+const DOING: Record<string, string> = { goal: "The agent is trying term changes and checking each result" };
 
 /** One calm line while AI reads, and a way out once the wait gets long. */
 export function ReadingLine({ reading, group, reload }: { reading: Reading; group: "terms" | "deck" | "plan"; reload: () => Promise<void> }) {
@@ -24,9 +25,9 @@ export function ReadingLine({ reading, group, reload }: { reading: Reading; grou
   return (
     <div className="reading">
       {/* the seconds are hidden from screen readers: announcing each one would be noise */}
-      <p className="loading"><span className="spinner" aria-hidden /><span role="status">AI is reading {reading.what.map((w) => WHAT[w] ?? w).join(" and ")}.</span> <span className="muted" aria-hidden>{reading.elapsed_seconds} s</span></p>
-      {reading.can_skip && <><p className="muted">You can keep waiting, up to {reading.limit_seconds} seconds in all. Without AI, we match text patterns, and you still check the values against the quotes.</p>
-        <Button variant="secondary" loading={busy} onClick={skip}>Don't wait, read without AI</Button></>}
+      <p className="loading"><span className="spinner" aria-hidden /><span role="status">{DOING[reading.what[0]] ?? `AI is reading ${reading.what.map((w) => WHAT[w] ?? w).join(" and ")}`}.</span> <span className="muted" aria-hidden>{reading.elapsed_seconds} s</span></p>
+      {reading.can_skip && <><p className="muted">You can keep waiting, up to {reading.limit_seconds} seconds in all. {DOING[reading.what[0]] ? "Without AI, we try a fixed list of changes instead." : "Without AI, we match text patterns, and you still check the values against the quotes."}</p>
+        <Button variant="secondary" loading={busy} onClick={skip}>Don't wait, go on without AI</Button></>}
       {error && <Failure error={error} />}
     </div>
   );

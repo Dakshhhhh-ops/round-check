@@ -145,7 +145,8 @@ def summarise_logs(folder: Path) -> tuple[list[dict], str]:
         rows.append({"file": f.name, "role": fb.get("role") or "unknown", "resumed": bool(m.get("resumed")),
                      "minutes": None if m.get("resumed") else m.get("founder_minutes"),
                      "actions": None if m.get("resumed") else m.get("founder_actions"), "refused": sum(acts.get(k, 0) for k in REFUSED),
-                     "mode": m.get("mode"), "errors": gold_errors(log, gold), "feedback": fb})
+                     "mode": m.get("mode"), "sign": ((log.get("guesses") or {}).get("would_sign"), (log.get("sign_after") or {}).get("answer")),
+                     "errors": gold_errors(log, gold), "feedback": fb})
     n = len(rows)
     lines = ["# Round Check runs: what the app measured", "",
              f"Source: {n} decision log(s) in `{folder}`. Minutes and actions are measured by the server (files read "
@@ -181,6 +182,10 @@ def summarise_logs(folder: Path) -> tuple[list[dict], str]:
         changed = [r["feedback"].get("changed_a_decision") for r in group if r["feedback"].get("changed_a_decision")]
         if changed:
             part.append("changed a decision: " + ", ".join(f"{k} {changed.count(k)}" for k in ("yes", "no", "not_sure")))
+        both = [r["sign"] for r in group if all(r["sign"])]
+        if both:
+            part.append(f"asked 'would you sign this as it is?' before and after the numbers: {sum(a != b for a, b in both)} "
+                        f"of {len(both)} changed their answer ({', '.join(f'{a} to {b}' for a, b in both if a != b) or 'none'})")
         lines.append("- " + "; ".join(part) + ".")
     if any(r["resumed"] for r in rows):
         lines += ["", "Runs marked resumed were continued from a saved file. Their minutes and actions are left out of "

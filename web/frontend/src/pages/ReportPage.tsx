@@ -9,6 +9,7 @@ import { useLoad, useReading } from "../useLoad";
 import { CounterOffers } from "./CounterOffers";
 import { FeedbackCard } from "./FeedbackCard";
 import { OpenPoints } from "./OpenPoints";
+import { SignCard } from "./SignCard";
 import { WhatIfPanel } from "./WhatIfPanel";
 import { Failure, Loading, PageHead, ReadingLine, type PageProps } from "./common";
 
@@ -75,6 +76,8 @@ function Report({ view, refresh, go, onCalls }: Props & { view: { data: ReportVi
           <ClauseList items={pays} />
         </section>
       )}
+
+      <SignCard before={r.sign_before} after={r.sign_after?.answer} onSaved={view.reload} />
 
       <section aria-labelledby="take">
         <h2 id="take">Take it with you</h2>

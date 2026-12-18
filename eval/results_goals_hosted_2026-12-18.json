@@ -1,0 +1,462 @@
+{
+ "date": "2026-12-18",
+ "mode": "hosted",
+ "rows": [
+  {
+   "goal": "I want at least €7.3M if we sell for €20M, and the investor won't move on the valuation.",
+   "read_by": "llm",
+   "problems": [],
+   "read_as": "Founder A takes home at least €7,300,000 if the company sells for €20,000,000",
+   "keep": [
+    "pre_money_valuation"
+   ],
+   "start": 6677419.354838709,
+   "found_by": "agent",
+   "steps": [
+    {
+     "why": "Switching to non‑participating preferred often boosts founder proceeds, and we also test the minimal pool reduction and cap reduction needed",
+     "tries": [
+      {
+       "changes": [
+        "Participating preferred: no"
+       ],
+       "value": 7371177.209886887,
+       "reached": true,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 6725631.768953069,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Participation cap: 2x"
+       ],
+       "value": 7371177.209886887,
+       "reached": true,
+       "refused": ""
+      }
+     ]
+    }
+   ],
+   "packages": [
+    {
+     "changes": [
+      "Participation cap: 2x"
+     ],
+     "value": 7371177.209886887,
+     "reached": true,
+     "rule_broken": false
+    },
+    {
+     "changes": [
+      "Participating preferred: no"
+     ],
+     "value": 7371177.209886887,
+     "reached": true,
+     "rule_broken": false
+    }
+   ],
+   "best": null,
+   "calls": 3,
+   "calls_ok": 3,
+   "tokens": 3946,
+   "seconds": 6.8
+  },
+  {
+   "goal": "How do I keep at least 36% of the company after this round?",
+   "read_by": "llm",
+   "problems": [],
+   "read_as": "Founder A keeps at least 36% after this round",
+   "keep": [],
+   "start": 0.32433179723502303,
+   "found_by": "agent",
+   "steps": [
+    {
+     "why": "I test reducing the option pool, removing participation, and raising the valuation to see which single change can lift the founder’s ownership to 36%",
+     "tries": [
+      {
+       "changes": [
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 0.34500000000000003,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Participating preferred: no"
+       ],
+       "value": 0.32433179723502303,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Pre-money valuation: EUR 14,000,000"
+       ],
+       "value": 0.3601036866359447,
+       "reached": true,
+       "refused": ""
+      }
+     ]
+    }
+   ],
+   "packages": [
+    {
+     "changes": [
+      "Pre-money valuation: EUR 14,000,000"
+     ],
+     "value": 0.3601036866359447,
+     "reached": true,
+     "rule_broken": false
+    }
+   ],
+   "best": null,
+   "calls": 3,
+   "calls_ok": 3,
+   "tokens": 3115,
+   "seconds": 6.0
+  },
+  {
+   "goal": "My goal is to walk away with at least 4M if we sell for 15M, without changing the amount we raise.",
+   "read_by": "llm",
+   "problems": [],
+   "read_as": "Founder A takes home at least €4,000,000 if the company sells for €15,000,000",
+   "keep": [
+    "investment_amount"
+   ],
+   "start": 4791265.186426477,
+   "found_by": "fixed",
+   "steps": [],
+   "packages": [],
+   "best": null,
+   "calls": 1,
+   "calls_ok": 1,
+   "tokens": 1026,
+   "seconds": 2.1
+  },
+  {
+   "goal": "We may only sell for 10M. I want at least 3M then, and the liquidation preference must stay.",
+   "read_by": "llm",
+   "problems": [],
+   "read_as": "Founder A takes home at least €3,000,000 if the company sells for €10,000,000",
+   "keep": [
+    "liq_pref_multiple"
+   ],
+   "start": 2948470.883954755,
+   "found_by": "agent",
+   "steps": [
+    {
+     "why": "I test reducing the option pool, removing participation, and raising the pre‑money valuation as each can increase the founder’s proceeds",
+     "tries": [
+      {
+       "changes": [
+        "Option pool (share of post-money): 8%"
+       ],
+       "value": 2986175.115207373,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Participating preferred: no"
+       ],
+       "value": 3685588.6049434436,
+       "reached": true,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Pre-money valuation: EUR 9,000,000"
+       ],
+       "value": 3027307.003846593,
+       "reached": true,
+       "refused": ""
+      }
+     ]
+    },
+    {
+     "why": "We need a third distinct term route and further reducing the option pool may push founder’s proceeds over the target",
+     "tries": [
+      {
+       "changes": [
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 2989169.675090253,
+       "reached": false,
+       "refused": ""
+      }
+     ]
+    },
+    {
+     "why": "I want to see if increasing the participation cap can push the founder’s proceeds over €3 M without changing other terms",
+     "tries": [
+      {
+       "changes": [
+        "Participation cap: 1.5x"
+       ],
+       "value": 3338709.677419355,
+       "reached": true,
+       "refused": ""
+      }
+     ]
+    }
+   ],
+   "packages": [
+    {
+     "changes": [
+      "Pre-money valuation: EUR 8,700,000"
+     ],
+     "value": 3005203.4188301903,
+     "reached": true,
+     "rule_broken": false
+    },
+    {
+     "changes": [
+      "Participation cap: 1.5x"
+     ],
+     "value": 3338709.677419355,
+     "reached": true,
+     "rule_broken": false
+    },
+    {
+     "changes": [
+      "Participating preferred: no"
+     ],
+     "value": 3685588.6049434436,
+     "reached": true,
+     "rule_broken": false
+    }
+   ],
+   "best": null,
+   "calls": 4,
+   "calls_ok": 4,
+   "tokens": 4608,
+   "seconds": 31.3
+  },
+  {
+   "goal": "I need to own at least 35%, but the valuation won't move.",
+   "read_by": "llm",
+   "problems": [],
+   "read_as": "Founder A keeps at least 35% after this round",
+   "keep": [
+    "pre_money_valuation"
+   ],
+   "start": 0.32433179723502303,
+   "found_by": "agent",
+   "steps": [
+    {
+     "why": "Participating preferred often dilutes founders, so testing non‑participating may raise founder ownership enough, and reducing the option pool is another common lever.",
+     "tries": [
+      {
+       "changes": [
+        "Participating preferred: no"
+       ],
+       "value": 0.32433179723502303,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 0.34500000000000003,
+       "reached": false,
+       "refused": ""
+      }
+     ]
+    },
+    {
+     "why": "We need a slight reduction in either the investment amount or the option pool to push founder ownership above 35%",
+     "tries": [
+      {
+       "changes": [
+        "Option pool (share of post-money): 0%",
+        "Amount raised: EUR 1,800,000"
+       ],
+       "value": 0.3520408163265306,
+       "reached": true,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Participating preferred: no",
+        "Amount raised: EUR 1,300,000"
+       ],
+       "value": 0.35305188048164116,
+       "reached": true,
+       "refused": ""
+      }
+     ]
+    }
+   ],
+   "packages": [
+    {
+     "changes": [
+      "Amount raised: EUR 1,300,000"
+     ],
+     "value": 0.35305188048164116,
+     "reached": true,
+     "rule_broken": false
+    },
+    {
+     "changes": [
+      "Amount raised: EUR 1,800,000",
+      "Option pool (share of post-money): 8%"
+     ],
+     "value": 0.3511972162136744,
+     "reached": true,
+     "rule_broken": false
+    }
+   ],
+   "best": null,
+   "calls": 4,
+   "calls_ok": 4,
+   "tokens": 5377,
+   "seconds": 39.9
+  },
+  {
+   "goal": "I want at least 18M if we sell for 20M.",
+   "read_by": "llm",
+   "problems": [],
+   "read_as": "Founder A takes home at least €18,000,000 if the company sells for €20,000,000",
+   "keep": [],
+   "start": 6677419.354838709,
+   "found_by": "fixed",
+   "steps": [
+    {
+     "why": "I test removing participation, shrinking the option pool, and raising the valuation because each can boost founder proceeds.",
+     "tries": [
+      {
+       "changes": [
+        "Participating preferred: no"
+       ],
+       "value": 7371177.209886887,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Option pool (share of post-money): 5%"
+       ],
+       "value": 6725631.768953069,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Pre-money valuation: EUR 12,000,000"
+       ],
+       "value": 7191543.479561913,
+       "reached": false,
+       "refused": ""
+      }
+     ]
+    },
+    {
+     "why": "I need to lower the investors' upside by tightening the participation cap, shrinking the option pool, or raising less money",
+     "tries": [
+      {
+       "changes": [
+        "Participation cap: 1x"
+       ],
+       "value": 7371177.209886887,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 6725631.768953069,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Amount raised: EUR 1,100,000"
+       ],
+       "value": 7965207.373271888,
+       "reached": false,
+       "refused": ""
+      }
+     ]
+    },
+    {
+     "why": "Single-term tweaks haven't hit the target, so we’ll find the minimum valuation and raise size needed and also test a high‑valuation with no option pool combo",
+     "tries": [
+      {
+       "changes": [
+        "Pre-money valuation: EUR 24,000,000"
+       ],
+       "value": 7834794.238020045,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Pre-money valuation: EUR 30,000,000",
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 7995708.154506438,
+       "reached": false,
+       "refused": ""
+      }
+     ]
+    },
+    {
+     "why": "We need to eliminate investor upside and pool dilution to let founders keep most of the sale proceeds",
+     "tries": [
+      {
+       "changes": [
+        "Participating preferred: no",
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 7472924.187725632,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Participating preferred: no",
+        "Amount raised: EUR 1,000,000",
+        "Option pool (share of post-money): 0%"
+       ],
+       "value": 8380566.801619433,
+       "reached": false,
+       "refused": ""
+      },
+      {
+       "changes": [
+        "Participating preferred: no",
+        "Option pool (share of post-money): 0%",
+        "Pre-money valuation: EUR 24,000,000"
+       ],
+       "value": 8585253.456221199,
+       "reached": false,
+       "refused": ""
+      }
+     ]
+    }
+   ],
+   "packages": [],
+   "best": {
+    "changes": [
+     "Participating preferred: no",
+     "Option pool (share of post-money): 0%",
+     "Pre-money valuation: EUR 24,000,000"
+    ],
+    "value": 8585253.456221199
+   },
+   "calls": 5,
+   "calls_ok": 5,
+   "tokens": 7277,
+   "seconds": 51.5
+  }
+ ]
+}

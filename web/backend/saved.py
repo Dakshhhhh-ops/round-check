@@ -16,6 +16,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from roundcheck import extract
 from roundcheck import session as S
+from roundcheck import goal as G
 from roundcheck import whatif as W
 from roundcheck.types import TERM_KEYS, CallLog, Claim, Fact, Holder, Term
 from web.backend import schemas as M
@@ -86,6 +87,10 @@ class WhatIf(_Part):
     plan: W.Plan
 
 
+class SavedSign(M.SignIn):
+    at: Stamp
+
+
 class SavedFeedback(M.FeedbackIn):
     submitted_at: Stamp
 
@@ -107,6 +112,7 @@ class Saved(_Part):
     reveals: list[Reveal] = Field(default_factory=list, max_length=500)
     decisions: list[Decided] = Field(default_factory=list, max_length=500)  # each one is recalculated on resume
     whatif: list[WhatIf] = Field(default_factory=list, max_length=501)
+    sign_after: Optional[SavedSign] = None
     feedback: Optional[SavedFeedback] = None
 
 
@@ -136,7 +142,7 @@ def save(s: Session) -> str:
         confirmed={"documents": s.confirm_input, "confirmed_at": s.confirmed_at} if s.confirmed else None,
         reveals=[{"after": n, "at": at, **sent} for n, at, sent in s.reveals],
         decisions=[{k: d[k] for k in Decided.model_fields if k in d} for d in made], whatif=runs,
-        feedback=s.feedback).model_dump_json(indent=1)
+        sign_after=log.get("sign_after"), feedback=s.feedback).model_dump_json(indent=1)
     if len(text.encode()) > MAX_BYTES:
         raise ApiError(422, "validation", f"Your documents hold too much text to save (the limit is {MAX_MB} MB).",
                        "Finish in this session, or download your list and the full record from the report.")
@@ -216,7 +222,7 @@ def _replay(s: Session, f: Saved):
     s.safe_doc_terms = None if f.safe_doc_terms is None else _all_keys(f.safe_doc_terms, SAFE_KEYS)
     s.claims, s.calls, s.notices = f.claims, f.ai_calls, f.notices
     if g := f.guesses:
-        s.lock_guesses(g.holder, g.dilution_pts, g.payout_20m, g.runway_months)
+        s.lock_guesses(g.holder, g.dilution_pts, g.payout_20m, g.runway_months, g.would_sign)
         s.log["guesses"]["locked_at"] = g.locked_at
     if c := f.confirmed:
         s.confirm_terms({k: v.model_dump() for k, v in c.documents.items()})
@@ -239,6 +245,9 @@ def _replay(s: Session, f: Saved):
                 _replay_whatif(s, w)
         if n < last:
             _replay_decision(s, f.decisions[n])
+    if f.sign_after:
+        s.set_sign(f.sign_after.answer)
+        s.log["sign_after"]["at"] = f.sign_after.at
     if f.feedback:
         s.set_feedback(f.feedback.model_dump(exclude={"submitted_at"}))
         s.feedback["submitted_at"] = f.feedback.submitted_at
@@ -247,12 +256,32 @@ def _replay(s: Session, f: Saved):
 def _replay_whatif(s: Session, w: WhatIf):
     s.require(6)
     cur, inst, _ = s._current()
+    if w.plan.goal:
+        return _replay_goal(s, w, cur, inst)
     plan = W.verify({"scenarios": [asdict(x) for x in w.plan.scenarios]}, w.question, inst, cur)
     if plan.scenarios != w.plan.scenarios:
         raise unusable("One of its what-if questions does not match its changes.")
     s.wi_id, s.wi_question, s.wi_plan = s.wi_id + 1, w.question, w.plan
     s.actions["whatif_questions"] += 1
     s.whatif_run(s.wi_id, True)
+
+
+def _replay_goal(s: Session, w: WhatIf, cur: dict, inst: str):
+    """The agent's steps are kept as a record; the goal, its packages and every number are checked by code again."""
+    g, holder = w.plan.goal, s.result["holder"]
+    keep = [{"key": k, "from_question": w.question} for k in g.keep]
+    goal = G.verify_goal({"metric": g.metric, "target": g.target, "exit": g.exit, "from_question": g.quote, "keep": keep},
+                         w.question, W.FOR_INSTRUMENT["safe" if inst.startswith("safe") else "priced"])
+    bench = G.Bench(goal, s.compute, inst, cur, holder)
+    packages = [bench.clean([asdict(c) for c in sc.changes]) for sc in w.plan.scenarios]
+    if goal != g or not w.plan.found_by or len(packages) > G.MAX_PACKAGES or not all(map(bench.reached, packages)):
+        raise unusable("One of its goals does not match its changes.")
+    fixed = G.seek(goal, s.compute, inst, cur, holder, use_llm=False) if not packages else {"best": None}
+    s.wi_id, s.wi_question, s.wi_plan = s.wi_id + 1, w.question, W.Plan(problems=w.plan.problems, source=w.plan.source, goal=goal)
+    s.actions["whatif_questions"] += 1
+    s.actions["whatif_runs"] += 1
+    s.goal_done({"packages": packages, "steps": w.plan.steps, "source": w.plan.found_by, "start": bench.start,
+                 "best": fixed["best"]})
 
 
 def _restamp(s: Session, before: list[dict], at: str):

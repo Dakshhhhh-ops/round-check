@@ -98,6 +98,10 @@ key is configured on the server (environment variables), else `hosted`.
 `files` is `null` before step 0 is done. `unlocked_step` = highest step index the founder may open
 (the first step whose gate is closed, or 6).
 
+`POST /api/sessions/{sid}/sign` `{"answer": "yes"|"no"|"not_sure"}` → `201` `{"answer", "at"}`. Optional, on the report: "would you sign it
+as it is?", asked again after the numbers. The first answer is the optional `would_sign` of `POST /guesses`. Both are in the report
+(`sign_before`, `sign_after`) and in `log.json`.
+
 `DELETE /api/sessions/{sid}` → `204`. "Start over" / "Use different files": drops everything; the frontend then
 creates a new session.
 
@@ -421,7 +425,7 @@ mode) only turns the question into term changes; every change quotes the founder
   {"name": "What if participation is capped at 2x,", "changes": [
     {"key": "participation_cap_multiple", "value": 2.0, "description": "Participation cap: 2x", "from_question": "participation is capped at 2x"}]},
   {"name": "1x non-participating?", "changes": [
-    {"key": "participating", "value": false, "description": "Participating preferred: no", "from_question": "non-participating"},
+    {"key": "participating", "value": false, "description": "No participation", "from_question": "non-participating"},
     {"key": "participation_cap_multiple", "value": null, "description": "Participation cap: none (uncapped)", "from_question": "non-participating"},
     {"key": "liq_pref_multiple", "value": 1.0, "description": "Liquidation preference: 1x", "from_question": "1x non-participating"}]}],
  "problems": [],
@@ -439,12 +443,24 @@ matching"). A new plan replaces the old one and clears its results.
 ```json
 {"holder": "Founder A", "base_ownership": 0.3243, "exits": [2000000, 5000000, 10000000, 20000000, 50000000],
  "rows": [
-  {"name": "1x non-participating?", "changes": ["Participating preferred: no", "Participation cap: none (uncapped)", "Liquidation preference: 1x"],
+  {"name": "1x non-participating?", "changes": ["No participation", "Liquidation preference: 1x"],
    "ownership": 0.3243, "ownership_delta_pts": 0.0,
    "payout_deltas": [{"exit": 2000000, "delta": 0.0}, {"exit": 5000000, "delta": 324038.88}, {"exit": 20000000, "delta": 693757.86}, "..."],
-   "effect": "Participating preferred: no; ... Founder A: ownership 32.4% (+0.00 pts); payout EUR +0 at a EUR 2M exit, ...",
+   "effect": "No participation; ... Founder A: ownership 32.4% (+0.00 pts); payout EUR +0 at a EUR 2M exit, ...",
    "error": null, "decision": null}]}
 ```
+**Goals.** A question can also state a result: "I want at least €7.3M if we sell for €20M, and the investor won't move on the
+valuation." The plan then has no scenarios but a `goal`:
+```json
+{"text": "Founder A takes home at least €7,300,000 if the company sells for €20,000,000", "metric": "payout", "target": 7300000,
+ "exit": 20000000, "exit_assumed": false, "keep": ["Pre-money valuation"], "search": null}
+```
+`metric`: `payout` (EUR at `exit`) | `ownership` (a fraction after the round, `exit` null). `exit_assumed`: no sale price was given, so
+€20M is used. `POST /whatif/run` confirms it and starts the search: `200` [WhatIfResults | Reading]; after `reading`, poll
+`GET .../whatif`. Then `results` holds one row per package and `goal.search` is
+`{"found_by": "agent"|"fixed", "start", "already", "reached", "best", "steps": [{"why", "tries": [{"changes", "value", "reached", "refused"}]}],
+"values", "runway", "runway_now"}`. Every number in it comes from code.
+
 A scenario that cannot be calculated has `error` set and the others still run.
 
 `GET /api/sessions/{sid}/whatif` → `200` [WhatIfState]: `{"plan": WhatIfPlan|null, "results": WhatIfResults|null, "reading": Reading|null}`
@@ -495,7 +511,7 @@ needed. Answers `reading` while the deck is being read.
  "decisions": [{"type": "Clause", "item": "Participation", "choice": "Negotiate",
                 "reason": "Capped participation costs us 694k at a 20M exit.", "at": "2026-12-18T09:31:40+00:00"}],
  "negotiate_markdown": "# Round Check: negotiate list\n\nGenerated ...",
- "ai_calls": [{"provider": "groq", "model": "openai/gpt-oss-20b", "purpose": "terms", "prompt_tokens": 2310,
+ "ai_calls": [{"provider": "groq", "model": "openai/gpt-oss-120b", "purpose": "terms", "prompt_tokens": 2310,
                "completion_tokens": 402, "ok": true, "error": ""}],
  "decision_count": 8,
  "not_included": [{"title": "Cumulative dividends", "quote": "...", "page": 2, "can_change_payout": true}],

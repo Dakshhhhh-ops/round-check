@@ -5,6 +5,7 @@ shaped like web/backend/schemas.py and raise ApiError with a message written for
 """
 from __future__ import annotations
 
+import copy
 import io
 import logging
 import threading
@@ -19,12 +20,14 @@ from pathlib import Path
 from roundcheck import clauses as CL
 from roundcheck import extract, llm, maths, parse, reconcile
 from roundcheck import session as S
+from roundcheck import goal as G
 from roundcheck import whatif as W
 from roundcheck.types import TERM_KEYS, Term
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "sample"
 STEPS = ["Files", "Your guesses", "Confirm terms", "Reveal", "Conflicts", "Clauses", "Report"]
+EXAMPLE_GOAL = "I want at least €7.3M if we sell for €20M, and the investor won't move on the valuation."  # also in WhatIfPanel.tsx
 EXITS = [2e6, 5e6, 10e6, 20e6, 50e6]
 OFFER = "Counter-offer: "  # decision subjects of the fixed moves, so they never meet a scenario the founder typed
 EXAMPLE_GUESSES = (10.0, 5_000_000.0, 12.0)
@@ -241,7 +244,7 @@ SKIP_AFTER = 10   # seconds the founder waits before the UI offers "read without
 READ_LIMIT_LOCAL = 240  # the same for Ollama on the founder's own machine, which is slower (llm.TIMEOUT)
 READ_LIMIT = 45   # seconds the founder waits at most; then unfinished reads fall back to pattern matching
 # what the founder waits for -> the reads behind it
-WAITS = {"terms": ("term", "safe"), "deck": ("deck",), "plan": ("plan",)}
+WAITS = {"terms": ("term", "safe"), "deck": ("deck",), "plan": ("plan", "goal")}
 
 
 class Stopped(Exception):
@@ -306,7 +309,7 @@ class Session:
         self.reads: dict[str, Read] = {}  # started, not yet taken over into the session
         self.waits: dict[str, float] = {}  # when the founder started waiting for a group in WAITS
         self.clause_cost20: dict[str, float | None] = {}
-        self.wi_plan = self.wi_rows = None
+        self.wi_plan = self.wi_rows = self.wi_goal = None
         self.wi_id, self.wi_question = 0, ""
         self.events: dict[str, float] = {"session_created": time.time()}
         self.actions: Counter = Counter()
@@ -633,14 +636,15 @@ class Session:
         return g and {**g, "example_note": EXAMPLE_NOTE if g.get("example_values") else None}
 
     @step(rejected="guesses_rejected")
-    def lock_guesses(self, holder: str, dil: float, pay: float, run: float) -> dict:
+    def lock_guesses(self, holder: str, dil: float, pay: float, run: float, would_sign: str | None = None) -> dict:
         self.require(1)
         if self.log.get("guesses"):
             raise ApiError(409, "already_locked", "Your guesses are already locked and can no longer change.")
         if holder not in {h.name for h in self.docs["cap"] if h.cls == "common"}:
             raise bad(f"{holder} is not a common holder in your cap table.")
         try:
-            g = S.lock_guesses(holder, dil, pay, run, example_values=(dil, pay, run) == EXAMPLE_GUESSES)
+            g = S.lock_guesses(holder, dil, pay, run, example_values=(dil, pay, run) == EXAMPLE_GUESSES,
+                               would_sign=would_sign)
         except ValueError as e:
             raise bad(str(e)) from None
         self.log = {**self.log, "guesses": g}
@@ -838,9 +842,10 @@ class Session:
         self.require(2)
         self.actions["terms_reopened"] += 1
         self.confirmed = self.safe_doc_confirmed = self.result = self.reveal_view = None
-        self.conflicts = self.clauses = self.wi_plan = self.wi_rows = None
-        if plan := self.reads.pop("plan", None):  # asked about the old terms
-            plan.stop()
+        self.conflicts = self.clauses = self.wi_plan = self.wi_rows = self.wi_goal = None
+        for kind in WAITS["plan"]:  # asked about the old terms
+            if old := self.reads.pop(kind, None):
+                old.stop()
         self.unchecked, self.clause_cost20, self.wi_runs = [], {}, []
         self.reveals, self.facts_read = [], None  # a picked cell stays picked
         self.log = {**self.log, "terms": [], "maths": None, "decisions": []}
@@ -1237,21 +1242,22 @@ class Session:
                                                              "description": W.describe(c.key, c.value),
                                                              "from_question": c.from_question} for c in sc.changes]}
                               for sc in p.scenarios],
-                "problems": list(p.problems),
+                "problems": list(p.problems), "goal": self.goal_view(),
                 "placeholder": ("What if the cap is 12M with no discount?" if inst.startswith("safe")
                                 else "What if participation is capped at 2x, or 1x non-participating?")}
 
     def whatif_plan(self, question: str) -> dict:
         self.require(6)
         cur, inst, _ = self._current()
-        if old := self.reads.pop("plan", None):
-            old.stop()
+        for kind in WAITS["plan"]:
+            if old := self.reads.pop(kind, None):
+                old.stop()
         self.waits.pop("plan", None)
         self.wi_id, self.wi_plan, self.wi_rows, self.wi_question = self.wi_id + 1, None, None, question
         self.actions["whatif_questions"] += 1
         if self.use_llm():
             self.reads["plan"] = Read("question", W.plan, question=question, instrument=inst, current=cur, use_llm=True,
-                                      **self.llm_kwargs())
+                                      **self.question_kwargs())
         else:
             self.wi_plan = W.plan(question, inst, cur, use_llm=False)
         state = self.whatif_view()
@@ -1267,7 +1273,61 @@ class Session:
                 p.problems.insert(0, "Your question was read by pattern matching, not by AI.")
                 return p
             self.wi_plan = self.take("plan", rules)
+        if not wait and "goal" in self.reads:
+            self.goal_done(self.take("goal", lambda: self.seek(use_llm=False, **{k: list(v) for k, v in self.wi_work.items()})))
         return {"plan": self.plan_view(), "results": self.results_view(), "reading": wait}
+
+    def goal_view(self) -> dict | None:
+        p = self.wi_plan
+        if p is None or p.goal is None:
+            return None
+        g, holder = p.goal, self.result["holder"]
+        out = {"text": G.describe_goal(g, holder), "metric": g.metric, "target": g.target, "exit": g.exit,
+               "exit_assumed": g.exit_assumed, "keep": [W.LEVERS[k][0] for k in g.keep], "search": None}
+        if p.found_by:
+            found = self.wi_goal
+            out["search"] = {"found_by": p.found_by, "start": found["start"], "already": found["start"] >= g.target * (1 - G.TOLERANCE),
+                             "reached": bool(p.scenarios), "best": found["best"],
+                             "steps": [asdict(x) for x in p.steps],
+                             "runway_now": (self.reveal_view.get("runway") or {}).get("months"),
+                             "runway": [self.runway_with({c.key: c.value for c in sc.changes}) for sc in p.scenarios],
+                             "values": [self.bench().value({c.key: c.value for c in sc.changes}) for sc in p.scenarios]}
+        return out
+
+    def bench(self) -> G.Bench:
+        cur, inst, holder = self._current()
+        return G.Bench(self.wi_plan.goal, self.compute, inst, cur, holder)
+
+    def question_kwargs(self) -> dict:
+        """The example goal on the sample company costs the free quota once, then every visitor gets the same answer."""
+        kw = self.llm_kwargs()
+        if self.docs["source"] == "sample company" and not kw["local_only"] and not self.resumed and self.wi_question == EXAMPLE_GOAL:
+            kw["use_cache"] = True
+        return kw
+
+    def runway_with(self, over: dict) -> float | None:
+        """Months the money lasts when a package raises another amount; None when it does not or when burn is unknown."""
+        r = (self.reveal_view or {}).get("runway") or {}
+        amount = over.get("investment_amount")
+        if amount is None or r.get("cash") is None or not r.get("monthly_burn"):
+            return None
+        return maths.runway_months(r["cash"], amount, r["monthly_burn"])
+
+    def seek(self, use_llm: bool, call_log=None, **llm_kwargs) -> dict:
+        cur, inst, holder = self._current()
+        return G.seek(self.wi_plan.goal, self.compute, inst, cur, holder, use_llm=use_llm, call_log=call_log, **llm_kwargs)
+
+    def goal_done(self, found: dict):
+        """The packages become ordinary what-if scenarios, so the table, the decisions and the saved file treat them alike."""
+        bench = self.bench()
+        self.wi_goal = found
+        self.wi_plan = replace(self.wi_plan, steps=found["steps"], found_by=found["source"], scenarios=[
+            W.Scenario("; ".join(bench.text(over)), [W.Change(k, v, "") for k, v in over.items()]) for over in found["packages"]])
+        self.calculate()
+
+    def calculate(self):
+        self.wi_rows = W.run(self.wi_plan.scenarios, self.compute, self.result, self.result["holder"], EXITS)
+        self.wi_runs.append((len(self.log["decisions"]), self.wi_question, self.wi_plan))
 
     def results_view(self) -> dict | None:
         if self.wi_rows is None:
@@ -1290,10 +1350,21 @@ class Session:
             raise ApiError(409, "stale_plan", "This plan is not the latest one.", "Read the latest plan and confirm it.")
         if not confirmed:
             raise bad("Tick 'These are the changes I meant' first.")
+        if self.wi_plan.goal:
+            if self.wi_plan.found_by or self.reading("plan"):  # pressed twice: one search is enough
+                return self.results_view() or self.reading("plan")
+            self.actions["whatif_runs"] += 1
+            if not self.use_llm() or self.bench().reached({}):  # nothing to search for
+                self.goal_done(self.seek(use_llm=False))
+                return self.results_view()
+            self.waits.pop("plan", None)
+            # a frozen copy: the worker must not see later changes to this session, nor make any
+            self.wi_work = {"steps": [], "tried": []}
+            self.reads["goal"] = Read("goal", copy.copy(self).seek, use_llm=True, **self.wi_work, **self.question_kwargs())
+            return self.whatif_view()["reading"] or self.results_view()
         if not self.wi_plan.scenarios:
             raise bad("The plan has no scenario to calculate.", "Ask the question again with a term change.")
-        self.wi_rows = W.run(self.wi_plan.scenarios, self.compute, self.result, self.result["holder"], EXITS)
-        self.wi_runs.append((len(self.log["decisions"]), self.wi_question, self.wi_plan))
+        self.calculate()
         self.actions["whatif_runs"] += 1
         return self.results_view()
 
@@ -1347,6 +1418,12 @@ class Session:
                                             for p in points]}
 
     @step(opens="report_reached")
+    def set_sign(self, answer: str) -> dict:
+        """The question from the guesses step, asked again now that the founder has seen the results."""
+        self.require(6)
+        self.log = {**self.log, "sign_after": {"answer": answer, "at": S.now_iso()}}
+        return self.log["sign_after"]
+
     def report(self) -> dict:
         self.require(6)
         if self.claims is None and (wait := self.reading("deck")):
@@ -1379,6 +1456,7 @@ class Session:
             "ai_calls": [asdict(c) for c in self.calls],
             "decision_count": len(S.current(self.log)),
             "measured": self.measured(),
+            "sign_before": g.get("would_sign"), "sign_after": self.log.get("sign_after"),
             "feedback": self.feedback,
         }
 

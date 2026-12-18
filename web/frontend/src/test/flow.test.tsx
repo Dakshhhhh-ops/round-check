@@ -66,7 +66,7 @@ test("while AI reads, the terms page polls, offers a way out, and then shows the
   render(<TermsPage snap={{ settings: { mode: "hosted" } } as Snapshot} refresh={refresh} go={vi.fn()} />);
   expect(await screen.findByText("AI is reading your term sheet and your existing SAFE.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /read without AI/ })).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "Don't wait, read without AI" }, { timeout: 2500 })); // the second answer came by itself
+  fireEvent.click(await screen.findByRole("button", { name: "Don't wait, go on without AI" }, { timeout: 2500 })); // the second answer came by itself
   await waitFor(() => expect(skip).toHaveBeenCalledWith("terms"));
   expect(await screen.findByRole("checkbox", { name: /this value with its quote/ })).toBeTruthy();
   expect(get).toHaveBeenCalledTimes(3);

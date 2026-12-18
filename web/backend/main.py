@@ -139,7 +139,8 @@ def get_guesses(sid: str):
 
 @app.post("/api/sessions/{sid}/guesses", response_model=M.LockedGuesses, status_code=201)
 def lock_guesses(sid: str, body: M.GuessesLock):
-    return run(sid, lambda s: s.lock_guesses(body.holder, body.dilution_pts, body.payout_20m, body.runway_months))
+    return run(sid, lambda s: s.lock_guesses(body.holder, body.dilution_pts, body.payout_20m, body.runway_months,
+                                           body.would_sign))
 
 
 @app.get("/api/sessions/{sid}/terms", response_model=M.TermsView | M.Reading)
@@ -207,7 +208,7 @@ def whatif_plan(sid: str, body: M.WhatIfAsk):
     return run(sid, lambda s: s.whatif_plan(body.question))
 
 
-@app.post("/api/sessions/{sid}/whatif/run", response_model=M.WhatIfResults)
+@app.post("/api/sessions/{sid}/whatif/run", response_model=M.WhatIfResults | M.Reading)
 def whatif_run(sid: str, body: M.WhatIfRun):
     return run(sid, lambda s: s.whatif_run(body.plan_id, body.confirmed))
 
@@ -226,6 +227,11 @@ def sensitivity(sid: str):
 @app.get("/api/sessions/{sid}/report", response_model=M.ReportView | M.Reading)
 def report(sid: str):
     return run(sid, lambda s: s.report())
+
+
+@app.post("/api/sessions/{sid}/sign", response_model=M.SignAnswer, status_code=201)
+def sign(sid: str, body: M.SignIn):
+    return run(sid, lambda s: s.set_sign(body.answer))
 
 
 @app.post("/api/sessions/{sid}/feedback", response_model=M.Feedback, status_code=201)

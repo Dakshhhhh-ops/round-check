@@ -1,4 +1,6 @@
-"""What-if negotiation agent: the founder's question -> scenarios -> the existing round maths, one run per scenario.
+"""What-if negotiation agent. The founder asks about a change (here) or gives a goal (goal.py); the model tells which.
+
+A change: the founder's question -> scenarios -> the existing round maths, one run per scenario.
 
 Plan -> verify -> (one repair) -> founder confirms -> tools run -> compare. The LLM only translates the question
 into term changes, and every change must quote the founder's own words. Every number comes from `compute_fn`
@@ -9,7 +11,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from typing import Optional
 
+from . import goal as G
 from .llm import LLMUnavailable, chat_json
 
 # key -> (label, kind, low, high). Values are the units of roundcheck.types TERM_KEYS (fractions, multiples, EUR).
@@ -37,9 +41,14 @@ Units: money in EUR as a plain number (2.5M = 2500000); option_pool_post_pct and
 multiples as numbers (2x = 2); participating true/false; participation_cap_multiple null means uncapped.
 Every change must give from_question: the exact words of the question it comes from, copied character for character.
 If the question compares options ("2x cap or no participation"), make one scenario per option.
-If part of the question cannot be expressed with these keys, list it in cannot_model instead of guessing."""
+If part of the question cannot be expressed with these keys, list it in cannot_model instead of guessing.
+If the founder states a result they want instead of a change ("I want at least 5M if we sell for 30M", "how do I keep
+45%?"), leave scenarios empty and fill goal: metric "payout" (target and exit in EUR) or "ownership" (target as a
+fraction, exit null), from_question, and keep: the terms the founder says must not change. Otherwise goal is null."""
 SCHEMA = ('{"scenarios": [{"name": "short label", "changes": [{"key": "one of the keys", "value": 0, '
-          '"from_question": "exact words"}]}], "cannot_model": ["text"]}')
+          '"from_question": "exact words"}]}], "goal": null or {"metric": "payout or ownership", "target": 0, "exit": 0, '
+          '"from_question": "exact words", "keep": [{"key": "one of the keys", "from_question": "exact words"}]}, '
+          '"cannot_model": ["text"]}')
 
 
 @dataclass
@@ -60,6 +69,9 @@ class Plan:
     scenarios: list[Scenario] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)   # shown to the founder: what was not modelled and why
     source: str = "regex"                               # "llm" | "llm+repair" | "regex"
+    goal: Optional[G.Goal] = None                       # set when the founder gave a goal instead of a change
+    steps: list[G.Step] = field(default_factory=list)   # what the goal agent tried, in order
+    found_by: str = ""                                  # "agent" | "fixed", once the goal has been searched
 
 
 def _norm(s: str) -> str:
@@ -68,15 +80,22 @@ def _norm(s: str) -> str:
 
 def describe(key: str, value) -> str:
     label, kind, *_ = LEVERS[key]
+    if key == "participating":
+        return "Participation: yes" if value else "No participation"
     if kind == "money":
         return f"{label}: EUR {value:,.0f}"
     if kind == "frac":
-        return f"{label}: {value:.0%}"
+        return f"{label}: {value * 100:.3g}%"
     if kind == "bool":
         return f"{label}: {'yes' if value else 'no'}"
     if kind == "cap":
         return f"{label}: {'none (uncapped)' if value is None else f'{value:g}x'}"
     return f"{label}: {value:g}x"
+
+
+def describe_all(over: dict) -> list[str]:
+    """Without participation there is no cap to mention."""
+    return [describe(k, v) for k, v in over.items() if not (k == "participation_cap_multiple" and over.get("participating") is False)]
 
 
 def _coerce(key: str, value):
@@ -103,12 +122,18 @@ def verify(raw: dict, question: str, instrument: str, current: dict) -> Plan:
     """Keep only grounded, known, in-range changes. Everything dropped is explained in plan.problems."""
     allowed = FOR_INSTRUMENT["safe" if instrument.startswith("safe") else "priced"]
     q, plan = _norm(question), Plan()
+    if isinstance(raw.get("goal"), dict):
+        try:
+            plan.goal = G.verify_goal(raw["goal"], question, allowed)
+            return plan
+        except ValueError as e:
+            plan.problems.append(str(e))
     for item in (raw.get("cannot_model") or [])[:5]:
         plan.problems.append(f"Not modelled: {item}")
-    for sc in (raw.get("scenarios") or [])[:MAX_SCENARIOS]:
+    for sc in [s for s in raw.get("scenarios") or [] if isinstance(s, dict)][:MAX_SCENARIOS]:
         name = str(sc.get("name") or f"Scenario {len(plan.scenarios) + 1}")[:60]
         kept = []
-        for ch in (sc.get("changes") or [])[:MAX_CHANGES]:
+        for ch in [c for c in sc.get("changes") or [] if isinstance(c, dict)][:MAX_CHANGES]:
             key, quote = ch.get("key"), str(ch.get("from_question") or "")
             if key not in LEVERS:
                 plan.problems.append(f"{name}: '{key}' is not a term Round Check can change")
@@ -178,13 +203,17 @@ def _regex_changes(part: str, instrument: str) -> list[dict]:
 
 
 def regex_plan(question: str, instrument: str, current: dict) -> Plan:
+    allowed = FOR_INSTRUMENT["safe" if instrument.startswith("safe") else "priced"]
+    if (raw_goal := G.regex_goal(question, allowed)) and (p := verify({"goal": raw_goal}, question, instrument, current)).goal:
+        return p
     parts = [p for p in _SPLIT.split(question) if p.strip()]
     raw = {"scenarios": [{"name": p.strip()[:60], "changes": _regex_changes(p, instrument)} for p in parts]}
     raw["scenarios"] = [s for s in raw["scenarios"] if s["changes"]]
     plan = verify(raw, question, instrument, current)
     if not plan.scenarios:
         plan.problems.append("No term change found in the question. Try: 'participation capped at 2x', "
-                             "'pool 8%', 'pre-money 12M' or '1x non-participating'.")
+                             "'pool 8%', 'pre-money 12M' or '1x non-participating'. Or give a goal: "
+                             "'at least 7.5M for me at a 20M sale'.")
     return plan
 
 
@@ -205,17 +234,17 @@ def plan(question: str, instrument: str, current: dict, use_llm: bool = True, ca
         raw, _ = chat_json(system, user, SCHEMA, "whatif_plan", call_log=call_log, **llm_kwargs)
         out = verify(raw, question, instrument, current)
         out.source = "llm"
-        if out.problems and len(out.scenarios) < MAX_SCENARIOS:
+        if out.problems and not out.goal and len(out.scenarios) < MAX_SCENARIOS:
             fix = "\n".join(f"- {p}" for p in out.problems)
             raw2, _ = chat_json(system, f"{user}\n\nYour last answer had these problems. Answer again, fixing them, "
                                         f"and copy from_question exactly from the question:\n{fix}",
                                 SCHEMA, "whatif_repair", call_log=call_log, **llm_kwargs)
             second = verify(raw2, question, instrument, current)
-            if len(second.scenarios) >= len(out.scenarios):
+            if second.goal or len(second.scenarios) >= len(out.scenarios):
                 out, out.source = second, "llm+repair"
-        if not out.scenarios:  # the model found nothing usable: try the rules before giving up
+        if not out.scenarios and not out.goal:  # the model found nothing usable: try the rules before giving up
             rx = regex_plan(question, instrument, current)
-            if rx.scenarios:
+            if rx.scenarios or rx.goal:
                 rx.problems = out.problems + rx.problems
                 return rx
         return out
@@ -231,8 +260,8 @@ def run(scenarios: list[Scenario], compute_fn, base: dict, holder: str, exits: l
     pay0 = {r["exit"]: r.get(holder, 0.0) for r in base["table"]}
     rows = []
     for sc in scenarios:
-        row = {"name": sc.name, "changes": [describe(c.key, c.value) for c in sc.changes],
-               "over": {c.key: c.value for c in sc.changes}}
+        over = {c.key: c.value for c in sc.changes}
+        row = {"name": sc.name, "over": over, "changes": describe_all(over)}
         try:
             r = compute_fn(row["over"])
         except Exception as e:  # noqa: BLE001 - a bad scenario must not break the others

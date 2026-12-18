@@ -2,6 +2,8 @@
 
 **Know what a funding round costs you, before you sign.**
 
+> **Why not just ask ChatGPT?** A chat model can read a term sheet, but you cannot see whether a figure was read or made up, and it can get the sum wrong. Here AI only reads and plans. Code checks every quote against your document and calculates every number, and you guess first, so you see where your own picture of the deal was off.
+
 Round Check reads a founder's term sheet, financial model, pitch deck and cap table. It shows what they give up, what they take home at each sale price, how long the money lasts, and which clauses to push back on. Every value read from a document comes with its quote, and every number is calculated by plain code, not by an AI model.
 
 [![Live app](https://img.shields.io/badge/live_app-round--check.onrender.com-1d4e8f)](https://round-check.onrender.com)
@@ -45,13 +47,24 @@ The answer sits across three or four documents. Founders work it out by hand in 
 2. **Check what was read.** Each term appears next to its quote and page. Clear values need one tick per document. Only an unclear value that changes a number needs its own tick.
 3. **See the reveal.** Your guesses stand next to the maths, with the term that caused most of each gap.
 4. **Get the report.** It opens with what the unusual clauses cost you, then lists the open points, biggest cost first. The report is complete before you decide anything.
-5. **Push back.** Move the sale price to see what each counter-offer is worth, or ask "what if?" in your own words. Then download the list for your investor or lawyer.
+5. **Push back.** Move the sale price to see what each counter-offer is worth, or give the agent your goal. Then download the list for your investor or lawyer.
 
 | Every value has its source | Every counter-offer has its price |
 |---|---|
 | ![The term sheet's page text with the quoted sentence marked](docs/img/quote.png) | ![Four counter-offers and a sale-price slider](docs/img/counter-offers.png) |
 
 On the sample, capping the investor's participation at 2x is worth €693,758 to the founder at a €20M sale, and nothing at €10M.
+
+### Give it a goal
+
+"I want at least €7.3M if we sell for €20M, and the investor won't move on the valuation."
+
+1. You confirm the goal and the terms that must not change.
+2. The agent picks up to three experiments. Code refuses any that touch a ruled-out term, calculates the rest and hands back the results.
+3. The agent learns from them and tries again, for at most four rounds.
+4. Code cuts each ask to the smallest one that still works. If raising less is part of it, you also see how many months of runway that costs.
+
+You see every step it took. When nothing reaches the goal, it says so and shows the closest result. Without AI, a fixed search does the same job.
 
 ### When it is not sure, it says so
 
@@ -73,9 +86,9 @@ On the sample, capping the investor's participation at 2x is worth €693,758 to
 
 | | Decides |
 |---|---|
-| **AI models** | Which text is a term, its value and its quote. The what-if agent turns a question into term changes, each tied to the founder's own words |
+| **AI models** | Which text is a term, its value and its quote. The negotiation agent turns a question or a goal into term changes to try |
 | **Code** | Whether each quote is real and supports its value. Every number: SAFE conversion, dilution, payouts, runway, conflicts and clause costs |
-| **The founder** | The guesses, the unclear terms, every conflict and unusual clause, and which what-if scenarios to run |
+| **The founder** | The guesses, the unclear terms, every conflict and unusual clause, the goal, and what goes on the list |
 
 Accepting an unusual clause, or saying the deck is right and the model wrong, needs a written reason. There is no "resolve all" button. More in [Human judgment](docs/HUMAN_JUDGMENT.md).
 
@@ -85,13 +98,15 @@ Measured on 18 December 2026. All documents are synthetic; no real term sheet ha
 
 | What was measured | Result |
 |---|---|
-| Terms read correctly with the free AI models, test set 4, three runs | 40, 41 and 40 of 47 (recall 0.85 to 0.87), 1 wrong value per run |
-| The same set by pattern matching alone | 21 of 47 |
+| Terms read correctly with the free AI models, new test set 5, one run | **55 of 60**, no wrong value, 1 value the answer key does not have. Before the same-day changes: 44 of 60 |
+| The same set by pattern matching alone | 20 of 60 |
+| Deck claims in set 5 with AI | 7 of 7 |
+| Goal agent on 6 goals, sample company, one run | All 6 read correctly. Reached all 4 that were open and possible, spotted 1 already met and 1 out of reach. Never touched a ruled-out term |
 | Sample company by pattern matching (the rules were tuned on it) | 17 of 17 terms, 5 of 5 planted conflicts, no false ones |
 | Published worked examples from Y Combinator and CRV | 12 of 13 reproduced; the other one is a [documented approximation](docs/PUBLISHED_EXAMPLES.md) |
-| Automated tests | 354 backend tests pass (1 live AI test skipped by default), 17 frontend tests pass |
+| Automated tests | 372 backend tests pass (1 live AI test skipped by default), 17 frontend tests pass |
 
-Set 4 was written before the reading rules it tests. One of its 47 terms was later fixed with the error in view; without that term the runs score 39, 40 and 39 of 46. About 1 term in 7 is still missed, which is why the founder compares the quotes. Every run and every failure is in [EVAL_HELDOUT.md](docs/EVAL_HELDOUT.md).
+Set 5 was written by a separate agent that never saw the reading code, and it was scored before anyone looked at it. The gain comes from a larger free model, clearer definitions in the prompt, and keeping a term that is described but not named when two AI answers agree, with a note that asks the founder to check it. About 1 term in 12 is still missed, which is why the founder compares the quotes. Every run and every failure is in [EVAL_HELDOUT.md](docs/EVAL_HELDOUT.md).
 
 ## Quick start
 
@@ -129,7 +144,8 @@ pip install -r requirements-dev.txt
 python -m pytest -q                              # backend
 cd web/frontend && npm test && cd ../..          # frontend
 python scripts/eval_sample.py                    # sample company, no key or network
-python scripts/eval_heldout.py --set 4 --regex   # test set 4 without AI
+python scripts/eval_heldout.py --set 5 --regex   # test set 5 without AI
+python scripts/eval_goals.py                     # the goal search without AI
 ```
 
 ## Architecture
@@ -144,11 +160,14 @@ flowchart TD
     S[Financial model, cap table] --> M
     F --> M[Round maths<br/>plain Python]
     M --> R[Reveal and report]
-    R --> Q[/Founder asks what if/]
-    Q --> P[Plan term changes<br/>AI or patterns]
-    P --> C{Code checks<br/>each change}
-    C --> Y[/Founder confirms/]
-    Y --> M
+    R --> Q[/Founder gives a goal/]
+    Q --> Y[/Founder confirms it/]
+    Y --> P[Agent picks<br/>term changes to try]
+    P --> C{Allowed by<br/>the founder?}
+    C -- no, with the reason --> P
+    C -- yes --> T[Round maths]
+    T -- not there yet --> P
+    T -- goal reached --> L[/Founder picks what to propose/]
 ```
 
 | Folder | What it holds |

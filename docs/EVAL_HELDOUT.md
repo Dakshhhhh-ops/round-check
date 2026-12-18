@@ -287,6 +287,40 @@ Read this with two limits:
 
 The wrong value is the same in all three runs: `h4_safe_pre_bullets` pre-money valuation = 200,000, a regex read across two bullets. The misses repeat too: pro rata (2 of 3), and one each of MFN, participation, instrument and the participation cap, plus one investment amount in runs 1 and 3. Files: `eval/results_heldout4_hosted_2026-12-18_repeat{1,2,3}.json`, `results_heldout4_regex_2026-12-18_clauses.json`.
 
+## Held-out set 5: before and after the 18 Dec changes
+
+Set 4 had been looked at too often to be a fair test. Set 5 is new: 8 term documents (60 term values; one DOCX, one table, one in French, three SAFEs) and 1 deck (7 claims), built by `eval/make_heldout5.py`. A separate AI agent wrote it without reading `extract.py`. It was scored first, then the code changed, then it was scored once more. Its documents and misses were not opened in between.
+
+| Set 5, hosted | Terms correct | Precision | Recall | Wrong values | Deck claims | Tokens per document | Seconds per document |
+|---|---|---|---|---|---|---|---|
+| Before | 44 / 60 | 0.957 | 0.733 | 1 | 7 / 7, 1 extra | 4,076 | 20.1 |
+| **After** | **55 / 60** | 0.982 | **0.917** | 0 | 7 / 7 | 3,619 | 15.8 |
+
+Regex alone: 20 / 60 both times. The one extracted term that counts against precision after the change is a value the answer key does not have.
+
+What changed, using only the misses of sets 2, 3 and 4:
+1. **A larger free model first.** Groq `openai/gpt-oss-120b`, with `gpt-oss-20b` behind it. Groq counts the free limits per model, so this also doubles the free calls per day.
+2. **The prompt explains each term by its meaning**, because documents often describe a term without naming it.
+3. **Described but not named.** Code cannot read "true" for pro rata from a sentence that never says pro rata, so such answers used to be dropped. Now, if the follow-up call gives the same value with a quote that is in the document, the value is kept with a note, and the founder has to check that sentence.
+4. **Type of round.** If the document never names it, code infers it from a pre-money valuation without a cap, or from the basis of the cap, and says so.
+
+Limits: one run per side, and the parts were not measured separately. Sets 2 and 3, whose misses guided the change, score 38 / 44 and 46 / 48 with 15 / 15 deck claims. Files: `eval/results_heldout5_{regex,hosted}_2026-12-18_{before,after}.json`, `results_heldout{2,3}_hosted_2026-12-18_120b.json`.
+
+## The goal agent (18 Dec)
+
+`python scripts/eval_goals.py --hosted` gives the agent six goals on the sample company. A goal counts as reached only when code recalculates the package.
+
+| Goal | Result | Calls | Seconds |
+|---|---|---|---|
+| €7.3M at a €20M sale, valuation fixed | 2 ways, one change each | 3 | 6.8 |
+| Keep at least 36% | 1 way: pre-money €14M | 3 | 6.0 |
+| €4M at a €15M sale, amount fixed | Already met, so nothing was searched | 1 | 2.1 |
+| €3M at a €10M sale, preference fixed | 3 ways, one change each | 4 | 31.3 |
+| Own 35%, valuation fixed | 2 ways. No single term but the amount was enough, so it combined two | 4 | 39.9 |
+| €18M at a €20M sale | Out of reach; it tried 11 packages and said so | 5 | 51.5 |
+
+All six goals and every "must not change" were read correctly, and no package broke a rule. The fixed search without AI also solves the reachable ones on this sample, so AI is not needed to find a solution here. What it adds is reading the goal in free wording, reasoning about which terms to combine, and showing why. In the app a search stops after 45 seconds and keeps what it found. One run, one company. An earlier run the same day with the smaller model asked for a smaller change of "0" several times; code refused those, and they are now read as intended. Files: `eval/results_goals_{fixed,hosted}_2026-12-18.json`.
+
 ### Speed (parallel reading)
 
 Same code, same day, sample pack (term sheet + SAFE + deck), hosted, OpenRouter `nemotron` answered every call:

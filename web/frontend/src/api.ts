@@ -25,7 +25,7 @@ export type Snapshot = {
 };
 
 export type GuessValues = { dilution_pts: number; payout_20m: number; runway_months: number };
-export type GuessesLock = GuessValues & { holder: string };
+export type GuessesLock = GuessValues & { holder: string; would_sign?: Sign | null };
 export type LockedGuesses = GuessesLock & { locked_at: string; example_values: boolean; example_note?: string | null };
 export type GuessesView = { locked: LockedGuesses | null; holders: { name: string; ownership_pct: number }[]; default_holder: string; example_values: GuessValues };
 
@@ -89,7 +89,16 @@ export type ClauseDecide = { subject: string; choice: "accept" | "negotiate" | "
 export type WhatIfPlan = {
   plan_id: number; source: "llm" | "llm+repair" | "regex"; source_label: string;
   scenarios: { name: string; changes: { key: string; value: TermValue; description: string; from_question: string }[] }[];
-  problems: string[]; placeholder: string;
+  problems: string[]; placeholder: string; goal?: GoalView | null;
+};
+/** A goal the founder gave. search is null until the founder has confirmed it; every number in it comes from code. */
+export type GoalView = {
+  text: string; metric: "payout" | "ownership"; target: number; exit: number | null; exit_assumed: boolean; keep: string[];
+  search: {
+    found_by: "agent" | "fixed"; start: number; already: boolean; reached: boolean; best: { changes: string[]; value: number } | null;
+    steps: { why: string; tries: { changes: string[]; value: number | null; reached: boolean; refused: string }[] }[]; values: number[];
+    runway: (number | null)[]; runway_now: number | null;
+  } | null;
 };
 export type WhatIfRow = {
   name: string; changes: string[]; ownership?: number | null; ownership_delta_pts?: number | null;
@@ -106,6 +115,7 @@ export type SourceDoc = DocKind | "deck";
 export type DocumentPage = { filename: string; page: number; pages: number; text: string };
 
 export type AiCall = { provider: string; model: string; purpose: string; prompt_tokens: number; completion_tokens: number; ok: boolean; error: string };
+export type Sign = "yes" | "no" | "not_sure";
 export type ReportView = {
   status: "ready";
   holder: string;
@@ -118,7 +128,7 @@ export type ReportView = {
   open_points: OpenPoint[]; unchecked_terms: ConfirmedTerm[];
   decisions: { type: "Deck vs model" | "Clause"; item: string; choice: string; reason: string; at: string }[];
   negotiate_markdown: string; ai_calls: AiCall[]; decision_count: number;
-  measured: Measured; feedback?: Feedback | null;
+  measured: Measured; sign_before?: Sign | null; sign_after?: { answer: Sign; at: string } | null; feedback?: Feedback | null;
 };
 export type Measured = {
   clock: string; started_at: string | null; report_reached_at: string | null; founder_minutes: number | null;
@@ -196,10 +206,11 @@ export const api = {
   decideClause: (d: ClauseDecide) => request<Decision>("POST", s("/clauses/decide"), d),
   whatif: () => request<WhatIfState>("GET", s("/whatif")),
   plan: (question: string) => request<WhatIfPlan | Reading>("POST", s("/whatif/plan"), { question }),
-  run: (plan_id: number) => request<WhatIfResults>("POST", s("/whatif/run"), { plan_id, confirmed: true }),
+  run: (plan_id: number) => request<WhatIfResults | Reading>("POST", s("/whatif/run"), { plan_id, confirmed: true }),
   decideWhatIf: (d: WhatIfDecide) => request<Decision>("POST", s("/whatif/decide"), d),
   sensitivity: () => request<SensitivityView>("GET", s("/whatif/sensitivity")),
   report: () => request<ReportView | Reading>("GET", s("/report")),
+  sign: (answer: Sign) => request<{ answer: Sign; at: string }>("POST", s("/sign"), { answer }),
   feedback: (f: FeedbackIn) => request<Feedback>("POST", s("/feedback"), f),
   saveUrl: () => `/api${s("/save")}`,
   downloadUrl: (name: "negotiate.md" | "log.json") => `/api${s(`/report/${name}`)}`,
