@@ -60,6 +60,7 @@ In **Settings**, choose "No-LLM mode" (with no key the app starts in it). No mod
 | Call log: `HTTP 401` or `403` | Bad key. That provider's other models are skipped. | Check the key. |
 | Call log: Ollama "Read timed out" | The local model did not answer in time (60 s as a fallback, 240 s in local-only). A cold model is slowest. | Run one small call to warm it, raise `ROUNDCHECK_OLLAMA_TIMEOUT`, or use the smaller default `qwen3:4b`. |
 | Call log: Ollama "skipped: no connection" | Ollama is not running. | `ollama serve`, or ignore it on a hosted app. |
+| "AI is reading …" for more than 10 s | The free model is slow or rate-limited. | Click "Don't wait, read without AI", or wait: after 45 s unfinished documents are read by pattern matching on their own. A local Ollama model gets 240 s, because it is slower. |
 | "No LLM answered" warning | Every provider failed. Values come from regex. | Compare each value with its quote. More values are uncertain in this mode, so more of them need their own tick. |
 
 ## Tests

@@ -65,6 +65,7 @@ export function FilesPage({ snap, refresh, go }: PageProps) {
       <Details summary="Or use your own files">
         <p>You need a <strong>term sheet</strong>, a <strong>financial model</strong> and a <strong>cap table</strong> (<a href="/api/cap-template.csv" download>download a template</a>). A pitch deck and an existing SAFE are optional.</p>
         <UploadDrop onFiles={(fs) => setPicked((x) => [...x, ...fs.map((file) => ({ file, role: guessRole(file.name) }))])} />
+        {snap.settings.mode === "hosted" && <p>When you press “Read my files”, the text of your term sheet, SAFE and deck goes to a free AI service. To keep it here, turn AI off under Menu, Settings first.</p>}
         {picked.length > 0 && <>
           <ul className="file-list">
             {picked.map((p, i) => (

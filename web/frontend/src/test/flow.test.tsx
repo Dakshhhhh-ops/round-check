@@ -35,6 +35,7 @@ test("an open point saves in one click, and asks for a reason only to accept", a
 
 const term = (key: string, o: object) => ({ key, label: key, input: "money", options: null, value: 1, status: "found", quote: key, page: 1, source_label: "patterns", safe_only: false, document_tick_ok: true, moves_numbers: true, ...o });
 const view = {
+  status: "ready",
   confirmed: false, missing: [], confirmed_terms: null,
   documents: [{ doc: "term", filename: "term_sheet.pdf", groups: [{ name: "Price", terms: [
     term("amount", {}), term("anti_dilution", { document_tick_ok: false }), term("pro_rata", { document_tick_ok: false, moves_numbers: false }),
@@ -52,4 +53,19 @@ test("terms go on by themselves after the last required check, and only then", a
   fireEvent.click(screen.getByRole("button", { name: /^Confirm/ }));
   await waitFor(() => expect(go).toHaveBeenCalledWith(3));
   expect(post.mock.calls[0][0].documents.term).toMatchObject({ document_tick: true, own_ticks: ["anti_dilution"] });
+});
+
+test("while AI reads, the terms page polls, offers a way out, and then shows the terms", async () => {
+  const reading = { status: "reading", what: ["term sheet", "existing SAFE"], elapsed_seconds: 3, can_skip: false, limit_seconds: 45 } as const;
+  const get = vi.spyOn(api, "terms").mockResolvedValueOnce({ ...reading, what: [...reading.what] }).mockResolvedValueOnce({ ...reading, what: ["term sheet"], elapsed_seconds: 11, can_skip: true }).mockResolvedValue(view);
+  const skip = vi.spyOn(api, "readWithoutAi").mockResolvedValue(undefined);
+  const refresh = vi.fn(async () => {});
+  render(<TermsPage snap={{ settings: { mode: "hosted" } } as Snapshot} refresh={refresh} go={vi.fn()} />);
+  expect(await screen.findByText("AI is reading your term sheet and your existing SAFE.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /read without AI/ })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Don't wait, read without AI" }, { timeout: 2500 })); // the second answer came by itself
+  await waitFor(() => expect(skip).toHaveBeenCalledWith("terms"));
+  expect(await screen.findByRole("checkbox", { name: /this value with its quote/ })).toBeTruthy();
+  expect(get).toHaveBeenCalledTimes(3);
+  expect(refresh).toHaveBeenCalledOnce();
 });

@@ -36,7 +36,10 @@ export type TermCard = {
   source_label: string; document_tick_ok: boolean; moves_numbers: boolean; safe_only: boolean; glossary?: string | null;
 };
 export type TermDocument = { doc: DocKind; filename: string; title: string; groups: { name: string; terms: TermCard[] }[] };
+/** Sent instead of the result while AI still reads; ask again in about a second. */
+export type Reading = { status: "reading"; what: string[]; elapsed_seconds: number; can_skip: boolean; limit_seconds: number };
 export type TermsView = {
+  status: "ready";
   confirmed: boolean; missing: string[]; documents: TermDocument[];
   confirmed_terms?: ConfirmedTerm[] | null;
 };
@@ -87,12 +90,13 @@ export type WhatIfRow = {
   payout_deltas: { exit: number; delta: number }[]; effect: string; error?: string | null; decision?: Decision | null;
 };
 export type WhatIfResults = { holder: string; base_ownership: number; exits: number[]; rows: WhatIfRow[] };
-export type WhatIfState = { plan: WhatIfPlan | null; results: WhatIfResults | null };
+export type WhatIfState = { plan: WhatIfPlan | null; results: WhatIfResults | null; reading: Reading | null };
 export type WhatIfDecide = { subject: string; choice: "propose" | "keep_in_mind"; reason?: string };
 export type SensitivityView = { holder: string; exit: number; rows: { name: string; payout_delta: number; ownership_delta_pts: number }[] };
 
 export type AiCall = { provider: string; model: string; purpose: string; prompt_tokens: number; completion_tokens: number; ok: boolean; error: string };
 export type ReportView = {
+  status: "ready";
   holder: string;
   summary: {
     dilution_pts: number | null; payout_20m: number | null; runway_months: number | null; conflicts: number; differing_clauses: number;
@@ -167,7 +171,8 @@ export const api = {
   files: (form: FormData) => request<FilesSummary>("POST", s("/files"), form),
   guesses: () => request<GuessesView>("GET", s("/guesses")),
   lockGuesses: (g: GuessesLock) => request<LockedGuesses>("POST", s("/guesses"), g),
-  terms: () => request<TermsView>("GET", s("/terms")),
+  readWithoutAi: (what: "terms" | "deck" | "plan") => request<void>("POST", s("/read-without-ai"), { what }),
+  terms: () => request<TermsView | Reading>("GET", s("/terms")),
   confirmTerms: (c: TermsConfirm) => request<TermsView>("POST", s("/terms/confirm"), c),
   reopenTerms: () => request<TermsView>("POST", s("/terms/reopen")),
   reveal: (r: RevealRequest = {}) => request<RevealResponse>("POST", s("/reveal"), r),
@@ -176,11 +181,11 @@ export const api = {
   clauses: () => request<ClausesView>("GET", s("/clauses")),
   decideClause: (d: ClauseDecide) => request<Decision>("POST", s("/clauses/decide"), d),
   whatif: () => request<WhatIfState>("GET", s("/whatif")),
-  plan: (question: string) => request<WhatIfPlan>("POST", s("/whatif/plan"), { question }),
+  plan: (question: string) => request<WhatIfPlan | Reading>("POST", s("/whatif/plan"), { question }),
   run: (plan_id: number) => request<WhatIfResults>("POST", s("/whatif/run"), { plan_id, confirmed: true }),
   decideWhatIf: (d: WhatIfDecide) => request<Decision>("POST", s("/whatif/decide"), d),
   sensitivity: () => request<SensitivityView>("GET", s("/whatif/sensitivity")),
-  report: () => request<ReportView>("GET", s("/report")),
+  report: () => request<ReportView | Reading>("GET", s("/report")),
   feedback: (f: FeedbackIn) => request<Feedback>("POST", s("/feedback"), f),
   downloadUrl: (name: "negotiate.md" | "log.json") => `/api${s(`/report/${name}`)}`,
 };

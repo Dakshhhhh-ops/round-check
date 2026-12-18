@@ -3,8 +3,8 @@ import { api, type WhatIfDecide, type WhatIfState } from "../api";
 import { Button } from "../components/Button";
 import { Details, TableScroll } from "../components/Details";
 import { formatEur } from "../components/Money";
-import { asApiError, useLoad } from "../useLoad";
-import { Failure } from "./common";
+import { asApiError, useLoad, usePoll } from "../useLoad";
+import { Failure, ReadingLine } from "./common";
 
 const CHOICES = [["propose", "Propose to the investor"], ["keep_in_mind", "Keep in mind"]] as const;
 const EXAMPLE = "What if participation is capped at 2x, or 1x non-participating?";
@@ -16,14 +16,15 @@ export function WhatIfPanel({ onDecided }: { onDecided: () => Promise<void> }) {
   const sens = useLoad(api.sensitivity);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState("");
-  const s: WhatIfState = state.data ?? { plan: null, results: null };
-  const { plan, results } = s;
+  const s: WhatIfState = state.data ?? { plan: null, results: null, reading: null };
+  const { plan, results, reading } = s;
+  usePoll(state.error ? null : reading, state.reload);
 
   const act = async (kind: string, call: () => Promise<WhatIfState>) => {
     setBusy(kind); state.setError(null);
     try { state.setData(await call()); } catch (e) { state.setError(asApiError(e)); } finally { setBusy(""); }
   };
-  const ask = (e: FormEvent) => { e.preventDefault(); if (question.trim()) act("plan", async () => ({ plan: await api.plan(question.trim()), results: null })); };
+  const ask = (e: FormEvent) => { e.preventDefault(); if (question.trim()) act("plan", async () => { await api.plan(question.trim()); return api.whatif(); }); };
   const decide = (subject: string, choice: WhatIfDecide["choice"]) => act(subject, async () => { await api.decideWhatIf({ subject, choice }); await onDecided(); return api.whatif(); });
 
   return (
@@ -37,14 +38,15 @@ export function WhatIfPanel({ onDecided }: { onDecided: () => Promise<void> }) {
         <div className="row"><Button type="submit" variant="secondary" loading={busy === "plan"} disabled={!question.trim()}>Ask</Button>
           {!question && !plan && <button type="button" className="link" onClick={() => setQuestion(EXAMPLE)}>Use the example</button>}</div>
       </form>
-      {state.error && <Failure error={state.error} />}
+      {state.error && <Failure error={state.error} onRetry={reading ? state.reload : undefined} />}
+      {reading && !state.error && <ReadingLine reading={reading} group="plan" reload={state.reload} />}
       {plan && !results && (
         <div className="plan" role="status">
           {plan.problems.map((p) => <p key={p}>{p}</p>)}
           {plan.scenarios.length > 0 && <>
             <h3>Is this what you meant?</h3>
             {plan.scenarios.map((sc, i) => <div key={i}><p><strong>Option {i + 1}</strong></p><ul>{sc.changes.map((c, j) => <li key={j}>{c.description} <span className="muted">(you wrote “{c.from_question}”)</span></li>)}</ul></div>)}
-            <Button loading={busy === "run"} onClick={() => act("run", async () => ({ plan, results: await api.run(plan.plan_id) }))}>Yes, calculate this</Button>
+            <Button loading={busy === "run"} onClick={() => act("run", async () => ({ plan, results: await api.run(plan.plan_id), reading: null }))}>Yes, calculate this</Button>
             <p className="muted small">Not right? Reword your question and ask again. Read by {plan.source_label}; calculated by code.</p>
           </>}
         </div>

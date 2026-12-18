@@ -16,7 +16,7 @@ class Model(BaseModel):
 
 # ---------------------------------------------------------------- errors
 class ErrorBody(Model):
-    code: Literal["not_found", "bad_file", "file_too_large", "missing_file", "session_not_found", "step_locked",
+    code: Literal["not_found", "bad_file", "file_too_large", "missing_file", "session_not_found", "step_locked", "still_reading",
                   "already_locked", "stale_plan", "validation", "needs_input", "mode_unavailable", "internal"]
     message: str
     next_step: str = ""
@@ -25,6 +25,19 @@ class ErrorBody(Model):
 
 class ErrorResponse(Model):
     error: ErrorBody
+
+
+class Reading(Model):
+    """Returned with 200 in place of the result while AI still reads. Ask again in about a second."""
+    status: Literal["reading"]
+    what: list[str]
+    elapsed_seconds: int
+    can_skip: bool
+    limit_seconds: int
+
+
+class ReadWithoutAi(Model):
+    what: Literal["terms", "deck", "plan"]
 
 
 class HealthResponse(Model):
@@ -169,6 +182,7 @@ class ConfirmedTermRow(Model):
 
 
 class TermsView(Model):
+    status: Literal["ready"] = "ready"
     confirmed: bool
     missing: list[str]
     documents: list[TermDocument]
@@ -398,6 +412,7 @@ class WhatIfResults(Model):
 class WhatIfState(Model):
     plan: Optional[WhatIfPlan]
     results: Optional[WhatIfResults]
+    reading: Optional[Reading] = None
 
 
 class WhatIfDecide(Model):
@@ -504,6 +519,7 @@ class Feedback(FeedbackIn):
 
 
 class ReportView(Model):
+    status: Literal["ready"] = "ready"
     holder: str
     summary: ReportSummary
     guess_gaps: list[ReportGap]

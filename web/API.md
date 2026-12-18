@@ -22,10 +22,16 @@ Pydantic models for every body below: `web/backend/schemas.py` (names in bracket
 - **Notices.** Plain-English warnings collected during the session (AI fallback, prompt-injection text removed,
   model without metrics...). Returned in `GET /api/sessions/{sid}` (`notices`). The frontend refetches the session
   after every mutating call and shows new notices.
-- **Slow calls.** `GET .../terms`, `GET .../conflicts`, the first `GET .../report` (it reads the deck if
-  `/conflicts` was not opened) and `POST .../whatif/plan` may call an AI model and take
-  up to a few minutes in hosted/local mode (instant in No-LLM mode). Plain request/response; the frontend shows a
-  spinner. No streaming.
+- **AI reads run in the background.** In hosted/local mode the server starts reading the term sheet, the SAFE and the
+  deck, all at once, as soon as the files are accepted. No request waits for an AI model. While a result is not there
+  yet, `GET .../terms`, `GET .../report` and `POST .../whatif/plan` answer `200` with [Reading] in place of the result:
+  `{"status": "reading", "what": ["term sheet", "existing SAFE"], "elapsed_seconds": 12, "can_skip": true, "limit_seconds": 45}`.
+  Ask again about once a second; the result itself has `"status": "ready"` (terms and report). `what` holds
+  `term sheet`, `existing SAFE`, `deck` or `question`. `elapsed_seconds` counts from the first time this result was asked
+  for. `can_skip` turns true after 10 s: offer "Don't wait, read without AI" (`POST .../read-without-ai`). The first
+  request after 45 s of waiting (240 s in local mode) ends the wait by itself: finished documents keep their AI values, unfinished ones are
+  read by pattern matching, and a notice says so. A stopped read makes no further AI call. No-LLM mode never reads in
+  the background and never answers `reading`.
 - **Disclaimer.** Every page shows: "Not legal or financial advice. Round Check shows facts and quotes; you decide."
   (also returned as `disclaimer` in the session snapshot).
 
@@ -49,6 +55,7 @@ Every non-2xx response has the same shape. `message` is written for the founder 
 | 404 | `not_found` | unknown `/api/...` path |
 | 404 | `session_not_found` | unknown or expired session id. next_step: "Start again with the sample company or your files." |
 | 409 | `step_locked` | step called before its gate opens; `message` is the gate text, e.g. "Lock your guesses first." |
+| 409 | `still_reading` | confirming terms, deciding a conflict, `/conflicts` or a report download while that read is running |
 | 409 | `already_locked` | files already read / guesses already locked / terms already confirmed |
 | 409 | `stale_plan` | what-if run with a `plan_id` that is not the latest plan |
 | 422 | `validation` | a required reason is missing, too short or reused (text from `session.validate_reason`), bad cell ref ("Name the model cell to fix, like Summary!C7."), unknown choice, guess out of range, term that still needs a tick (`details.unchecked`: labels with the file name), plan not confirmed or with no scenario, unknown decision subject |
@@ -107,6 +114,8 @@ creates a new session.
   `keys_present`. Keys also come from env vars `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`.
 - Response = `settings` object of the snapshot above. `hosted_providers` lists providers that have a key
   (names only, e.g. `["groq"]`).
+- Changing the mode or a key while documents are being read drops that read and starts it again with the new setting
+  (none in `no_llm`). Values already shown stay as they are.
 
 `GET /api/cap-template.csv` → `text/csv` attachment `cap_table_template.csv` (`CAP_TEMPLATE` in `flow.py`).
 
@@ -152,12 +161,12 @@ Second call → `409 already_locked`. `holder` must be a common holder (`422`). 
 
 ### Step 2: confirm terms (each value checked against its verbatim quote)
 
-`GET /api/sessions/{sid}/terms` → `200` [TermsView]. First call runs extraction (term sheet, and the existing SAFE
-if uploaded); later calls return the cached result. Prompt-injection text found in a page is cut before reading and
+`GET /api/sessions/{sid}/terms` → `200` [TermsView | Reading]. `409 step_locked` until the guesses are locked, even if
+the reading is finished. Later calls return the cached result. Prompt-injection text found in a page is cut before reading and
 reported as a notice ("Term sheet: page 2: removed text that reads like an instruction to an AI, not a term (...).
 Check this page yourself.").
 ```json
-{"confirmed": false,
+{"status": "ready", "confirmed": false,
  "missing": [],
  "documents": [
   {"doc": "term", "filename": "term_sheet.pdf", "title": "From the term sheet (term_sheet.pdf)",
@@ -195,6 +204,9 @@ Check this page yourself.").
 - `missing`: labels of terms the document seems to state but extraction did not find (`extract.expected_missing`).
 - The existing-SAFE document only shows `SAFE_KEYS` (instrument, amount, cap, discount, pro rata, MFN).
 - After confirming, `confirmed: true` and `confirmed_terms` = rows `{document, key, label, value, status, page, checked_by}`.
+
+`POST /api/sessions/{sid}/read-without-ai` [ReadWithoutAi] → `204`. Body `{"what": "terms" | "deck" | "plan"}`: stop waiting
+for that group, then GET again. Does nothing when nothing is being read.
 
 `POST /api/sessions/{sid}/terms/confirm` [TermsConfirm] → `200` [TermsView with confirmed=true]
 ```json
@@ -278,8 +290,8 @@ fails the reveal (drivers become `null`). The response is also written to the lo
 
 ### Step 4: conflicts (deck vs model)
 
-`GET /api/sessions/{sid}/conflicts` → `200` [ConflictsView]. First call reads the deck (may call AI) and reconciles
-it with the model; cached after. Optional page: the same items are in the report's `open_points`. No deck → `deck_uploaded: false`, `items: []`.
+`GET /api/sessions/{sid}/conflicts` → `200` [ConflictsView]. Reconciles the deck claims
+with the model; cached after. `409 still_reading` while the deck is being read. Optional page: the same items are in the report's `open_points`. No deck → `deck_uploaded: false`, `items: []`.
 ```json
 {"deck_uploaded": true, "not_checked": [],
  "choices": [{"value": "deck_right", "label": "Deck is right", "reason_required": true, "cell_required": true},
@@ -352,7 +364,8 @@ Reason rule: see the table under conflicts. Stores quote, page, what_changes, so
 
 ### Step 6a: what-if negotiation agent (on the report step)
 
-`POST /api/sessions/{sid}/whatif/plan` [WhatIfAsk] → `200` [WhatIfPlan]. The model (or pattern matching in No-LLM
+`POST /api/sessions/{sid}/whatif/plan` [WhatIfAsk] → `200` [WhatIfPlan | Reading]. After `reading`, poll
+`GET .../whatif`. A new question stops an unanswered one. The model (or pattern matching in No-LLM
 mode) only turns the question into term changes; every change quotes the founder's own words. No numbers yet.
 ```json
 {"question": "What if participation is capped at 2x, or 1x non-participating?"}
@@ -389,7 +402,7 @@ matching"). A new plan replaces the old one and clears its results.
 ```
 A scenario that cannot be calculated has `error` set and the others still run.
 
-`GET /api/sessions/{sid}/whatif` → `200` [WhatIfState]: `{"plan": WhatIfPlan|null, "results": WhatIfResults|null}`
+`GET /api/sessions/{sid}/whatif` → `200` [WhatIfState]: `{"plan": WhatIfPlan|null, "results": WhatIfResults|null, "reading": Reading|null}`
 (so a page reload keeps the agent's state).
 
 `POST /api/sessions/{sid}/whatif/decide` [WhatIfDecide] → `201` [Decision]. Optional: add a computed scenario to the
@@ -407,9 +420,10 @@ sorted by impact. Facts, not advice.
 
 ### Step 6: report
 
-`GET /api/sessions/{sid}/report` → `200` [ReportView]. Opens as soon as the reveal has run; no decision is needed.
+`GET /api/sessions/{sid}/report` → `200` [ReportView | Reading]. Opens as soon as the reveal has run; no decision is
+needed. Answers `reading` while the deck is being read.
 ```json
-{"holder": "Founder A",
+{"status": "ready", "holder": "Founder A",
  "summary": {"dilution_pts": 12.57, "payout_20m": 6677419.0, "runway_months": 31.0,
              "conflicts": 5, "differing_clauses": 2,
              "standard_terms_delta_20m": 693758.0, "costed_clauses": 1, "not_costed": ["Option pool"],

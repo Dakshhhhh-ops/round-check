@@ -1,14 +1,14 @@
 import { useEffect } from "react";
-import { api, type AiCall, type ReportView } from "../api";
+import { api, type AiCall, type ApiError, type ReportView } from "../api";
 import { Details } from "../components/Details";
 import { GuessVsMaths, type Unit } from "../components/GuessVsMaths";
 import { formatEur } from "../components/Money";
 import { TERM_PLAIN, termLabel } from "../plain";
-import { useLoad } from "../useLoad";
+import { useLoad, useReading } from "../useLoad";
 import { FeedbackCard } from "./FeedbackCard";
 import { OpenPoints } from "./OpenPoints";
 import { WhatIfPanel } from "./WhatIfPanel";
-import { Failure, Loading, PageHead, type PageProps } from "./common";
+import { Failure, Loading, PageHead, ReadingLine, type PageProps } from "./common";
 
 const LABELS = ["You give up", "You take home at a €20M sale", "The money lasts"]; // order of guess_gaps: dilution, payout, runway
 
@@ -20,13 +20,22 @@ function Headline({ r }: { r: ReportView }) {
   return <PageHead title={sm.differing_clauses ? "The unusual clauses cost you nothing at a €20M sale" : "Every clause we checked is standard"} lede={sm.differing_clauses ? `${sm.differing_clauses} still differ from the usual terms and may matter in other cases.${rest}` : "Nothing here costs you more than the usual terms."} />;
 }
 
-export function ReportPage({ snap, refresh, go, onCalls }: PageProps & { onCalls: (c: AiCall[]) => void }) {
-  const view = useLoad(api.report);
+type Props = PageProps & { onCalls: (c: AiCall[]) => void };
+
+export function ReportPage(props: Props) {
+  const view = useReading(api.report);
+  useEffect(() => { if (view.data) props.refresh(); }, [!!view.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (view.reading && !view.error) return <ReadingLine reading={view.reading} group="deck" reload={view.reload} />;
+  if (view.loading && !view.data) return <Loading>Writing your report…</Loading>;
+  if (!view.data) return <Failure error={view.error!} onRetry={view.reload} />;
+  return <Report {...props} view={{ ...view, data: view.data }} />;
+}
+
+// its own component: clauses and conflicts are asked for only once the deck has been read
+function Report({ view, refresh, go, onCalls }: Props & { view: { data: ReportView; error: ApiError | null; reload: () => Promise<void> } }) {
   const clauses = useLoad(api.clauses);
   const conflicts = useLoad(api.conflicts);
-  useEffect(() => { if (view.data) onCalls(view.data.ai_calls); }, [view.data, onCalls]);
-  if (view.loading && !view.data) return <Loading>Writing your report… {snap.settings.mode === "no_llm" ? "" : "Reading the deck can take a minute."}</Loading>;
-  if (!view.data) return <Failure error={view.error!} onRetry={view.reload} />;
+  useEffect(() => { onCalls(view.data.ai_calls); }, [view.data, onCalls]);
   const r = view.data, m = r.measured;
   const saved = async () => { await Promise.all([view.reload(), refresh()]); };
   const times = m.steps.filter((x) => x.minutes !== null);

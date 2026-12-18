@@ -225,12 +225,63 @@ def step(opens: str | None = None, rejected: str | None = None):
                 if rejected and e.code in REJECTED:
                     self.actions[rejected] += 1
                 raise
-            if opens:
+            if opens and not (isinstance(out, dict) and out.get("status") == "reading"):
                 self.mark(opens)
             self.tick()
             return out
         return wrapper
     return deco
+
+
+# ---------------------------------------------------------------- AI reads run in the background
+SKIP_AFTER = 10   # seconds the founder waits before the UI offers "read without AI"
+READ_LIMIT_LOCAL = 240  # the same for Ollama on the founder's own machine, which is slower (llm.TIMEOUT)
+READ_LIMIT = 45   # seconds the founder waits at most; then unfinished reads fall back to pattern matching
+# what the founder waits for -> the reads behind it
+WAITS = {"terms": ("term", "safe"), "deck": ("deck",), "plan": ("plan",)}
+
+
+class Stopped(Exception):
+    """Raised inside a worker before its next AI call once nobody wants the answer any more."""
+
+
+class CallList(list):
+    """The worker's own call log. chat_json appends to it before every call, so this is where a stop takes effect:
+    a stopped read sends no more text out and uses no more free quota."""
+    stopped = False
+
+    def append(self, item):
+        if self.stopped:
+            raise Stopped
+        super().append(item)
+
+
+class Read:
+    """One document (or what-if question) read by AI in a daemon thread. The worker touches only this object, never the
+    session, so a read the session has dropped cannot change anything."""
+
+    def __init__(self, what: str, fn, **kwargs):
+        self.what, self.out, self.error, self.cut = what, None, None, ""
+        self.calls, self.warnings, self.done = CallList(), kwargs.get("warnings", []), threading.Event()
+        threading.Thread(target=self._work, args=(fn, kwargs), daemon=True).start()
+
+    def _work(self, fn, kwargs):
+        try:
+            self.out = fn(call_log=self.calls, **kwargs)
+        except Stopped:
+            pass
+        except Exception as e:  # noqa: BLE001 - settled as a fallback to pattern matching
+            logging.exception("AI reading of the %s failed", self.what)
+            self.error = e
+        finally:
+            self.done.set()
+
+    def stop(self, why: str = "stopped"):
+        self.cut, self.calls.stopped = why, True
+
+    def call_log(self) -> list:
+        return [replace(c, error="no answer before Round Check stopped waiting") if self.cut and not c.ok and not c.error
+                else c for c in list(self.calls)]
 
 
 # ---------------------------------------------------------------- one founder's session
@@ -248,6 +299,9 @@ class Session:
         self.notices: list[str] = []
         self.safe_caps: dict[str, float] = {}
         self.calls: list = []
+        self.claims: list | None = None
+        self.reads: dict[str, Read] = {}  # started, not yet taken over into the session
+        self.waits: dict[str, float] = {}  # when the founder started waiting for a group in WAITS
         self.clause_cost20: dict[str, float | None] = {}
         self.wi_plan = self.wi_rows = None
         self.wi_id, self.wi_question = 0, ""
@@ -326,6 +380,7 @@ class Session:
                 "hosted_providers": self.hosted_providers(), "reading_mode": self.reading_mode()}
 
     def update_settings(self, mode: str | None, keys: dict | None) -> dict:
+        before = (self.effective_mode(), dict(self.keys))
         for p, v in (keys or {}).items():
             if v is None:
                 continue
@@ -338,6 +393,12 @@ class Session:
                            "Start Ollama and try again, or use No-LLM mode.")
         if mode:
             self.mode = mode
+        if (self.effective_mode(), self.keys) != before:  # what is being read used the old setting: drop it, start again
+            plan = self.reads.get("plan")
+            self.stop_reads()
+            if plan:
+                self.reads["plan"] = plan  # already asked: answered by pattern matching
+            self.start_reads()
         return self.settings()
 
     # ---------------------------------------------------------------- shell
@@ -370,36 +431,90 @@ class Session:
                 "disclaimer": FOOTER}
 
     # ---------------------------------------------------------------- extraction with fallback
-    def run_extract(self, fn, pages: list[str], what: str):
-        use_llm, calls, warnings = self.use_llm(), self.calls, []
-        n0 = len(calls)
-        try:
-            out = fn(pages, use_llm=use_llm, warnings=warnings,
-                     **({"call_log": calls, **self.llm_kwargs()} if use_llm else {}))
-        except Exception as e:  # noqa: BLE001 - LLM path broke unexpectedly: retry without it
-            if not use_llm:
-                raise
-            logging.exception("AI extraction of the %s failed", what)
-            self.note(f"AI reading of the {what} failed ({type(e).__name__}); Round Check switched to pattern "
-                      "matching. Check each value against its quote.")
-            return fn(pages, use_llm=False, warnings=warnings)
-        for w in warnings:
+    def start_reads(self):
+        """Read every document not taken over yet, all at once, while the founder does something else."""
+        if not self.docs or not self.use_llm():
+            return
+        d, kw = self.docs, self.llm_kwargs()
+        todo = {"term": ("term sheet", extract.extract_terms, d["term_pages"], self.terms),
+                "safe": ("existing SAFE", extract.extract_terms, d["safe_pages"], self.terms),
+                "deck": ("deck", extract.extract_claims, d["deck_pages"], self.claims)}
+        for kind, (what, fn, pages, have) in todo.items():
+            if pages and have is None:
+                self.reads[kind] = Read(what, fn, pages=pages, use_llm=True, warnings=[], **kw)
+
+    def stop_reads(self):
+        for r in self.reads.values():
+            r.stop()
+        self.reads, self.waits = {}, {}
+
+    def reading(self, group: str) -> dict | None:
+        """What is still being read and for how long the founder has waited; None once there is nothing to wait for.
+        The limit needs no timer: the waiting page polls, and the first poll past the limit ends the wait."""
+        pending = [r for k in WAITS[group] if (r := self.reads.get(k)) and not r.cut and not r.done.is_set()]
+        if not pending:
+            return None
+        waited = time.monotonic() - self.waits.setdefault(group, time.monotonic())
+        limit = READ_LIMIT_LOCAL if self.mode == "local" else READ_LIMIT
+        if waited >= limit:
+            self.cut(group, f"took longer than {limit} seconds")
+            return None
+        return {"status": "reading", "what": [r.what for r in pending], "elapsed_seconds": int(waited),
+                "can_skip": waited >= SKIP_AFTER, "limit_seconds": limit}
+
+    def cut(self, group: str, why: str):
+        """Stop waiting: finished reads are kept, unfinished ones fall back to pattern matching."""
+        for k in WAITS[group]:
+            if (r := self.reads.get(k)) and not r.done.is_set():
+                r.stop(why)
+
+    def read_without_ai(self, group: str):
+        self.require(2 if group == "terms" else 4)
+        self.cut(group, "was skipped, as you asked")
+
+    def still_reading(self, group: str):
+        if self.reading(group):
+            raise ApiError(409, "still_reading", "Your documents are still being read.",
+                           "Wait a moment, or choose to read without AI.")
+
+    def take(self, kind: str, without_ai):
+        """The result of a finished or stopped read, with its calls and notices; without_ai() when AI gave none."""
+        r = self.reads.pop(kind, None)
+        if r is None:  # No-LLM mode
+            return without_ai()
+        what, new = r.what, r.call_log()
+        self.calls += new
+        if r.cut or r.error:
+            if r.error and not r.cut:
+                self.note(f"AI reading of the {what} failed ({type(r.error).__name__}); Round Check switched to pattern "
+                          "matching. Check each value against its quote.")
+            else:
+                self.note(f"AI reading of the {what} {r.cut}, so Round Check used pattern matching only. "
+                          "Check each value against its quote.")
+            return without_ai()
+        for w in r.warnings:
             if "no LLM answered" not in w:
                 self.note(f"Reading the {what}: {w.split(': ', 1)[-1]}")
-        new = calls[n0:]
         for c in [c for c in new if not c.ok and (getattr(c, "note", "") or c.error)]:
             err = getattr(c, "note", "") or c.error
             why = ("rate-limited (429)" if "429" in err else "not reachable" if "connect" in err.lower()
                    else f"failed ({err[:60]})")
             then = "used the next provider" if any(x.ok for x in new) else "used pattern matching"
             self.note(f"Reading the {what}: {c.provider} {why}; {then}.")
-        if use_llm and not any(c.ok for c in calls[n0:]):
-            last = calls[-1] if len(calls) > n0 else None
+        if not any(c.ok for c in new):
+            last = new[-1] if new else None
             why = ("no AI provider is set up" if last is None
                    else "Ollama is not running on this computer" if last.provider == "ollama"
                    and "connect" in last.error.lower() else f"{last.provider} returned an error")
             self.note(f"AI reading of the {what} was not available ({why}), so Round Check used pattern matching "
                       "only. Check each value against its quote. To use AI, add a free key or start Ollama.")
+        return r.out
+
+    def without_ai(self, fn, pages: list[str], what: str):
+        warnings = []
+        out = fn(pages, use_llm=False, warnings=warnings)
+        for w in warnings:
+            self.note(f"Reading the {what}: {w.split(': ', 1)[-1]}")
         return out
 
     # ---------------------------------------------------------------- step 0: files
@@ -478,6 +593,7 @@ class Session:
                       "Reveal step instead, and the deck-vs-model check will have less to compare.")
         self.docs = docs
         self.log = {**self.log, "files": docs["files"], "cap_table": [asdict(h) for h in docs["cap"]]}
+        self.start_reads()  # overlaps with the guesses step; nothing of it is shown before the guesses are locked
         return self.files_summary()
 
     # ---------------------------------------------------------------- step 1: guesses
@@ -513,8 +629,8 @@ class Session:
         return self.locked_guesses()
 
     # ---------------------------------------------------------------- step 2: terms
-    def read_terms(self, pages, what, keys) -> list[Term]:
-        found = {t.key: t for t in self.run_extract(extract.extract_terms, pages, what)}
+    def read_terms(self, kind, pages, what, keys) -> list[Term]:
+        found = {t.key: t for t in self.take(kind, lambda: self.without_ai(extract.extract_terms, pages, what))}
         return [found.get(k) or Term(k, None, status="not_found", source="regex") for k in keys]
 
     def missing_terms(self, terms: list[Term]) -> list[str]:
@@ -536,11 +652,13 @@ class Session:
     @step(opens="terms_opened")
     def terms_view(self) -> dict:
         self.require(2)
-        has_safe = bool(self.docs["safe_pages"])
-        if self.terms is None or (has_safe and self.safe_doc_terms is None):
-            self.terms = self.read_terms(self.docs["term_pages"], "term sheet", TERM_KEYS)
-            if has_safe:
-                self.safe_doc_terms = self.read_terms(self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
+        self.mark("terms_opened")  # also while reading: the wait is part of this step
+        if self.terms is None:
+            if wait := self.reading("terms"):
+                return wait
+            if self.docs["safe_pages"]:
+                self.safe_doc_terms = self.read_terms("safe", self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
+            self.terms = self.read_terms("term", self.docs["term_pages"], "term sheet", TERM_KEYS)
         docs = []
         for kind, name, terms in self.doc_list():
             groups, money = [], self.money_keys(kind, {t.key: t.value for t in terms})
@@ -561,7 +679,7 @@ class Session:
         rows = None
         if self.confirmed:
             rows = self.term_rows()
-        return {"confirmed": bool(self.confirmed), "missing": list(dict.fromkeys(TERM_LABELS.get(k, k) for k in missing)),
+        return {"status": "ready", "confirmed": bool(self.confirmed), "missing": list(dict.fromkeys(TERM_LABELS.get(k, k) for k in missing)),
                 "documents": docs, "confirmed_terms": rows}
 
     def term_rows(self) -> list[dict]:
@@ -614,7 +732,10 @@ class Session:
 
     @step(rejected="term_confirm_rejected")
     def confirm_terms(self, documents: dict) -> dict:
-        self.terms_view() if self.terms is None else self.require(2)
+        self.require(2)
+        if self.terms is None:
+            self.still_reading("terms")
+            self.terms_view()
         if self.confirmed:
             raise ApiError(409, "already_locked", "Terms are already confirmed.", "Re-open them to change a value.")
         reviews, unchecked = {}, []
@@ -662,6 +783,8 @@ class Session:
         self.actions["terms_reopened"] += 1
         self.confirmed = self.safe_doc_confirmed = self.result = self.reveal_view = None
         self.conflicts = self.clauses = self.wi_plan = self.wi_rows = None
+        if plan := self.reads.pop("plan", None):  # asked about the old terms
+            plan.stop()
         self.unchecked, self.clause_cost20 = [], {}
         self.log = {**self.log, "terms": [], "maths": None, "decisions": []}
         return self.terms_view()
@@ -870,7 +993,10 @@ class Session:
         if not self.docs["deck_pages"]:
             self.conflicts = []
             return
-        claims = self.run_extract(extract.extract_claims, self.docs["deck_pages"], "deck")
+        if self.claims is None:
+            self.still_reading("deck")
+            self.claims = self.take("deck", lambda: self.without_ai(extract.extract_claims, self.docs["deck_pages"], "deck"))
+        claims = self.claims
         self.conflicts = reconcile.reconcile(claims, self.docs["facts"], self.confirmed)
         self.unchecked = reconcile.unchecked(claims, self.docs["facts"], self.confirmed)
         self.log = {**self.log, "not_checked": self.unchecked}
@@ -1002,12 +1128,30 @@ class Session:
     def whatif_plan(self, question: str) -> dict:
         self.require(6)
         cur, inst, _ = self._current()
-        use = self.use_llm()
-        self.wi_plan = W.plan(question, inst, cur, use_llm=use,
-                              **({"call_log": self.calls, **self.llm_kwargs()} if use else {}))
-        self.wi_id, self.wi_rows, self.wi_question = self.wi_id + 1, None, question
+        if old := self.reads.pop("plan", None):
+            old.stop()
+        self.waits.pop("plan", None)
+        self.wi_id, self.wi_plan, self.wi_rows, self.wi_question = self.wi_id + 1, None, None, question
         self.actions["whatif_questions"] += 1
-        return self.plan_view()
+        if self.use_llm():
+            self.reads["plan"] = Read("question", W.plan, question=question, instrument=inst, current=cur, use_llm=True,
+                                      **self.llm_kwargs())
+        else:
+            self.wi_plan = W.plan(question, inst, cur, use_llm=False)
+        state = self.whatif_view()
+        return state["reading"] or state["plan"]
+
+    def whatif_view(self) -> dict:
+        self.require(6)
+        wait = self.reading("plan")
+        if not wait and "plan" in self.reads:
+            def rules():
+                cur, inst, _ = self._current()
+                p = W.plan(self.wi_question, inst, cur, use_llm=False)
+                p.problems.insert(0, "Your question was read by pattern matching, not by AI.")
+                return p
+            self.wi_plan = self.take("plan", rules)
+        return {"plan": self.plan_view(), "results": self.results_view(), "reading": wait}
 
     def results_view(self) -> dict | None:
         if self.wi_rows is None:
@@ -1071,6 +1215,8 @@ class Session:
     @step(opens="report_reached")
     def report(self) -> dict:
         self.require(6)
+        if self.claims is None and (wait := self.reading("deck")):
+            return wait
         points = self.open_points()
         self.mark("points_opened")
         self.mark("report_reached")  # before measured() below, so the first report already has founder_minutes
@@ -1080,7 +1226,7 @@ class Session:
         drivers = {x["metric"]: x.get("main_driver") for x in self.log.get("guess_gaps") or []}
         rows = S.guess_gaps(g, m)
         return {
-            "holder": g["holder"],
+            "status": "ready", "holder": g["holder"],
             "summary": {"dilution_pts": m.get("dilution_pts"), "payout_20m": m.get("payout_20m"),
                         "runway_months": m.get("runway_months"), "conflicts": len(self.conflicts or []),
                         "differing_clauses": len(differing),
@@ -1141,11 +1287,13 @@ class Store:
 
     def drop(self, sid: str):
         with self.lock:
-            self.items.pop(sid, None)
+            s = self.items.pop(sid, None)
+        if s:
+            s.stop_reads()
 
     def _evict(self):
         now = time.time()
         for sid in [k for k, s in self.items.items() if now - s.touched > self.IDLE]:
-            del self.items[sid]
+            self.items.pop(sid).stop_reads()
         while len(self.items) >= self.MAX:
-            self.items.popitem(last=False)
+            self.items.popitem(last=False)[1].stop_reads()

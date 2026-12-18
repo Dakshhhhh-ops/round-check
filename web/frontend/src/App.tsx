@@ -75,6 +75,7 @@ export function App() {
   const usage = snap?.ai_usage;
   const noAi = !!usage?.calls && usage.providers.join() === "none"; // AI was tried and nothing answered
   const aiNotes = snap?.notices.filter(isProviderNote) ?? [];
+  const fellBack = noAi || aiNotes.some((n) => /pattern matching only|switched to pattern/.test(n));
   const warnings = snap?.notices.filter((n) => !isProviderNote(n)) ?? [];
 
   return (
@@ -88,8 +89,8 @@ export function App() {
       {snap && <>
         {snap.files && <Stepper current={step} unlocked={unlocked} onGo={go} />}
         {warnings.length > 0 && <div className="note" role="status"><ul>{warnings.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
-        {aiNotes.length > 0 && noAi && <div className="note" role="status">
-          <p>The AI could not be reached, so we matched text patterns instead. The calculations are the same. Compare each value with its quote.</p>
+        {aiNotes.length > 0 && fellBack && <div className="note" role="status">
+          <p>{noAi ? "AI did not read your documents" : "AI did not read everything"}, so we matched text patterns instead. The calculations are the same. Compare each value with its quote.</p>
           <Details summary="What happened"><ul>{aiNotes.map((n, i) => <li key={i}>{n}</li>)}</ul></Details>
         </div>}
         <motion.div key={step} className="page" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>{page}</motion.div>

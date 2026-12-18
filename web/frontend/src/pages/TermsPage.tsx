@@ -3,8 +3,8 @@ import { api, type DocKind, type TermCard, type TermDocument, type TermsConfirm,
 import { Button } from "../components/Button";
 import { Details } from "../components/Details";
 import { TERM_PLAIN, termLabel } from "../plain";
-import { asApiError, useLoad } from "../useLoad";
-import { Failure, Loading, PageHead, fmtTerm, type PageProps } from "./common";
+import { asApiError, useReading } from "../useLoad";
+import { Failure, Loading, PageHead, ReadingLine, fmtTerm, type PageProps } from "./common";
 
 type Entry = { value: TermValue; nid: boolean; ticked: boolean };
 type State = Record<string, Entry>;
@@ -46,8 +46,8 @@ function Editor({ term, value, onSave, onAbsent, onCancel }: { term: TermCard; v
 
 const Quote = ({ t }: { t: TermCard }) => (t.quote ? <q>{t.quote}</q> : <span className="muted">No matching text found</span>);
 
-export function TermsPage({ snap, refresh, go }: PageProps) {
-  const view = useLoad(api.terms);
+export function TermsPage({ refresh, go }: PageProps) {
+  const view = useReading(api.terms);
   const [state, setState] = useState<State>({});
   const [docTicks, setDocTicks] = useState<Partial<Record<DocKind, boolean>>>({});
   const [editing, setEditing] = useState("");
@@ -90,7 +90,11 @@ export function TermsPage({ snap, refresh, go }: PageProps) {
   // the last required check sends the terms and moves on; no extra button
   useEffect(() => { if (ready && !busy) submit(); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (view.loading && !v) return <Loading>Reading your documents… {snap.settings.mode === "no_llm" ? "" : "This can take a minute."}</Loading>;
+  // notices about the reading (what fell back, text we removed) arrive with the result
+  useEffect(() => { if (v) refresh(); }, [!!v]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (view.reading && !view.error) return <ReadingLine reading={view.reading} group="terms" reload={view.reload} />;
+  if (view.loading && !v) return <Loading>Reading your documents…</Loading>;
   if (!v) return <Failure error={view.error!} onRetry={view.reload} />;
 
   const reopen = async () => {

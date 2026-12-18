@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-18",
+  "what": "Real free OpenRouter model, sample company, built React app in Edge, driven by a script that stays 20 s on the guesses. wait_on_terms_s = guesses locked to terms shown. A machine run, not a person.",
+  "runs": [
+    {
+      "guesses_s": 20.0,
+      "wait_on_terms_s": 11.2,
+      "sources": {
+        "term": {
+          "llm": 11,
+          "regex": 3
+        },
+        "safe": {
+          "llm": 6,
+          "regex": 0
+        }
+      },
+      "usage": {
+        "calls": 2,
+        "tokens": 8102,
+        "providers": [
+          "openrouter"
+        ],
+        "cost_eur": 0.0
+      },
+      "notices": []
+    },
+    {
+      "guesses_s": 20.0,
+      "wait_on_terms_s": 3.1,
+      "sources": {
+        "term": {
+          "llm": 11,
+          "regex": 3
+        },
+        "safe": {
+          "llm": 6,
+          "regex": 0
+        }
+      },
+      "usage": {
+        "calls": 2,
+        "tokens": 6352,
+        "providers": [
+          "openrouter"
+        ],
+        "cost_eur": 0.0
+      },
+      "notices": []
+    }
+  ]
+}

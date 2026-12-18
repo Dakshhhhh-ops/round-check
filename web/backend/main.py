@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))  # roundcheck/ lives at the repo root
 
 from fastapi import FastAPI, File, Request, UploadFile  # noqa: E402
+from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response  # noqa: E402
 
@@ -22,7 +23,7 @@ VERSION = "1.0.0"
 DIST = ROOT / "web" / "frontend" / "dist"
 
 app = FastAPI(title="Round Check API", version=VERSION)
-store = Store()
+store = app.state.store = Store()
 
 
 # ---------------------------------------------------------------- errors: always {error: {code, message, next_step}}
@@ -107,7 +108,7 @@ async def upload(sid: str, term: UploadFile | None = File(None), model: UploadFi
                  deck: UploadFile | None = File(None)):
     files = {"term": await _read(term), "safe": await _read(safe), "model": await _read(model),
              "deck": await _read(deck), "cap": await _read(cap)}
-    return run(sid, lambda s: s.read_docs(files, "your files"))
+    return await run_in_threadpool(run, sid, lambda s: s.read_docs(files, "your files"))  # parsing blocks
 
 
 # ---------------------------------------------------------------- step 1-3
@@ -121,9 +122,15 @@ def lock_guesses(sid: str, body: M.GuessesLock):
     return run(sid, lambda s: s.lock_guesses(body.holder, body.dilution_pts, body.payout_20m, body.runway_months))
 
 
-@app.get("/api/sessions/{sid}/terms", response_model=M.TermsView)
+@app.get("/api/sessions/{sid}/terms", response_model=M.TermsView | M.Reading)
 def get_terms(sid: str):
     return run(sid, lambda s: s.terms_view())
+
+
+@app.post("/api/sessions/{sid}/read-without-ai", status_code=204)
+def read_without_ai(sid: str, body: M.ReadWithoutAi):
+    run(sid, lambda s: s.read_without_ai(body.what))
+    return Response(status_code=204)
 
 
 @app.post("/api/sessions/{sid}/terms/confirm", response_model=M.TermsView)
@@ -166,13 +173,10 @@ def decide_clause(sid: str, body: M.ClauseDecide):
 # ---------------------------------------------------------------- step 6a: what-if
 @app.get("/api/sessions/{sid}/whatif", response_model=M.WhatIfState)
 def get_whatif(sid: str):
-    def view(s):
-        s.require(6)
-        return {"plan": s.plan_view(), "results": s.results_view()}
-    return run(sid, view)
+    return run(sid, lambda s: s.whatif_view())
 
 
-@app.post("/api/sessions/{sid}/whatif/plan", response_model=M.WhatIfPlan)
+@app.post("/api/sessions/{sid}/whatif/plan", response_model=M.WhatIfPlan | M.Reading)
 def whatif_plan(sid: str, body: M.WhatIfAsk):
     return run(sid, lambda s: s.whatif_plan(body.question))
 
@@ -193,7 +197,7 @@ def sensitivity(sid: str):
 
 
 # ---------------------------------------------------------------- step 6: report
-@app.get("/api/sessions/{sid}/report", response_model=M.ReportView)
+@app.get("/api/sessions/{sid}/report", response_model=M.ReportView | M.Reading)
 def report(sid: str):
     return run(sid, lambda s: s.report())
 
