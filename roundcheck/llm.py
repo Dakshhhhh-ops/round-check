@@ -205,7 +205,8 @@ def chat_json(system: str, user: str, schema_hint: str, purpose: str,
             try:
                 content, usage = _post(base, model, key, msgs, timeout)
             except (requests.RequestException, KeyError, IndexError, ValueError) as e:
-                log.error = (str(e).replace(key, "***") if key else str(e))[:300]  # bodies may echo the key
+                msg = str(e).replace(key, "***") if key else str(e)
+                log.error = re.sub(r"\borg[_-]\w+", "org_***", msg)[:300]  # bodies may echo the key or the account id
                 if re.search(r"HTTP 40[13]", log.error):  # bad key: the provider's other models fail the same way
                     dead.add(name)
                 break  # transport/HTTP error: go to the next provider

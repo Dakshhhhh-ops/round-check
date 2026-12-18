@@ -139,12 +139,13 @@ def test_retry_after_success(monkeypatch, keys):
 
 
 def test_per_session_call_log_and_key_masked(monkeypatch, keys):
-    post, _ = fake_post([Resp(401, "bad key k1 given"), Resp(200, '{"a": 1}')])
+    post, _ = fake_post([Resp(401, "bad key k1 given in organization `org_01abcDEF`"), Resp(200, '{"a": 1}')])
     monkeypatch.setattr(llm.requests, "post", post)
     mine = []
     llm.chat_json("s", "u", "{}", "t", api_keys=keys, call_log=mine)
     assert llm.CALL_LOG == [] and [c.provider for c in mine] == ["groq", "gemini"]
     assert "k1" not in mine[0].error and "***" in mine[0].error
+    assert "01abc" not in mine[0].error  # the call log is shown to every visitor
 
 
 def test_input_is_capped(monkeypatch, keys):
