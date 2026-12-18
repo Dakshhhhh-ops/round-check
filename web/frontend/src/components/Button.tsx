@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-type Props = ComponentProps<"button"> & { variant?: "primary" | "secondary" | "danger"; loading?: boolean };
+type Props = ComponentProps<"button"> & { variant?: "primary" | "secondary" | "quiet"; loading?: boolean };
 
 export function Button({ variant = "primary", loading = false, disabled, children, className = "", ...rest }: Props) {
   return (

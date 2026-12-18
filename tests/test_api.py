@@ -47,22 +47,17 @@ def err(r, status, code):
     return body
 
 
-def confirm_body(view, own_all=True):
-    """What a founder ticking every group and every own-tick card sends."""
+def confirm_body(view, own=True, document_tick=True):
+    """The minimum a founder sends: one tick per document, one per uncertain term that moves a number."""
     docs = {}
     for d in view["documents"]:
-        values, own = {}, []
-        instrument = next(t["value"] for g in d["groups"] for t in g["terms"] if t["key"] == "instrument")
+        values, ticks = {}, []
         for g in d["groups"]:
             for t in g["terms"]:
-                if t["group_tick_ok"]:
-                    values[t["key"]] = {"value": t["value"]}
-                    continue
-                na = t["safe_only"] and t["status"] == "not_found" and instrument == "priced"
-                values[t["key"]] = {"value": t["value"], "not_in_document": t["value"] is None and not na}
-                if own_all and not na:
-                    own.append(t["key"])
-        docs[d["doc"]] = {"values": values, "group_ticks": [g["name"] for g in d["groups"]], "own_ticks": own}
+                values[t["key"]] = {"value": t["value"], "not_in_document": t["value"] is None}
+                if own and t["moves_numbers"] and not t["document_tick_ok"]:
+                    ticks.append(t["key"])
+        docs[d["doc"]] = {"values": values, "document_tick": document_tick, "own_ticks": ticks}
     return {"documents": docs}
 
 
@@ -101,8 +96,9 @@ def test_full_sample_flow(tmp_path):
     view = api("GET", sid, "/terms").json()
     term = next(d for d in view["documents"] if d["doc"] == "term")
     cards = {t["key"]: t for gr in term["groups"] for t in gr["terms"]}
-    assert cards["pre_money_valuation"]["group_tick_ok"] and cards["pre_money_valuation"]["page"] == 1
-    assert not cards["participating"]["group_tick_ok"]  # keyword-read yes/no keeps its own tick
+    assert cards["pre_money_valuation"]["document_tick_ok"] and cards["pre_money_valuation"]["page"] == 1
+    assert cards["participating"]["moves_numbers"] and not cards["participating"]["document_tick_ok"]  # own tick
+    assert not cards["pro_rata"]["moves_numbers"]
     r = api("POST", sid, "/terms/confirm", json=confirm_body(view))
     assert r.status_code == 200 and r.json()["confirmed"]
     err(api("GET", sid, "/report/log.json"), 409, "step_locked")
@@ -132,9 +128,6 @@ def test_full_sample_flow(tmp_path):
                                                       "Valuation cap / discount (existing SAFE)"}
     part = next(x for x in cl["differing"] if x["clause"] == "Participation")
     assert "at a EUR 20M exit" in part["cost"] and part["cost_20m"] > 0
-    assert api("GET", sid, "").json()["blocked_reason"].startswith("Decide every differing clause")
-    assert api("POST", sid, "/clauses/acknowledge").status_code == 201
-    err(api("POST", sid, "/clauses/acknowledge"), 409, "already_locked")
     for x in cl["differing"]:
         assert api("POST", sid, "/clauses/decide", json={"subject": x["subject"], "choice": "negotiate",
                                                         "reason": next(why)}).status_code == 201
@@ -163,16 +156,16 @@ def test_full_sample_flow(tmp_path):
     assert md.status_code == 200 and md.text.startswith("# Round Check: negotiate list")
     m = rep["measured"]
     assert m["founder_minutes"] is not None and m["founder_minutes"] >= 0 and m["mode"] == "no_llm"
-    assert [x["step"] for x in m["steps"]] == ["Files", "Your guesses", "Confirm terms", "Reveal", "Conflicts",
-                                                "Clauses", "Report"]
-    assert all(x["minutes"] is not None for x in m["steps"][:6])  # every step before the report has a duration
+    assert [x["step"] for x in m["steps"]] == ["Files", "Your guesses", "Confirm terms", "Reveal", "Open points",
+                                                "Report"]
+    assert all(x["minutes"] is not None for x in m["steps"][:5])  # every step before the report has a duration
     acts = m["actions"]
     assert acts["decisions_conflict"] == 5 and acts["decisions_clause"] == 4 and acts["decisions_whatif"] == 1
-    assert acts["acknowledgements"] == 1 and acts["guesses_locked"] == 1 and acts["whatif_runs"] == 1
-    assert acts["term_group_ticks"] == 4 and acts["term_own_ticks"] > 0
+    assert acts["guesses_locked"] == 1 and acts["whatif_runs"] == 1
+    assert acts["term_document_ticks"] == 2 and acts["term_own_ticks"] == 3
     assert m["founder_actions"] == sum(v for k, v in acts.items() if k in (
-        "guesses_locked", "term_group_ticks", "term_own_ticks", "term_values_edited", "term_marked_not_in_document",
-        "decisions_conflict", "decisions_clause", "decisions_whatif", "acknowledgements", "whatif_questions",
+        "guesses_locked", "term_document_ticks", "term_own_ticks", "term_values_edited", "term_marked_not_in_document",
+        "decisions_conflict", "decisions_clause", "decisions_whatif", "whatif_questions",
         "whatif_runs"))
     fb = {"manual_minutes_estimate": 90, "changed_a_decision": "not_sure", "would_pay_eur_per_round": None,
           "role": "student", "comment": ""}
@@ -180,7 +173,7 @@ def test_full_sample_flow(tmp_path):
     err(api("POST", sid, "/feedback", json={**fb, "role": "investor"}), 422, "validation")
     assert api("POST", sid, "/feedback", json=fb).status_code == 201
     full = json.loads(api("GET", sid, "/report/log.json").content)
-    assert full["guesses"]["holder"] == "Founder A" and len(full["decisions"]) == 11  # 9 + ack + what-if
+    assert full["guesses"]["holder"] == "Founder A" and len(full["decisions"]) == 10  # 9 + what-if
     assert full["feedback"]["role"] == "student" and full["feedback"]["manual_minutes_estimate"] == 90
     assert full["measured"]["steps"][-1]["completed_at"]  # feedback closes the report step
     assert full["measured"]["actions"]["decisions_clause"] == 4
@@ -192,7 +185,7 @@ def test_full_sample_flow(tmp_path):
     assert rows[0]["errors"] == {"terms_wrong": [], "maths_wrong": []} and rows[0]["role"] == "student"
     assert "n = 1" in md and "**student** (n = 1)" in md
     by = {(t["document"], t["key"]): t["checked_by"] for t in full["terms"]}
-    assert by["term_sheet.pdf", "pre_money_valuation"] == "group tick: Price and amount"
+    assert by["term_sheet.pdf", "pre_money_valuation"] == "document tick"
     assert by["term_sheet.pdf", "participating"] == "own tick"
     assert by["term_sheet.pdf", "mfn"] == "n/a for a priced round"
 
@@ -211,18 +204,24 @@ def test_gates_cannot_be_skipped():
     assert api("POST", sid, "/guesses", json=body).json()["example_values"] is True  # examples kept: flagged
     err(api("POST", sid, "/guesses", json=body), 409, "already_locked")
     err(api("POST", sid, "/reveal"), 409, "step_locked")  # terms not confirmed yet
-    assert api("POST", sid, "/reveal").json()["error"]["message"] == "Confirm every term first."
+    assert api("POST", sid, "/reveal").json()["error"]["message"] == "Confirm the terms first."
 
 
-def test_no_approve_all_for_terms():
+def test_document_tick_does_not_cover_uncertain_money_terms():
     sid = new_session()
     api("POST", sid, "/sample")
     api("POST", sid, "/guesses", json={"holder": "Founder A", "dilution_pts": 8, "payout_20m": 7e6, "runway_months": 18})
     view = api("GET", sid, "/terms").json()
-    # every group ticked, no card ticked: low-confidence and not-found values stay unchecked
-    e = err(api("POST", sid, "/terms/confirm", json=confirm_body(view, own_all=False)), 422, "validation")
-    assert "Participating preferred (term_sheet.pdf)" in e["details"]["unchecked"]
-    # a changed value is no longer covered by its group tick
+    # both documents ticked, no card ticked: only the uncertain terms that move a number still block
+    e = err(api("POST", sid, "/terms/confirm", json=confirm_body(view, own=False)), 422, "validation")
+    assert e["details"]["unchecked"] == [f"{x} (term_sheet.pdf)" for x in
+                                         ("Instrument", "Participating preferred", "Anti-dilution")]
+    # there is no tick across documents: the term sheet's tick leaves the SAFE's clean values open
+    body = confirm_body(view)
+    body["documents"]["safe"]["document_tick"] = False
+    e = err(api("POST", sid, "/terms/confirm", json=body), 422, "validation")
+    assert e["details"]["unchecked"] and all(x.endswith("(safe.pdf)") for x in e["details"]["unchecked"])
+    # a changed value is no longer covered by its document tick
     body = confirm_body(view)
     body["documents"]["term"]["values"]["pre_money_valuation"] = {"value": 9_000_000}
     e = err(api("POST", sid, "/terms/confirm", json=body), 422, "validation")
@@ -234,23 +233,105 @@ def test_no_approve_all_for_terms():
     assert pre["status"] == "edited" and pre["value"] == 9_000_000
 
 
-def test_reasons_are_validated_and_one_decision_per_item():
+def test_report_opens_with_zero_decisions_and_says_so():
+    sid = through_terms()
+    assert api("POST", sid, "/reveal").status_code == 200
+    log = api("GET", sid, "/report/log.json").json()  # before anything else has read the deck
+    assert [p["status"] for p in log["open_points"]] == ["not decided yet"] * 9 and log["decisions"] == []
+    assert "not_checked" in log
+    rep = api("GET", sid, "/report").json()
+    assert api("GET", sid, "").json()["unlocked_step"] == 6 and rep["decisions"] == []
+    points = rep["open_points"]
+    assert len(points) == 9 and {p["status"] for p in points} == {"not decided yet"}
+    impact = [p["impact_20m"] for p in points]
+    n = sum(x is not None for x in impact)
+    assert n == 3 and None not in impact[:n]  # costed clauses first, biggest first
+    assert impact[:n] == sorted(impact[:n], key=abs, reverse=True)
+    assert all((p["conflict"] is None) != (p["clause"] is None) for p in points)
+    md = api("GET", sid, "/report/negotiate.md").text
+    part = md.split("## Not decided yet")[1].split("\n## ")[0]
+    assert all(f"**{p['subject']}**" in part for p in points)
+    assert md.split("## Accepted as written")[1].strip().startswith("- None")
+    m = rep["measured"]
+    assert m["founder_minutes"] is not None and m["founder_actions"] == 6  # guesses, 2 document ticks, 3 own ticks
+    assert next(x for x in m["steps"] if x["step"] == "Open points")["completed_at"] is None
+    # an uncertain term that moves no number did not block, and is labelled
+    assert {"Pro-rata rights", "Most-favoured-nation (MFN) clause"} <= {t["label"] for t in rep["unchecked_terms"]}
+    assert "Pro-rata rights" in md.split("## Terms not checked by the founder")[1].split("\n## ")[0]
+    t = next(t for t in log["terms"] if t["key"] == "pro_rata" and t["document"] == "term_sheet.pdf")
+    assert t["checked_by"] == "not checked by the founder" and t["confirmed_at"] is None and t["status"] != "confirmed"
+    assert api("POST", sid, "/whatif/plan", json={"question": "What if participation is capped at 2x?"}).status_code == 200
+
+
+def test_only_terms_marked_moves_numbers_move_a_number():
+    """Change every term the API calls harmless: no maths result and no clause cost may change."""
+    from web.backend import flow
+    other = {"pro_rata": lambda v: not v, "mfn": lambda v: not v, "board_seats_investor": lambda v: (v or 0) + 2,
+             "founder_vesting_months": lambda v: (v or 0) + 12, "valuation_cap": lambda v: 3e6,
+             "discount": lambda v: 0.3, "investment_amount": lambda v: (v or 0) + 1e5,
+             "instrument": lambda v: "safe_pre"}
+
+    def numbers(change):
+        s = flow.Session()
+        s.load_sample()
+        s.lock_guesses("Founder A", 8.0, 7.5e6, 18.0)
+        view = s.terms_view()
+        body, harmless = confirm_body(view)["documents"], 0
+        for d in view["documents"]:
+            for t in (t for g in d["groups"] for t in g["terms"] if not t["moves_numbers"]):
+                harmless += 1
+                if change and t["key"] in other:
+                    body[d["doc"]]["values"][t["key"]] = {"value": other[t["key"]](t["value"])}
+                    body[d["doc"]]["own_ticks"].append(t["key"])
+        s.confirm_terms(body)
+        s.reveal({}, None, None)
+        costs = {p["subject"]: p["impact_20m"] for p in s.open_points() if p["impact_20m"]}
+        return s.result["table"], s.result["res"].ownership_after, s.result["runway_months"], costs, harmless
+    before, after = numbers(False), numbers(True)
+    assert before == after and before[-1] >= 8
+
+
+def test_money_terms_follow_the_instrument():
+    from web.backend import flow
+    s = flow.Session()
+    s.load_sample()
+    assert "pre_money_valuation" in s.money_keys("term", {"instrument": "priced"})
+    assert "participation_cap_multiple" not in s.money_keys("term", {"instrument": "priced", "participating": False})
+    assert "participation_cap_multiple" in s.money_keys("term", {"instrument": "priced", "participating": True})
+    assert s.money_keys("term", {"instrument": "safe_post"}) == {"instrument", "investment_amount", "valuation_cap",
+                                                                  "discount"}
+    assert s.money_keys("safe", {}) == {"valuation_cap", "discount"}  # the cap table states Angel 1's SAFE terms
+    s.docs["safe_terms"] = {}
+    assert "instrument" in s.money_keys("safe", {})
+
+
+def test_risky_choices_need_a_reason_the_rest_take_one_click():
     sid = through_terms()
     api("POST", sid, "/reveal")
     items = api("GET", sid, "/conflicts").json()["items"]
     s0 = items[0]["subject"]
-    e = err(api("POST", sid, "/conflicts/decide", json={"subject": s0, "choice": "model_right", "reason": ""}),
-            422, "validation")
+    e = err(api("POST", sid, "/conflicts/decide", json={"subject": s0, "choice": "deck_right", "reason": "",
+                                                        "model_cell_to_fix": "Summary!B5"}), 422, "validation")
     assert "at least 10 characters" in e["message"]
+    e = err(api("POST", sid, "/clauses/decide", json={"subject": "Participation", "choice": "accept"}), 422, "validation")
+    assert "at least 10 characters" in e["message"]
+    need = {c["value"]: c["reason_required"] for c in api("GET", sid, "/clauses").json()["choices"]}
+    assert need == {"accept": True, "negotiate": False, "ask_lawyer": False}
     e = err(api("POST", sid, "/conflicts/decide", json={"subject": s0, "choice": "deck_right",
                                                         "reason": "The deck is the newer number."}), 422, "validation")
     assert "Summary!C7" in e["message"]
-    ok = {"subject": s0, "choice": "model_right", "reason": "The model is the audited source."}
+    ok = {"subject": s0, "choice": "deck_right", "reason": "The deck is the newer number.",
+          "model_cell_to_fix": "Summary!B5"}
     assert api("POST", sid, "/conflicts/decide", json=ok).status_code == 201
-    err(api("POST", sid, "/conflicts/decide", json=ok), 409, "already_locked")
     e = err(api("POST", sid, "/conflicts/decide", json={**ok, "subject": items[1]["subject"]}), 422, "validation")
     assert "already gave this exact reason" in e["message"]
-    err(api("GET", sid, "/clauses"), 409, "step_locked")  # conflicts not all decided
+    # changed mind: one click, no reason; the earlier decision stays in the log only
+    r = api("POST", sid, "/conflicts/decide", json={"subject": s0, "choice": "model_right"})
+    assert r.status_code == 201 and r.json()["reason"] == ""
+    rep = api("GET", sid, "/report").json()
+    assert [(d["item"], d["choice"]) for d in rep["decisions"]] == [(s0, "Model is right")] and rep["decision_count"] == 1
+    log = api("GET", sid, "/report/log.json").json()["decisions"]
+    assert [d["choice"] for d in log] == ["deck_right", "model_right"] and log[0]["superseded_at"]
 
 
 def test_settings_never_return_keys_and_local_needs_ollama(monkeypatch):
@@ -301,8 +382,8 @@ def test_own_ticks_alone_cover_clean_terms():
     api("POST", sid, "/sample")
     api("POST", sid, "/guesses", json={"holder": "Founder A", "dilution_pts": 8, "payout_20m": 7e6, "runway_months": 18})
     body = confirm_body(api("GET", sid, "/terms").json())
-    for d in body["documents"].values():  # no group ticks: every term ticked on its own card
+    for d in body["documents"].values():  # no document tick: every term ticked on its own card
         d["own_ticks"] = sorted(set(d["own_ticks"]) | set(d["values"]))
-        d["group_ticks"] = []
+        d["document_tick"] = False
     assert api("POST", sid, "/terms/confirm", json=body).status_code == 200
     assert api("GET", sid, "/terms").json()["confirmed"] is True

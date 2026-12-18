@@ -14,13 +14,16 @@ Pydantic models for every body below: `web/backend/schemas.py` (names in bracket
   (`0.12` = 12 %), multiples as numbers (`1.0` = 1x), booleans, ints. The frontend formats them.
   Exit values are numbers (`20000000`), never strings like "€20M".
 - **Steps and gates.** The wizard has 7 steps (index 0-6): files, guesses, terms, reveal, conflicts, clauses,
-  report. The frontend holds the current step; the server says how far the founder may go (`unlocked_step`) and
+  report. Only steps 0-3 have a gate. Once the maths has run
+  (reveal), conflicts, clauses, what-if and the report are all open (`unlocked_step` = 6) with zero decisions made.
+  The frontend holds the current step; the server says how far the founder may go (`unlocked_step`) and
   why the next step is blocked (`blocked_reason`, e.g. "Lock your guesses first."). Every step endpoint also
   re-checks its own gate and answers `409 step_locked` when called early.
 - **Notices.** Plain-English warnings collected during the session (AI fallback, prompt-injection text removed,
   model without metrics...). Returned in `GET /api/sessions/{sid}` (`notices`). The frontend refetches the session
   after every mutating call and shows new notices.
-- **Slow calls.** `GET .../terms`, `GET .../conflicts` and `POST .../whatif/plan` may call an AI model and take
+- **Slow calls.** `GET .../terms`, `GET .../conflicts`, the first `GET .../report` (it reads the deck if
+  `/conflicts` was not opened) and `POST .../whatif/plan` may call an AI model and take
   up to a few minutes in hosted/local mode (instant in No-LLM mode). Plain request/response; the frontend shows a
   spinner. No streaming.
 - **Disclaimer.** Every page shows: "Not legal or financial advice. Round Check shows facts and quotes; you decide."
@@ -46,9 +49,9 @@ Every non-2xx response has the same shape. `message` is written for the founder 
 | 404 | `not_found` | unknown `/api/...` path |
 | 404 | `session_not_found` | unknown or expired session id. next_step: "Start again with the sample company or your files." |
 | 409 | `step_locked` | step called before its gate opens; `message` is the gate text, e.g. "Lock your guesses first." |
-| 409 | `already_locked` | guesses already locked / matching clauses already acknowledged / item already decided |
+| 409 | `already_locked` | files already read / guesses already locked / terms already confirmed |
 | 409 | `stale_plan` | what-if run with a `plan_id` that is not the latest plan |
-| 422 | `validation` | reason too short or reused (text from `session.validate_reason`), bad cell ref ("Name the model cell to fix, like Summary!C7."), unknown choice, guess out of range, term not ticked (`details.unchecked`: labels with the file name), plan not confirmed or with no scenario, unknown decision subject |
+| 422 | `validation` | a required reason is missing, too short or reused (text from `session.validate_reason`), bad cell ref ("Name the model cell to fix, like Summary!C7."), unknown choice, guess out of range, term that still needs a tick (`details.unchecked`: labels with the file name), plan not confirmed or with no scenario, unknown decision subject |
 | 422 | `needs_input` | the maths needs a value: missing term ("The maths needs: Pre-money valuation (EUR). Go back to Confirm terms, re-open them and type the value from your document.") or a SAFE cap (`details.safe_cap_holders`) |
 | 422 | `mode_unavailable` | `local` mode requested while Ollama is not running |
 | 500 | `internal` | anything else: "Something went wrong on this step (KeyError). Your guesses and decisions are kept. Try again, switch on No-LLM mode, or start over with the sample." |
@@ -163,29 +166,35 @@ Check this page yourself.").
       {"key": "investment_amount", "label": "Investment amount (EUR)", "input": "money", "options": null,
        "value": 2000000.0, "quote": "Amount Raised: The Investors will invest EUR 2,000,000 in aggregate.",
        "page": 1, "status": "found", "source": "regex", "source_label": "pattern matching",
-       "group_tick_ok": true, "safe_only": false, "glossary": null},
+       "document_tick_ok": true, "moves_numbers": true, "safe_only": false, "glossary": null},
       {"key": "valuation_cap", "label": "SAFE valuation cap (EUR)", "input": "money", "options": null,
        "value": null, "quote": "", "page": null, "status": "not_found", "source": "regex",
-       "source_label": "pattern matching", "group_tick_ok": false, "safe_only": true, "glossary": null}]},
+       "source_label": "pattern matching", "document_tick_ok": false, "moves_numbers": false, "safe_only": true, "glossary": null}]},
     {"name": "Preference", "terms": [
       {"key": "participating", "label": "Participating preferred", "input": "bool", "options": null,
        "value": true, "quote": "After that, the Preferred participates with the Ordinary Shares on an as-converted basis.",
        "page": 2, "status": "found", "source": "regex", "source_label": "pattern matching",
-       "group_tick_ok": false, "safe_only": false,
+       "document_tick_ok": false, "moves_numbers": true, "safe_only": false,
        "glossary": "Participation: after taking its preference, a participating investor also shares in what is left, as if it held ordinary shares too."}]}]},
   {"doc": "safe", "filename": "safe.pdf", "title": "From the existing SAFE (safe.pdf)", "groups": ["..."]}],
  "confirmed_terms": null}
 ```
 - `input`: `choice` (with `options` `[{"value": "priced", "label": "Priced round"}, ...]`), `bool`, `int`, `pct`
   (fraction), `mult`, `money`.
-- `group_tick_ok` = `flow.clean()`: status found, quote present, value present, and not a yes/no or category
-  that pattern matching inferred from a keyword. Only these terms, if left unchanged, may be covered by their
-  group's single tick. Everything else needs its own tick.
+- `document_tick_ok` = `flow.clean()`: status found, quote present, value present, and not a yes/no or category
+  that pattern matching inferred from a keyword. These terms, if left unchanged, are covered by that document's one
+  tick: "I compared these N values with their quotes".
+- `moves_numbers`: the maths or a clause cost line reads this term. **A card needs its own tick only when
+  `moves_numbers && (!document_tick_ok || the founder edited it)`.** An uncertain card that moves no number (pro rata,
+  MFN, board seats, vesting...) never blocks; show it as "not checked" and let the founder tick it if they want.
+  `moves_numbers` is computed for the extracted values. If the founder changes `instrument` or `participating`, the
+  server works it out again on confirm: use `details.unchecked` from the 422 to show what is still open.
+- `groups` is only a layout for the cards; there is no tick per group.
 - `safe_only` (valuation cap, discount, MFN): when the instrument the founder sets is `priced` and the term was not
   found, the frontend shows it as "N/A for a priced round" and does not need a tick.
 - `missing`: labels of terms the document seems to state but extraction did not find (`extract.expected_missing`).
 - The existing-SAFE document only shows `SAFE_KEYS` (instrument, amount, cap, discount, pro rata, MFN).
-- After confirming, `confirmed: true` and `confirmed_terms` = rows `{document, key, label, value, status, page}`.
+- After confirming, `confirmed: true` and `confirmed_terms` = rows `{document, key, label, value, status, page, checked_by}`.
 
 `POST /api/sessions/{sid}/terms/confirm` [TermsConfirm] → `200` [TermsView with confirmed=true]
 ```json
@@ -194,17 +203,25 @@ Check this page yourself.").
                       "valuation_cap": {"value": null, "not_in_document": false},
                       "participating": {"value": true}, "mfn": {"value": null, "not_in_document": true},
                       "...": {}},
-           "group_ticks": ["Price and amount", "Preference", "Governance and rights"],
-           "own_ticks": ["participating", "mfn", "pro_rata", "anti_dilution", "instrument"]},
-  "safe": {"values": {"...": {}}, "group_ticks": ["Price and amount"], "own_ticks": ["mfn", "pro_rata"]}}}
+           "document_tick": true,
+           "own_ticks": ["instrument", "participating", "anti_dilution"]},
+  "safe": {"values": {"...": {}}, "document_tick": true, "own_ticks": []}}}
 ```
-Server rules (no approve-all): every key of every document must be covered, else `422 validation` with
-`details.unchecked` (labels) and message "N of M terms reviewed: tick each group and card first.". A key is covered if
-(a) `group_tick_ok`, value unchanged and its group is in `group_ticks`; or (b) in `own_ticks` with a value or
-`not_in_document: true`; or (c) `safe_only`, not found, and the confirmed instrument is `priced` (logged as
-"n/a for a priced round"). A group tick never covers a changed or low-confidence value. Each term is stored as
-`confirmed` (unchanged), `edited` (source becomes `founder`) or `not_found`; the log records `checked_by`
-("group tick: Preference" / "own tick" / "n/a for a priced round") and `confirmed_at`.
+Server rules: friction sits where money or uncertainty is. `422 validation` with `details.unchecked` (labels) and
+"N of M terms reviewed: ..." until every blocking term is covered. Per term, `checked_by` (in the rows and the log) is:
+
+| `checked_by` | when |
+|---|---|
+| `document tick` | clean, unchanged value and that document's `document_tick` is true |
+| `own tick` | key is in `own_ticks` and has a value or `not_in_document: true` |
+| `n/a for a priced round` | `safe_only`, not found, instrument is `priced` |
+| `typed by the founder` | changed value that moves no number, no tick |
+| `not checked by the founder` | uncertain, unchanged, moves no number, no tick: not blocking, listed in the report |
+
+Blocking: a clean term with neither the document tick nor its own tick, and an uncertain or edited term with
+`moves_numbers` and no own tick. A document tick never covers an uncertain or edited value, and there is no tick
+across documents. `status` becomes `confirmed` (unchanged), `edited` (source becomes `founder`) or `not_found`; a term
+nobody checked keeps its `found` / `not_found` status.
 
 `POST /api/sessions/{sid}/terms/reopen` → `200` [TermsView]. Clears the confirmed terms, the maths, conflicts,
 clauses, what-if and **all decisions**. Extracted values are kept.
@@ -262,11 +279,12 @@ fails the reveal (drivers become `null`). The response is also written to the lo
 ### Step 4: conflicts (deck vs model)
 
 `GET /api/sessions/{sid}/conflicts` → `200` [ConflictsView]. First call reads the deck (may call AI) and reconciles
-it with the model; cached after. No deck → `deck_uploaded: false`, `items: []`.
+it with the model; cached after. Optional page: the same items are in the report's `open_points`. No deck → `deck_uploaded: false`, `items: []`.
 ```json
 {"deck_uploaded": true, "not_checked": [],
- "choices": [{"value": "deck_right", "label": "Deck is right"}, {"value": "model_right", "label": "Model is right"},
-             {"value": "fix_both", "label": "Both need fixing"}],
+ "choices": [{"value": "deck_right", "label": "Deck is right", "reason_required": true, "cell_required": true},
+             {"value": "model_right", "label": "Model is right", "reason_required": false, "cell_required": false},
+             {"value": "fix_both", "label": "Both need fixing", "reason_required": false, "cell_required": false}],
  "items": [
   {"subject": "Runway", "metric": "runway_months", "label": "Runway", "severity": "high",
    "severity_label": "more than 20 % apart",
@@ -288,21 +306,29 @@ it with the model; cached after. No deck → `deck_uploaded: false`, `items: []`
 ```json
 {"subject": "Runway", "choice": "deck_right", "reason": "The model still uses last quarter's burn.", "model_cell_to_fix": "Summary!B3"}
 ```
-`model_cell_to_fix` is required when `choice == "deck_right"` (`session.validate_cell_ref`). Reason ≥ 10 characters and
-not a copy of an earlier reason (`session.validate_reason`). Unknown subject → `422`; already decided → `409`.
+Choices in both decide endpoints carry `reason_required` and `cell_required`:
+
+| Choice | Reason | Model cell |
+|---|---|---|
+| conflict `deck_right` | required (10+ characters, not a copy of another item's reason) | required (`Summary!C7`) |
+| clause `accept` (the clause departs from the standard) | required, same rule | - |
+| every other choice, what-if included | optional: send `""` or leave it out; stored as `""` | - |
+
+Never prefill a reason. Deciding the same item again replaces the decision (`201`): the earlier entry stays in
+`log.json` with `superseded_at`, and everything else shows only the latest. Unknown subject → `422`.
 The decision stores deck quote/page, model cell, both values and context.
 
 ### Step 5: clauses vs public standards
 
-`GET /api/sessions/{sid}/clauses` → `200` [ClausesView]. Needs the reveal (step 3) done: cost lines re-run the same
+`GET /api/sessions/{sid}/clauses` → `200` [ClausesView]. Optional page, same items as `open_points`. Needs the reveal (step 3) done: cost lines re-run the same
 maths with the public-standard term swapped in. Existing-SAFE clauses carry the suffix " (existing SAFE)".
 ```json
-{"choices": [{"value": "accept", "label": "Accept"}, {"value": "negotiate", "label": "Negotiate"},
-             {"value": "ask_lawyer", "label": "Ask a lawyer"}],
+{"choices": [{"value": "accept", "label": "Accept", "reason_required": true, "cell_required": false},
+             {"value": "negotiate", "label": "Negotiate", "reason_required": false, "cell_required": false},
+             {"value": "ask_lawyer", "label": "Ask a lawyer", "reason_required": false, "cell_required": false}],
  "matching": [
   {"clause": "Liquidation preference", "page": 2, "what_changes": "Investor is paid 1x its investment (2.0M) before common holders receive anything.",
    "glossary": "Liquidation preference: in a sale, the investor gets this multiple of its money back before founders and staff get anything."}],
- "acknowledged_at": null,
  "differing": [
   {"subject": "Participation", "clause": "Participation",
    "standard": "Standard preferred is non-participating. ...",
@@ -316,14 +342,13 @@ maths with the public-standard term swapped in. Existing-SAFE clauses carry the 
 `cost` is `""` and `cost_20m` `null` when not modelled. The anti-dilution cost is a down-round scenario and its
 `cost_20m` is always `null` (kept out of the report total).
 
-`POST /api/sessions/{sid}/clauses/acknowledge` (no body) → `201` [Decision kind=ack]. One logged tick for all matching
-clauses (`session.acknowledge_matching`), no reason needed. Second call → `409`.
+`matching` clauses are for information only: there is nothing to acknowledge.
 
 `POST /api/sessions/{sid}/clauses/decide` [ClauseDecide] → `201` [Decision]
 ```json
 {"subject": "Participation", "choice": "negotiate", "reason": "Capped participation costs us 694k at a 20M exit."}
 ```
-Same validation as conflicts. Stores quote, page, what_changes, source, cost.
+Reason rule: see the table under conflicts. Stores quote, page, what_changes, source, cost.
 
 ### Step 6a: what-if negotiation agent (on the report step)
 
@@ -368,7 +393,7 @@ A scenario that cannot be calculated has `error` set and the others still run.
 (so a page reload keeps the agent's state).
 
 `POST /api/sessions/{sid}/whatif/decide` [WhatIfDecide] → `201` [Decision]. Optional: add a computed scenario to the
-negotiate list. `choice`: `propose` | `keep_in_mind`. Same reason validation. Stores changes, effect line and question.
+negotiate list. `choice`: `propose` | `keep_in_mind`; the reason is optional. Stores changes, effect line and question.
 ```json
 {"subject": "1x non-participating?", "choice": "propose", "reason": "Standard seed terms; the 5-10M exits matter most."}
 ```
@@ -382,7 +407,7 @@ sorted by impact. Facts, not advice.
 
 ### Step 6: report
 
-`GET /api/sessions/{sid}/report` → `200` [ReportView]. Needs steps 0-5 done.
+`GET /api/sessions/{sid}/report` → `200` [ReportView]. Opens as soon as the reveal has run; no decision is needed.
 ```json
 {"holder": "Founder A",
  "summary": {"dilution_pts": 12.57, "payout_20m": 6677419.0, "runway_months": 31.0,
@@ -391,6 +416,13 @@ sorted by impact. Facts, not advice.
              "example_note": "Your guesses were the example values, not your own, so these gaps say little about your intuition."},
  "guess_gaps": [{"metric": "Dilution", "unit": "pts", "guess": 10.0, "maths": 12.57, "gap": -2.57, "gap_rel": -0.2045,
                  "main_driver": "the option-pool top-up"}, "..."],
+ "open_points": [
+   {"kind": "clause", "subject": "Participation", "impact_20m": 693758.0, "status": "not decided yet",
+    "choices": ["as in GET /clauses"], "conflict": null, "clause": {"...": "one item of GET /clauses differing"}},
+   {"kind": "conflict", "subject": "Runway", "impact_20m": null, "status": "decided",
+    "choices": ["as in GET /conflicts"], "conflict": {"...": "one item of GET /conflicts, with its decision"}, "clause": null}],
+ "unchecked_terms": [{"document": "term_sheet.pdf", "key": "pro_rata", "label": "Pro-rata rights", "value": true,
+                      "status": "found", "page": 2, "checked_by": "not checked by the founder"}],
  "decisions": [{"type": "Clause", "item": "Participation", "choice": "Negotiate",
                 "reason": "Capped participation costs us 694k at a 20M exit.", "at": "2026-12-18T09:31:40+00:00"}],
  "negotiate_markdown": "# Round Check: negotiate list\n\nGenerated ...",
@@ -401,24 +433,31 @@ sorted by impact. Facts, not advice.
               "report_reached_at": "2026-12-18T09:31:55+00:00", "founder_minutes": 19.25,
               "steps": [{"step": "Files", "opened_at": "2026-12-18T09:12:01+00:00", "completed_at": "2026-12-18T09:12:40+00:00", "minutes": 0.65},
                         {"step": "Your guesses", "opened_at": "...", "completed_at": "...", "minutes": 1.9}, "..."],
-              "actions": {"guesses_locked": 1, "term_group_ticks": 4, "term_own_ticks": 8, "term_values_edited": 0,
-                          "decisions_conflict": 5, "decisions_clause": 4, "acknowledgements": 1, "decisions_rejected": 1,
+              "actions": {"guesses_locked": 1, "term_document_ticks": 2, "term_own_ticks": 3, "term_values_edited": 0,
+                          "decisions_conflict": 5, "decisions_clause": 4, "decisions_rejected": 1,
                           "reveal_runs": 1, "whatif_questions": 1, "whatif_runs": 1},
-              "founder_actions": 25, "mode": "no_llm", "source": "sample company", "ai_calls": 0,
+              "founder_actions": 17, "mode": "no_llm", "source": "sample company", "ai_calls": 0,
               "note": "founder_minutes runs from the files being read to the report first opening. ..."},
  "feedback": null}
 ```
 
-`measured` is the built-in timer. The server stamps each step the first time it is opened and the first time its gate
-passes (files read, guesses locked, terms confirmed, all conflicts decided, all differing clauses decided and matching
-ones acknowledged). Reveal counts as done when the conflicts step is opened, so its minutes are reading time; Report is
-done when feedback is sent. A step opened without a GET (the frontend skipped it) starts at the previous step's end.
-`founder_minutes` = report first opened − files read; it includes reading, thinking and any AI wait. `actions` counts
-what the server sees: term ticks and edits, decisions by kind, acknowledgements, what-if questions and runs, and refused
-inputs (`decisions_rejected`, `term_confirm_rejected`, `uploads_rejected`, `guesses_rejected`). `founder_actions` is the sum
-of guesses_locked, term ticks/edits/not-in-document marks, decisions, acknowledgements, what-if questions and runs.
-Nothing here leaves the session: there is no server-side aggregation.
-`decisions` = `session.decisions_table` (conflicts and clauses). What-if and ack entries are in the markdown and the log.
+`open_points` merges every conflict and every differing clause. Clauses with a cost at the €20M exit come first, largest
+absolute `impact_20m` first (+ = the founder would get this much more with the standard term), then the conflicts, then
+clauses without a cost. Post a choice to `/conflicts/decide` or `/clauses/decide` by `kind`, then refetch the report. An
+undecided point is never treated as accepted: it says "not decided yet" here, in the markdown ("Not decided yet") and in
+`log.json`.
+`unchecked_terms`: terms with `checked_by` = "not checked by the founder" that have a value or were not found.
+
+`measured` is the built-in timer. The server stamps each step the first time it is opened and the first time it is
+done. Steps: Files, Your guesses, Confirm terms, Reveal (done when the report, conflicts or clauses are first opened, so
+its minutes are reading time), Open points (done when every point has a decision; `null` while some are open) and
+Report (done when feedback is sent). A step opened without a GET starts at the previous step's end.
+`founder_minutes` = report first opened − files read: the time to a complete answer, not to every decision. `actions`
+counts what the server sees, refused inputs included (`decisions_rejected`, `term_confirm_rejected`, `uploads_rejected`,
+`guesses_rejected`). `founder_actions` is the sum of guesses_locked, term ticks/edits/not-in-document marks, decisions,
+what-if questions and runs. Nothing here leaves the session: there is no server-side aggregation.
+`decisions` = `session.decisions_table` (the latest decision per conflict or clause). What-if entries are in the markdown
+and the log.
 `ai_calls` is empty in No-LLM mode ("No AI calls were made in this session: values were read by pattern matching.").
 
 `POST /api/sessions/{sid}/feedback` [FeedbackIn] → `201` [Feedback]. Optional, after the report (`409 step_locked`
@@ -435,7 +474,8 @@ Sending again replaces the earlier answer.
 (`session.negotiate_markdown`).
 
 `GET /api/sessions/{sid}/report/log.json` → `application/json` attachment `round-check-decision-log.json`: the full log
-(`created_at, files, cap_table, guesses, terms, term_group_ticks, maths, guess_gaps, not_checked, decisions`) plus
+(`created_at, files, cap_table, guesses, terms, document_ticks, maths, guess_gaps, not_checked, decisions`), `open_points`
+(`kind, subject, impact_20m, status`) plus
 `measured`, `feedback`, `ai_calls`, `notices`, `disclaimer`, `exported_at`, serialised with `session.to_json`. Never contains API keys.
 
 ## Human-judgment guarantees (server-enforced, not just UI)
@@ -444,11 +484,12 @@ Sending again replaces the earlier answer.
 |---|---|
 | Guesses locked before any maths is shown; never editable | `POST /guesses` 409 on repeat; `/reveal` 409 until locked |
 | Example guesses flagged if kept | server sets `example_values`; reveal, report and markdown show the note |
-| Every extracted term checked against its quote; group tick only for clean unchanged values | `POST /terms/confirm` coverage rule |
-| No approve-all anywhere | terms need per-group/per-card ticks; one decision per request |
-| Written reason per decision, not reused | `session.add_decision` → `validate_reason` |
+| A tick where money or uncertainty is: every uncertain term that moves a number; one tick per document for its clean values | `POST /terms/confirm` coverage rule |
+| No approve-all anywhere | no tick across documents; one decision per request; undecided points stay "not decided yet" |
+| Terms nobody checked are labelled | `checked_by` in the log, `unchecked_terms` in the report, a section in the markdown |
+| Written reason for the risky direction (accept a departing clause, deck is right), not reused | `session.add_decision` → `validate_reason` |
 | Deck-is-right needs the model cell to fix | `validate_cell_ref` |
-| Matching clauses acknowledged once, logged | `POST /clauses/acknowledge` |
+| Changing a decision keeps the earlier one in the log | `superseded_at` in `log.json` |
 | What-if plan confirmed by the founder before maths runs | `POST /whatif/run` needs `confirmed: true` + latest `plan_id` |
 | AI never produces a number | maths only in `roundcheck.maths` via `compute`; what-if plan only proposes changes |
 | No-LLM default without a key; Ollama only when running | session creation; `PUT /settings` |

@@ -1,116 +1,111 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, type ApiError, type RevealRequest, type RevealResponse } from "../api";
 import { Button } from "../components/Button";
-import { Card } from "../components/Card";
-import { GuessVsMaths } from "../components/GuessVsMaths";
-import { formatEur, Money } from "../components/Money";
-import { PayoutChart } from "../components/PayoutChart";
+import { Details, TableScroll } from "../components/Details";
+import { GuessVsMaths, fmtUnit } from "../components/GuessVsMaths";
+import { formatEur } from "../components/Money";
 import { asApiError } from "../useLoad";
 import { Failure, Loading, PageHead, type PageProps } from "./common";
 
-const UNIT = { pts: "pts", EUR: "eur", months: "months" } as const;
+const LABEL = { dilution_pts: "You give up", payout_20m: "You take home at a €20M sale", runway_months: "The money lasts" } as const;
+const PART = { dilution_pts: "pts", payout_20m: "EUR", runway_months: "months" } as const;
 
 export function RevealPage({ refresh, go }: PageProps) {
   const [data, setData] = useState<RevealResponse | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(true);
-  const [caps, setCaps] = useState<Record<string, string>>({});
-  const [cash, setCash] = useState("");
-  const [burn, setBurn] = useState("");
+  const [typed, setTyped] = useState<Record<string, string>>({});
 
   const run = async (body: RevealRequest = {}) => {
     setBusy(true); setError(null);
     try { setData(await api.reveal(body)); await refresh(); } catch (e) { setError(asApiError(e)); } finally { setBusy(false); }
   };
-  // the maths has no GET: posting re-runs it on the confirmed terms, deterministic and instant
+  // there is no GET: posting re-runs the same maths on the confirmed terms, instantly
   useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const capHolders = (error?.code === "needs_input" ? (error.details.safe_cap_holders as string[] | undefined) : undefined) ?? [];
-  const body = (): RevealRequest => ({
-    safe_caps: Object.fromEntries(Object.entries(caps).filter(([, v]) => v).map(([k, v]) => [k, Number(v)])),
-    cash: cash ? Number(cash) : null, monthly_burn: burn ? Number(burn) : null,
-  });
+  const capHolders = (error?.details.safe_cap_holders as string[] | undefined) ?? [];
+  const ask = (id: string, label: string) => (
+    <div className="field" key={id}>
+      <label htmlFor={id}>{label}</label>
+      <div className="input-unit"><input id={id} type="number" inputMode="decimal" min={0} step="any" value={typed[id] ?? ""} onChange={(e) => setTyped((x) => ({ ...x, [id]: e.target.value }))} /><span className="muted">EUR</span></div>
+    </div>
+  );
+  const num = (id: string) => (typed[id] ? Number(typed[id]) : null);
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    run({
+      safe_caps: Object.fromEntries(Object.keys(typed).filter((x) => x.startsWith("cap-") && typed[x]).map((x) => [x.slice(4), Number(typed[x])])),
+      cash: num("cash"), monthly_burn: num("monthly_burn"),
+    });
+  };
 
-  if (busy && !data) return <Loading>Running the round maths…</Loading>;
-  if (!data) {
-    return (
-      <>
-        {error && <Failure error={error} onRetry={capHolders.length ? undefined : () => run(body())} />}
-        {capHolders.length > 0 && (
-          <Card title="One more number">
-            <div className="stack">
-              {capHolders.map((h) => (
-                <div className="field" key={h}>
-                  <label htmlFor={`cap-${h}`}>Valuation cap of {h}'s SAFE (EUR)</label>
-                  <input id={`cap-${h}`} className="input num" type="number" min={0} value={caps[h] ?? ""} onChange={(e) => setCaps((c) => ({ ...c, [h]: e.target.value }))} />
-                </div>
-              ))}
-              <div><Button loading={busy} disabled={capHolders.some((h) => !caps[h])} onClick={() => run(body())}>Run the maths</Button></div>
-            </div>
-          </Card>
-        )}
-        {error?.code === "needs_input" && !capHolders.length && <div className="row" style={{ marginTop: 16 }}><Button variant="secondary" onClick={() => go(2)}>Back to Confirm terms</Button></div>}
-      </>
-    );
-  }
+  if (busy && !data) return <Loading>Calculating your numbers…</Loading>;
+  if (!data) return (
+    <>
+      <PageHead title="One thing is missing" />
+      {error && <Failure error={error} onRetry={capHolders.length ? undefined : () => run()} />}
+      {capHolders.length > 0
+        ? <form className="form" onSubmit={send}>{capHolders.map((h) => ask(`cap-${h}`, `What is the valuation cap of ${h}'s SAFE?`))}<Button type="submit" disabled={capHolders.some((h) => !typed[`cap-${h}`])}>See my numbers</Button></form>
+        : <Button variant="secondary" onClick={() => go(2)}>Back to the terms</Button>}
+    </>
+  );
 
-  const exit20 = data.waterfall.rows.find((r) => r.exit === 20e6);
-  const guess20 = data.gaps.find((g) => g.metric === "payout_20m")?.guess ?? null;
-  const rows = data.waterfall.rows.map((r) => ({ exit: r.exit, maths: r.payouts[data.holder] ?? 0, guess: r.exit === 20e6 ? guess20 : null }));
-
+  const r = data.runway;
+  const top = Math.max(...data.waterfall.rows.map((w) => w.payouts[data.holder] ?? 0), 1);
+  const holders = data.ownership.map((o) => o.holder);
   return (
     <>
-      <PageHead title={data.far_count ? `${data.far_count} of 3 guesses were more than 20% off` : "Your guesses were close"} lede={<>The maths for {data.holder}, computed by code from the terms you confirmed. No AI produced any number on this page.</>} />
-      {data.example_note && <p className="note">{data.example_note}</p>}
-      <div className="grid-3">
-        {data.gaps.map((g) => (
-          <GuessVsMaths key={g.metric} label={g.label} guess={g.guess} maths={g.maths} unit={UNIT[g.unit]}
-            note={g.main_driver ? `Biggest driver: ${g.main_driver}.` : undefined} />
-        ))}
+      <PageHead title={data.far_count === 0 ? "Your gut was close" : data.far_count === data.gaps.length ? "The round looks different from your guess" : "Some of this will surprise you"}
+        lede={`What this round does for ${data.holder}, calculated from the terms you checked.`} />
+      <div className="results">
+        {data.gaps.map((g) => <GuessVsMaths key={g.metric} label={LABEL[g.metric]} guess={g.guess} maths={g.maths} unit={g.unit} driver={g.main_driver} />)}
       </div>
-      <div className="grid-2" style={{ marginTop: 16 }}>
-        <Card title={`${data.holder}'s payout by exit`}>
-          <PayoutChart rows={rows} />
-          {exit20 && <p className="muted" style={{ marginTop: 8 }}>You guessed the €20M exit only; the other bars are the computed waterfall.</p>}
-        </Card>
-        <Card title="Ownership before and after" scroll>
-          <table className="ledger">
-            <thead><tr><th scope="col">Holder</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
-            <tbody>{data.ownership.map((o) => (
-              <tr key={o.holder} className={o.holder === data.holder ? "row-me" : undefined}>
-                <td>{o.holder}</td><td className="num">{o.before_pct.toFixed(2)}%</td><td className="num">{o.after_pct.toFixed(2)}%</td>
-                <td className={`num ${o.change_pts < 0 ? "delta-bad" : ""}`}>{o.change_pts > 0 ? "+" : ""}{o.change_pts.toFixed(2)} pts</td>
-              </tr>
-            ))}</tbody>
-          </table>
-          {data.price_per_share !== null && <p className="muted num" style={{ marginTop: 8, fontSize: 14 }}>Price per share €{data.price_per_share.toFixed(4)} · new pool shares {Math.round(data.new_pool_shares).toLocaleString("en-US")}</p>}
-        </Card>
-      </div>
-      <div className="grid-2" style={{ marginTop: 16 }}>
-        <Card title="Runway">
-          {data.runway.months !== null
-            ? <p><span className="num" style={{ fontSize: 24 }}>{data.runway.months.toFixed(1)} months</span><br /><span className="muted">Cash <Money value={data.runway.cash ?? 0} /> + raise <Money value={data.runway.amount ?? 0} />, burning <Money value={data.runway.monthly_burn ?? 0} /> a month. {data.runway.cells.join(" · ")}</span></p>
-            : <div className="stack">
-                <p className="muted">The model has no {data.runway.missing.join(" or ").replace("monthly_burn", "monthly burn")}. Type it to get runway.</p>
-                <div className="grid-2">
-                  {data.runway.missing.includes("cash") && <div className="field"><label htmlFor="cash">Cash in the bank (EUR)</label><input id="cash" className="input num" type="number" min={0} value={cash} onChange={(e) => setCash(e.target.value)} /></div>}
-                  {data.runway.missing.includes("monthly_burn") && <div className="field"><label htmlFor="burn">Monthly net burn (EUR)</label><input id="burn" className="input num" type="number" min={0} value={burn} onChange={(e) => setBurn(e.target.value)} /></div>}
-                </div>
-                <div><Button variant="secondary" loading={busy} onClick={() => run(body())}>Recompute runway</Button></div>
-              </div>}
-        </Card>
-        <Card title="How this was worked out">
-          {data.assumptions.length > 0 && <ul className="plain">{data.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>}
-          <details className="glossary"><summary>Calculation notes ({data.notes.length})</summary><ul className="plain num" style={{ fontSize: 14 }}>{data.notes.map((n) => <li key={n}>{n}</li>)}</ul></details>
-          {data.modelling_choices && <details className="glossary"><summary>Modelling choices</summary><p style={{ whiteSpace: "pre-wrap" }}>{data.modelling_choices}</p></details>}
-          {Object.keys(data.glossary).length > 0 && <details className="glossary"><summary>Words used</summary><ul className="plain">{Object.values(data.glossary).map((g) => <li key={g}>{g}</li>)}</ul></details>}
-        </Card>
-      </div>
-      {error && <div style={{ marginTop: 16 }}><Failure error={error} /></div>}
-      <div className="row" style={{ marginTop: 16, justifyContent: "flex-end" }}>
-        <span className="muted" style={{ marginRight: "auto" }}>Payout at €20M: <span className="num">{exit20 ? formatEur(exit20.payouts[data.holder] ?? 0) : "—"}</span></span>
-        <Button onClick={() => go(4)}>Continue to conflicts</Button>
-      </div>
+      {data.example_note && <p className="muted">{data.example_note}</p>}
+      {error && <Failure error={error} />}
+      {r.missing.length > 0 && (
+        <form className="form" onSubmit={send}>
+          <p>Your model does not say {r.missing.map((m) => (m === "cash" ? "how much cash you have" : "how much you spend a month")).join(" or ")}. Add it to see how long the money lasts.</p>
+          {r.missing.includes("cash") && ask("cash", "Cash in the bank")}
+          {r.missing.includes("monthly_burn") && ask("monthly_burn", "Money spent per month, net")}
+          <Button type="submit" variant="secondary" loading={busy}>Update</Button>
+        </form>
+      )}
+      <div className="action"><Button data-flow="next" className="btn-big" onClick={() => go(4)}>See my report</Button></div>
+
+      <section aria-labelledby="work">
+        <h2 id="work">How we got there</h2>
+        <Details summary="Who owns what, before and after">
+          <TableScroll label="Ownership before and after">
+            <table className="data"><thead><tr><th scope="col">Holder</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
+              <tbody>{data.ownership.map((o) => <tr key={o.holder} data-me={o.holder === data.holder}><th scope="row">{o.holder}</th><td>{o.before_pct.toFixed(2)}%</td><td>{o.after_pct.toFixed(2)}%</td><td>{o.change_pts > 0 ? "+" : ""}{o.change_pts.toFixed(2)}</td></tr>)}</tbody></table>
+          </TableScroll>
+          <p className="muted">{data.price_per_share !== null && <>Price per share €{data.price_per_share.toFixed(4)}. </>}{Math.round(data.new_pool_shares).toLocaleString("en-US")} new shares for future hires.</p>
+        </Details>
+        <Details summary="What everyone takes home, at five sale prices">
+          <ul className="bars">{data.waterfall.rows.map((w) => (
+            <li key={w.exit}><span>{formatEur(w.exit, true)} sale</span><span className="bar" aria-hidden><i style={{ width: `${((w.payouts[data.holder] ?? 0) / top) * 100}%` }} /></span><strong>{formatEur(w.payouts[data.holder] ?? 0)}</strong></li>
+          ))}</ul>
+          <TableScroll label="Payout per holder at five sale prices">
+            <table className="data"><thead><tr><th scope="col">Sale price</th>{holders.map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+              <tbody>{data.waterfall.rows.map((w) => <tr key={w.exit}><th scope="row">{formatEur(w.exit, true)}</th>{holders.map((h) => <td key={h}>{formatEur(w.payouts[h] ?? 0)}</td>)}</tr>)}</tbody></table>
+          </TableScroll>
+        </Details>
+        <Details summary="How long the money lasts">
+          {r.months === null ? <p>Not enough information in the model yet.</p> : <>
+            <p>({formatEur(r.cash ?? 0)} cash + {formatEur(r.amount ?? 0)} new money) ÷ {formatEur(r.monthly_burn ?? 0)} spent a month = <strong>{+r.months.toFixed(1)} months</strong>.{r.new_money_months !== null && <> The new money alone lasts {+r.new_money_months.toFixed(1)} months.</>}</p>
+            <p className="muted">From your model. {r.cells.join(", ")}.</p></>}
+        </Details>
+        <Details summary="Why your guess and the maths differ">
+          {data.gaps.filter((g) => g.parts.length > 0).map((g) => <div key={g.metric}><h3>{LABEL[g.metric]}</h3><ul>{g.parts.map((p) => <li key={p.term}>{p.term}: {fmtUnit(p.moves, PART[g.metric])}</li>)}</ul></div>)}
+          {data.gaps.every((g) => g.parts.length === 0) && <p>No breakdown is available for this round.</p>}
+        </Details>
+        <Details summary="Every calculation, assumption and word used">
+          {data.assumptions.length > 0 && <><h3>Assumptions</h3><ul>{data.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></>}
+          <h3>Calculations</h3><ul>{data.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          {Object.keys(data.glossary).length > 0 && <><h3>Words used</h3><ul>{Object.values(data.glossary).map((g) => <li key={g}>{g}</li>)}</ul></>}
+          {data.modelling_choices && <><h3>Modelling choices</h3><ul>{data.modelling_choices.replace(/\n {2,}/g, " ").split(/^- /m).filter((x) => x.trim()).map((x) => <li key={x}>{x}</li>)}</ul></>}
+        </Details>
+      </section>
     </>
   );
 }

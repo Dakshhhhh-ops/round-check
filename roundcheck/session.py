@@ -15,6 +15,9 @@ CHOICES = {
     "clause": {"accept": "Accept", "negotiate": "Negotiate", "ask_lawyer": "Ask a lawyer"},
     "whatif": {"propose": "Propose to the investor", "keep_in_mind": "Keep as a fallback"},
 }
+# Only the risky direction needs a written reason; every other choice is one click.
+REASON_REQUIRED = {("clause", "accept"), ("conflict", "deck_right")}
+NOT_CHECKED = "not checked by the founder"
 MIN_REASON = 10
 HOLDER_CLASSES = ("common", "pool", "preferred", "safe")
 _CELL = re.compile(r"^.+!\$?[A-Za-z]{1,3}\$?\d+$")
@@ -64,34 +67,35 @@ def lock_guesses(holder: str, dilution_pts: float, payout_20m: float, runway: fl
 
 def add_decision(log: dict, kind: str, subject: str, choice: str, reason: str,
                  extra: dict | None = None, at: str | None = None) -> dict:
-    """Return a new log with one decision appended. Raises ValueError with a readable message."""
+    """Return a new log with one decision appended. Raises ValueError with a readable message.
+
+    Deciding the same item again keeps the earlier entry, marked superseded_at."""
     if choice not in CHOICES.get(kind, {}):
         raise ValueError(f"Pick one of: {', '.join(CHOICES.get(kind, {}).values()) or 'nothing (unknown kind)'}.")
-    err = validate_reason(reason, log)
-    if err:
-        raise ValueError(err)
+    at, reason = at or now_iso(), (reason or "").strip()
+    same = [d for d in log.get("decisions", []) if d["kind"] == kind and d["subject"] == subject]
+    if (kind, choice) in REASON_REQUIRED:
+        err = validate_reason(reason, {"decisions": [d for d in log.get("decisions", []) if d not in same]})
+        if err:
+            raise ValueError(err)
     extra = dict(extra or {})
     if kind == "conflict" and choice == "deck_right":
         err = validate_cell_ref(extra.get("model_cell_to_fix"))
         if err:
             raise ValueError(err)
     entry = {"kind": kind, "subject": subject, "choice": choice, "choice_label": CHOICES[kind][choice],
-             "reason": reason.strip(), "at": at or now_iso(), **extra}
-    return {**log, "decisions": [*log.get("decisions", []), entry]}
+             "reason": reason, "at": at, **extra}
+    earlier = [{"superseded_at": at, **d} if d in same else d for d in log.get("decisions", [])]
+    return {**log, "decisions": [*earlier, entry]}
 
 
-def acknowledge_matching(log: dict, clauses: list[str], at: str | None = None) -> dict:
-    """One logged acknowledgement for every clause that matches its public standard (no reason needed)."""
-    entry = {"kind": "ack", "subject": "Matches the public standard", "clauses": list(clauses), "at": at or now_iso()}
-    return {**log, "decisions": [*log.get("decisions", []), entry]}
-
-
-def acknowledged(log: dict) -> bool:
-    return any(d["kind"] == "ack" for d in log.get("decisions", []))
+def current(log: dict) -> list[dict]:
+    """The decisions that stand: without the ones the founder changed later."""
+    return [d for d in log.get("decisions", []) if "superseded_at" not in d]
 
 
 def decided(log: dict, kind: str) -> set[str]:
-    return {d["subject"] for d in log.get("decisions", []) if d["kind"] == kind}
+    return {d["subject"] for d in current(log) if d["kind"] == kind}
 
 
 def _default(o):
@@ -139,12 +143,23 @@ def decisions_table(log: dict) -> list[dict]:
     """Every conflict and differing-clause decision: item, the founder's choice, reason and timestamp."""
     kinds = {"conflict": "Deck vs model", "clause": "Clause"}
     return [{"Type": kinds[d["kind"]], "Item": d["subject"], "Your choice": d["choice_label"], "Reason": d["reason"],
-             "At (UTC)": d["at"]} for d in log.get("decisions", []) if d["kind"] in kinds]
+             "At (UTC)": d["at"]} for d in current(log) if d["kind"] in kinds]
+
+
+def _plain(v) -> str:
+    """A term value as a founder would read it, not as the code stores it."""
+    if v is None:
+        return "not found"
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    return {"safe_post": "post-money SAFE", "safe_pre": "pre-money SAFE", "priced": "priced round"}.get(
+        v, str(v).replace("_", " "))
 
 
 def negotiate_markdown(log: dict) -> str:
-    """Markdown list of what the founder marked to negotiate, ask about, or fix. States facts and their own reasons."""
-    ds = log.get("decisions", [])
+    """Markdown list of what the founder marked to negotiate, ask about, or fix. States facts and their own reasons.
+    log["open_points"] (added by the web app) names the points with no decision: they are listed, never assumed."""
+    ds = current(log)
     sections = [
         ("To negotiate", [d for d in ds if d["kind"] == "clause" and d["choice"] == "negotiate"]),
         ("Counter-proposals to raise", [d for d in ds if d["kind"] == "whatif" and d["choice"] == "propose"]),
@@ -167,13 +182,28 @@ def negotiate_markdown(log: dict) -> str:
             out.append(f"- {r['metric']}: guess {r['guess']:,.1f}, maths {r['maths']:,.1f} {r['unit']}, "
                        f"gap {r['gap']:+,.1f}{rel}")
         out.append("")
+    undecided = [p for p in log.get("open_points", []) if p["status"] != "decided"]
+    if undecided:
+        out += ["## Not decided yet", "", "No decision was made on these points. Nothing here is accepted.", ""]
+        for p in undecided:
+            cost = (f": EUR {abs(p['impact_20m']):,.0f} {'more' if p['impact_20m'] >= 0 else 'less'} for the founder at "
+                    "a EUR 20M exit with the standard term") if p.get("impact_20m") else (
+                ": no payout difference at a EUR 20M exit" if p.get("impact_20m") == 0 else "")
+            out.append(f"- **{p['subject']}** ({'clause' if p['kind'] == 'clause' else 'deck vs model'}){cost}")
+        out.append("")
+    unchecked = [t for t in log.get("terms", []) if t.get("checked_by") == NOT_CHECKED]
+    if unchecked:
+        out += ["## Terms not checked by the founder", "",
+                "Read by the software only. They move no number in this report.", "",
+                *[f"- {t.get('label', t['key'])} ({t['document']}): "
+                  f"{_plain(t['value'])}" for t in unchecked], ""]
     for title, items in sections:
         out += [f"## {title}", ""]
         if not items:
             out += ["- None", ""]
             continue
         for d in items:
-            line = f"- **{d['subject']}** ({d['choice_label']}): {d['reason']}"
+            line = f"- **{d['subject']}** ({d['choice_label']})" + (f": {d['reason']}" if d["reason"] else "")
             if d.get("what_changes"):
                 line += f"  \n  Fact: {d['what_changes']}"
             if d.get("effect"):
@@ -188,9 +218,6 @@ def negotiate_markdown(log: dict) -> str:
                 line += f"  \n  Model cell to fix: {d['model_cell_to_fix']}"
             out.append(line)
         out.append("")
-    for d in [d for d in ds if d["kind"] == "ack"]:
-        out += [f"## Matches the public standard (acknowledged {d['at']})", "",
-                *[f"- {c}" for c in d["clauses"]], ""]
     out += ["---", "Not legal or financial advice. Round Check shows facts and quotes; you decide.", ""]
     return "\n".join(out)
 

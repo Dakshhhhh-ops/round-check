@@ -6,13 +6,12 @@ Modelling choices (shown to the founder via RoundResult.notes where relevant):
   includes the SAFE itself and every existing holder (existing pool included). The converted
   SAFE carries a 1x non-participating preference on the amount paid (YC "Safe Preferred").
   A pre-money SAFE is approximated as a post-money SAFE with cap = pre-money cap + the pre-money SAFE
-  amounts (effective_post_money_cap); the app labels that result approximate.
-  Several post-money SAFEs convert together (convert_post_money_safes): each gets amount / cap
+  amounts; the app labels that result approximate.
+  Several post-money SAFEs convert together: each gets amount / cap
   of the capitalization that includes all of them, so later SAFEs do not dilute earlier ones.
-- Holders with cls "safe" in a cap table passed to priced_round must already hold their
-  as-converted shares (from convert_post_money_safe). They count in the pre-money fully diluted
+- SAFE holders are converted to shares before the priced round. They count in the pre-money fully diluted
   shares and become preferred (1x non-participating on the amount paid unless set otherwise).
-- Waterfall: unallocated pool ("pool" holders) gets nothing; payouts go to issued shares only.
+- Waterfall: the unallocated option pool gets nothing; payouts go to issued shares only.
   Preferences are paid pari passu, non-cumulative. Non-participating preferred and capped
   participating preferred convert to common when that pays more (iterated until stable).
 """

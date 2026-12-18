@@ -1,159 +1,208 @@
-import { useEffect, useState } from "react";
-import { api, type DocKind, type TermCard, type TermsConfirm, type TermValue, type TermsView } from "../api";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, type DocKind, type TermCard, type TermDocument, type TermsConfirm, type TermValue } from "../api";
 import { Button } from "../components/Button";
-import { Card } from "../components/Card";
-import { QuoteBlock } from "../components/QuoteBlock";
+import { Details } from "../components/Details";
+import { TERM_PLAIN, termLabel } from "../plain";
 import { asApiError, useLoad } from "../useLoad";
-import { Failure, Loading, PageHead, fmtTerm, quoteMatch, type PageProps } from "./common";
+import { Failure, Loading, PageHead, fmtTerm, type PageProps } from "./common";
 
-type Entry = { value: TermValue; nid: boolean; ticked: boolean; editing: boolean };
-type State = Partial<Record<DocKind, Record<string, Entry>>>;
+type Entry = { value: TermValue; nid: boolean; ticked: boolean };
+type State = Record<string, Entry>;
+const docName: Record<DocKind, string> = { term: "term sheet", safe: "existing SAFE" };
+const CHECKED: Record<string, string> = {
+  "own tick": "checked by you", "document tick": "checked by you, with the document", "typed by the founder": "typed by you",
+  "not checked by the founder": "not checked by you", "n/a for a priced round": "does not apply to a priced round",
+};
+const k = (doc: DocKind, key: string) => `${doc}|${key}`;
+const termsOf = (d: TermDocument) => d.groups.flatMap((g) => g.terms);
 
-const initial = (v: TermsView): State =>
-  Object.fromEntries(v.documents.map((d) => [d.doc, Object.fromEntries(d.groups.flatMap((g) => g.terms).map((t) => [t.key, { value: t.value, nid: false, ticked: false, editing: false }]))]));
-
-function ValueInput({ term, value, onChange, id }: { term: TermCard; value: TermValue; onChange: (v: TermValue) => void; id: string }) {
-  if (term.input === "choice" || term.input === "bool") {
-    const opts = term.input === "bool" ? [{ value: true, label: "Yes" }, { value: false, label: "No" }] : term.options ?? [];
-    const at = opts.findIndex((o) => o.value === value);
-    return (
-      <select id={id} className="input" value={at} onChange={(e) => onChange(+e.target.value < 0 ? null : opts[+e.target.value].value)}>
-        <option value={-1}>Choose…</option>
-        {opts.map((o, i) => <option key={i} value={i}>{o.label}</option>)}
-      </select>
-    );
-  }
+/** Inline editor for one value. Saving counts as the founder checking it; "not in the document" is its own answer. */
+function Editor({ term, value, onSave, onAbsent, onCancel }: { term: TermCard; value: TermValue; onSave: (v: TermValue) => void; onAbsent?: () => void; onCancel: () => void }) {
   const pct = term.input === "pct";
-  const shown = value === null || value === "" ? "" : pct ? +(Number(value) * 100).toFixed(4) : Number(value);
+  const opts = term.input === "bool" ? [{ value: true, label: "Yes" }, { value: false, label: "No" }] : term.input === "choice" ? term.options ?? [] : null;
+  const [raw, setRaw] = useState(value === null ? "" : opts ? String(opts.findIndex((o) => o.value === value)) : String(pct ? +(Number(value) * 100).toFixed(4) : value));
+  const ok = raw !== "" && raw !== "-1" && (!!opts || Number(raw) >= 0);
+  const save = (e: FormEvent) => { e.preventDefault(); if (ok) onSave(opts ? opts[+raw].value : pct ? Number(raw) / 100 : Number(raw)); };
+  const unit = pct ? "%" : term.input === "mult" ? "x" : term.input === "money" ? "EUR" : "";
   return (
-    <div className="input-unit">
-      <input id={id} className="input num" type="number" inputMode="decimal" value={shown}
-        onChange={(e) => onChange(e.target.value === "" ? null : pct ? Number(e.target.value) / 100 : Number(e.target.value))} />
-      <span className="muted">{pct ? "%" : term.input === "mult" ? "x" : term.input === "money" ? "EUR" : ""}</span>
-    </div>
+    <form className="editor" onSubmit={save} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+      <label>
+        <span>{termLabel(term.label)} in your document</span>
+        <span className="input-unit">
+          {opts
+            ? <select autoFocus value={raw} onChange={(e) => setRaw(e.target.value)}><option value="">Choose…</option>{opts.map((o, i) => <option key={i} value={i}>{o.label}</option>)}</select>
+            : <input autoFocus type="number" inputMode="decimal" min={0} step="any" value={raw} onChange={(e) => setRaw(e.target.value)} />}
+          {unit && <span className="muted">{unit}</span>}
+        </span>
+      </label>
+      <div className="row">
+        <Button type="submit" disabled={!ok}>Save</Button>
+        {onAbsent && <Button variant="secondary" onClick={onAbsent}>It's not in the document</Button>}
+        <Button variant="quiet" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
   );
 }
 
-export function TermsPage({ refresh, go }: PageProps) {
+const Quote = ({ t }: { t: TermCard }) => (t.quote ? <q>{t.quote}</q> : <span className="muted">No matching text found</span>);
+
+export function TermsPage({ snap, refresh, go }: PageProps) {
   const view = useLoad(api.terms);
   const [state, setState] = useState<State>({});
+  const [docTicks, setDocTicks] = useState<Partial<Record<DocKind, boolean>>>({});
+  const [editing, setEditing] = useState("");
+  const [serverOpen, setServerOpen] = useState<string[]>([]); // labels the server still wants checked after an edit changed what moves the numbers
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { if (view.data && !view.data.confirmed) setState(initial(view.data)); }, [view.data]);
+  const v = view.data;
+  const open = v && !v.confirmed && Object.keys(state).length > 0;
+  useEffect(() => {
+    if (!v || v.confirmed) return;
+    setState(Object.fromEntries(v.documents.flatMap((d) => termsOf(d).map((t) => [k(d.doc, t.key), { value: t.value, nid: false, ticked: false }]))));
+    setDocTicks({}); setServerOpen([]); setEditing("");
+  }, [v]);
 
-  if (view.loading) return <Loading>Reading the term sheet. With an AI model this can take a minute; pattern matching is instant.</Loading>;
-  if (view.error && !view.data) return <Failure error={view.error} onRetry={view.reload} />;
-  const v = view.data!;
+  const entry = (d: TermDocument, t: TermCard) => state[k(d.doc, t.key)];
+  const na = (d: TermDocument, t: TermCard) => t.safe_only && t.status === "not_found" && entry(d, t).value === null && state[k(d.doc, "instrument")]?.value === "priced";
+  const clean = (d: TermDocument, t: TermCard) => t.document_tick_ok && entry(d, t).value === t.value && !entry(d, t).nid;
+  const needsEye = (d: TermDocument, t: TermCard) => !na(d, t) && !clean(d, t) && (t.moves_numbers || serverOpen.includes(`${t.label} (${d.filename})`));
 
-  const act = async (call: () => Promise<TermsView>) => {
+  const eye = open ? v.documents.flatMap((d) => termsOf(d).filter((t) => needsEye(d, t)).map((t) => ({ d, t }))) : [];
+  const eyeLeft = eye.filter(({ d, t }) => !entry(d, t).ticked).length;
+  const docsLeft = open ? v.documents.filter((d) => termsOf(d).some((t) => clean(d, t)) && !docTicks[d.doc]).length : 0;
+  const ready = !!open && !editing && eyeLeft + docsLeft === 0;
+
+  const submit = async () => {
+    const body: TermsConfirm = { documents: {} };
+    for (const d of v!.documents) body.documents[d.doc] = {
+      values: Object.fromEntries(termsOf(d).map((t) => [t.key, { value: entry(d, t).value, not_in_document: entry(d, t).nid }])),
+      document_tick: !!docTicks[d.doc],
+      own_ticks: termsOf(d).filter((t) => entry(d, t).ticked).map((t) => t.key),
+    };
     setBusy(true); view.setError(null);
-    try { view.setData(await call()); await refresh(); } catch (e) { view.setError(asApiError(e)); } finally { setBusy(false); }
+    try { await api.confirmTerms(body); await refresh(); go(3); }
+    catch (e) {
+      const a = asApiError(e);
+      if (Array.isArray(a.details.unchecked)) setServerOpen(a.details.unchecked as string[]);
+      view.setError(a); setBusy(false);
+    }
+  };
+  // the last required check sends the terms and moves on; no extra button
+  useEffect(() => { if (ready && !busy) submit(); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (view.loading && !v) return <Loading>Reading your documents… {snap.settings.mode === "no_llm" ? "" : "This can take a minute."}</Loading>;
+  if (!v) return <Failure error={view.error!} onRetry={view.reload} />;
+
+  const reopen = async () => {
+    if (!confirm("Changing a term recalculates everything and clears your decisions. Continue?")) return;
+    setBusy(true); view.setError(null);
+    try { view.setData(await api.reopenTerms()); await refresh(); } catch (e) { view.setError(asApiError(e)); } finally { setBusy(false); }
   };
 
   if (v.confirmed) {
+    const cards = Object.fromEntries(v.documents.flatMap((d) => termsOf(d).map((t) => [`${d.filename}|${t.key}`, t])));
     return (
       <>
-        <PageHead title="Terms confirmed" lede="These are the values the maths will use. Each one was checked by you against its quote." />
-        {view.error && <div style={{ marginBottom: 16 }}><Failure error={view.error} /></div>}
-        <Card title="Confirmed terms" scroll>
-          <table className="ledger">
-            <thead><tr><th scope="col">Term</th><th scope="col">Document</th><th scope="col">Value</th><th scope="col">Status</th><th scope="col">Page</th></tr></thead>
-            <tbody>{(v.confirmed_terms ?? []).map((r) => {
-              const card = v.documents.flatMap((d) => d.groups.flatMap((g) => g.terms)).find((t) => t.key === r.key);
-              return <tr key={r.document + r.key}><td>{r.label}</td><td>{r.document}</td><td className="num">{card ? fmtTerm(card, r.value) : String(r.value)}</td><td>{r.status.replace("_", " ")}</td><td className="num">{r.page ?? "—"}</td></tr>;
-            })}</tbody>
-          </table>
-        </Card>
-        <div className="row" style={{ marginTop: 16, justifyContent: "space-between" }}>
-          <Button variant="danger" loading={busy} onClick={() => { if (confirm("Re-opening the terms clears the maths and all your decisions. Continue?")) act(api.reopenTerms); }}>Re-open terms</Button>
-          <Button onClick={() => go(3)}>See the maths</Button>
-        </div>
+        <PageHead title="Your terms are checked" lede="The numbers are calculated from these values." />
+        {view.error && <Failure error={view.error} />}
+        <div className="action"><Button data-flow="next" onClick={() => go(3)}>See the numbers</Button><Button variant="secondary" loading={busy} onClick={reopen}>Change a term</Button></div>
+        <table className="terms" role="table">
+          <thead role="rowgroup"><tr role="row"><th role="columnheader">Term</th><th role="columnheader">Value</th><th role="columnheader">Document</th><th role="columnheader">Checked</th></tr></thead>
+          <tbody role="rowgroup">{(v.confirmed_terms ?? []).map((r) => {
+            const t = cards[`${r.document}|${r.key}`] ?? v.documents.flatMap(termsOf).find((x) => x.key === r.key);
+            return <tr role="row" key={r.document + r.key}><th role="rowheader" scope="row">{termLabel(r.label)}</th><td role="cell" className="value">{t ? fmtTerm(t, r.value) : String(r.value)}</td>
+              <td role="cell">{r.document}{r.page ? `, page ${r.page}` : ""}</td><td role="cell" className="muted">{CHECKED[r.checked_by] ?? r.checked_by}</td></tr>;
+          })}</tbody>
+        </table>
       </>
     );
   }
+  if (!open) return null;
 
-  const instrument = state.term?.instrument?.value;
-  const naForPriced = (t: TermCard, e: Entry) => t.safe_only && t.status === "not_found" && e.value === null && instrument === "priced";
-  const all = v.documents.flatMap((d) => d.groups.flatMap((g) => g.terms.map((t) => ({ doc: d.doc, t, e: state[d.doc]?.[t.key] })))).filter((x) => x.e);
-  const covered = all.filter(({ t, e }) => e!.ticked || naForPriced(t, e!)).length;
-  const set = (doc: DocKind, key: string, patch: Partial<Entry>) => setState((s) => ({ ...s, [doc]: { ...s[doc], [key]: { ...s[doc]![key], ...patch } } }));
-
-  const submit = () => {
-    const body: TermsConfirm = { documents: {} };
-    for (const d of v.documents) {
-      const entries = state[d.doc] ?? {};
-      body.documents[d.doc] = {
-        values: Object.fromEntries(Object.entries(entries).map(([k, e]) => [k, { value: e.nid ? null : e.value, not_in_document: e.nid }])),
-        // the server only accepts clean, unchanged values through their group's tick; send it once the founder has confirmed each of them
-        group_ticks: d.groups.filter((g) => g.terms.every((t) => !t.group_tick_ok || entries[t.key]?.ticked)).map((g) => g.name),
-        own_ticks: Object.entries(entries).filter(([, e]) => e.ticked).map(([k]) => k),
-      };
-    }
-    act(() => api.confirmTerms(body));
-  };
+  const patch = (d: TermDocument, t: TermCard, e: Entry) => { setState((s) => ({ ...s, [k(d.doc, t.key)]: e })); setEditing(""); view.setError(null); };
+  // closing the editor gives focus back to the row it came from
+  const close = (d: TermDocument, t: TermCard) => { setEditing(""); requestAnimationFrame(() => document.getElementById(`change-${k(d.doc, t.key)}`)?.focus()); };
+  const editor = (d: TermDocument, t: TermCard) => (
+    <Editor term={t} value={entry(d, t).value} onCancel={() => close(d, t)}
+      onSave={(value) => { patch(d, t, { value, nid: false, ticked: !(t.document_tick_ok && value === t.value) }); close(d, t); }}
+      onAbsent={t.status === "not_found" ? () => { patch(d, t, { value: null, nid: true, ticked: true }); close(d, t); } : undefined} />
+  );
 
   return (
     <>
-      <PageHead title="Check each term against its quote" lede="Read the quote, then confirm the value or correct it. There is no approve-all: every term is checked by you, one by one." />
-      {v.missing.length > 0 && <p className="note">The document seems to state these but they were not found: {v.missing.join(", ")}. Type them in below.</p>}
-      <div className="progress-line" role="status"><span className="num">{covered} of {all.length}</span> terms reviewed</div>
-      {v.documents.map((d) => (
-        <section key={d.doc} className="stack" style={{ marginBottom: 24 }}>
-          <h2 style={{ fontSize: 22 }}>{d.title}</h2>
-          {d.groups.map((g) => (
-            <Card key={g.name} title={g.name}>
-              <div className="stack">
-                {g.terms.map((t) => {
-                  const e = state[d.doc]?.[t.key];
-                  if (!e) return null;
-                  const id = `${d.doc}-${t.key}`;
-                  const na = naForPriced(t, e);
+      <PageHead title="Did we read your documents right?" lede={<>{eye.length > 0 && <>{eye.length === 1 ? "One value needs" : `${eye.length} values need`} your eye. Then compare </>}{eye.length === 0 && "Compare "}the rest with the quotes, one tick per document.</>} />
+      {v.missing.length > 0 && <p className="note">Your document seems to mention these, but we could not read a value: {v.missing.map(termLabel).join(", ")}. You can add them below.</p>}
+
+      {eye.length > 0 && (
+        <section aria-labelledby="eye">
+          <h2 id="eye">Needs your eye</h2>
+          <p className="muted">We are less sure about these, and they change your numbers. Not sure either? Ask the person who sent the document before you confirm.</p>
+          <ul className="eye">
+            {eye.map(({ d, t }) => {
+              const e = entry(d, t), id = k(d.doc, t.key);
+              return (
+                <li key={id} data-done={e.ticked}>
+                  <div className="eye-text">
+                    <h3>{termLabel(t.label)}: <span>{e.nid ? "not in the document" : fmtTerm(t, e.value)}</span></h3>
+                    <p className="muted">{TERM_PLAIN[t.key]}</p>
+                    <p><Quote t={t} />{t.page && <span className="muted"> {docName[d.doc]}, page {t.page}</span>}</p>
+                  </div>
+                  {editing === id ? editor(d, t) : (
+                    <div className="row">
+                      {(e.value !== null || e.ticked) && <Button data-flow={e.ticked ? undefined : "tick"} variant={e.ticked ? "quiet" : "secondary"} aria-pressed={e.ticked} aria-label={`Confirm ${termLabel(t.label)}`}
+                        onClick={() => patch(d, t, { ...e, nid: e.nid && !e.ticked, ticked: !e.ticked })}>{e.ticked ? "✓ Checked" : "Confirm"}</Button>}
+                      <button type="button" id={`change-${id}`} className="link" aria-label={`Change ${termLabel(t.label)}`} onClick={() => setEditing(id)}>{e.value === null && !e.nid ? "Add the value" : "Change"}</button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {v.documents.map((d) => {
+        const rest = termsOf(d).filter((t) => !needsEye(d, t));
+        const rows = rest.filter((t) => t.document_tick_ok && !na(d, t)), others = rest.filter((t) => !rows.includes(t));
+        const n = rows.filter((t) => clean(d, t)).length;
+        const table = (list: TermCard[]) => (
+            <table className="terms" role="table" aria-labelledby={`doc-${d.doc}`}>
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">Term</th><th role="columnheader">Value</th><th role="columnheader">What the document says</th><th role="columnheader"><span className="sr-only">Change</span></th></tr></thead>
+              <tbody role="rowgroup">
+                {list.map((t) => {
+                  const e = entry(d, t), id = k(d.doc, t.key), off = na(d, t);
                   return (
-                    <article key={t.key} className="term" data-done={e.ticked || na}>
-                      <header className="term-head">
-                        <h3>{t.label}</h3>
-                        <span className="tag">{t.source_label}</span>
-                      </header>
-                      {na ? <p className="muted">N/A for a priced round.</p> : <>
-                        <p className="term-value num">{e.nid ? "Not in the document" : fmtTerm(t, e.value)}{e.value !== t.value && !e.nid && <span className="tag tag-amber">edited by you</span>}</p>
-                        {t.quote ? (
-                          <QuoteBlock quote={t.quote} value={quoteMatch(t.quote, t.value)} page={t.page} file={d.filename} confirmed={e.ticked}
-                            onConfirm={e.value === null && !e.nid ? undefined : () => set(d.doc, t.key, { ticked: true, editing: false })}
-                            onEdit={() => set(d.doc, t.key, { editing: true, ticked: false, nid: false })} />
-                        ) : (
-                          <div className="row">
-                            <span className="muted">No quote found in {d.filename}.</span>
-                            {e.ticked ? <span className="delta-good">✓ Checked</span> : <>
-                              {!e.editing && <Button variant="secondary" onClick={() => set(d.doc, t.key, { editing: true })}>Type the value</Button>}
-                              <Button variant="secondary" onClick={() => set(d.doc, t.key, { nid: true, value: null, ticked: true, editing: false })}>Not in the document</Button>
-                            </>}
-                          </div>
-                        )}
-                        {e.ticked && !t.quote && <Button variant="secondary" onClick={() => set(d.doc, t.key, { ticked: false, nid: false, editing: true })}>Change</Button>}
-                        {e.editing && (
-                          <div className="field term-edit">
-                            <label htmlFor={id}>Value from your document</label>
-                            <div className="row" style={{ flexWrap: "nowrap" }}>
-                              <ValueInput id={id} term={t} value={e.value} onChange={(val) => set(d.doc, t.key, { value: val })} />
-                              <Button disabled={e.value === null} onClick={() => set(d.doc, t.key, { ticked: true, editing: false })}>Confirm</Button>
-                            </div>
-                          </div>
-                        )}
+                    <tr role="row" key={id}>
+                      <th role="rowheader" scope="row">{termLabel(t.label)}<small>{TERM_PLAIN[t.key]}</small></th>
+                      {editing === id ? <td role="cell" colSpan={3}>{editor(d, t)}</td> : <>
+                        <td role="cell" className="value">{off ? "—" : e.nid ? "Not in the document" : fmtTerm(t, e.value)}
+                          {!off && !clean(d, t) && <small>{e.ticked ? "✓ checked by you" : "not checked by you"}</small>}</td>
+                        <td role="cell">{off ? <span className="muted">Does not apply to a priced round</span> : <><Quote t={t} />{t.page && <span className="muted"> page {t.page}</span>}</>}</td>
+                        <td role="cell" className="change"><button type="button" id={`change-${id}`} className="link" aria-label={`Change ${termLabel(t.label)}`} onClick={() => setEditing(id)}>Change</button></td>
                       </>}
-                      {t.glossary && <details className="glossary"><summary>What does this mean?</summary><p>{t.glossary}</p></details>}
-                    </article>
+                    </tr>
                   );
                 })}
-              </div>
-            </Card>
-          ))}
-        </section>
-      ))}
-      {view.error && <div style={{ marginBottom: 16 }}><Failure error={view.error} /></div>}
-      <div className="row sticky-actions">
-        <Button loading={busy} disabled={covered < all.length} onClick={submit}>Use these {all.length} terms</Button>
-        {covered < all.length && <span className="muted">{all.length - covered} still to check</span>}
-      </div>
+              </tbody>
+            </table>
+        );
+        return (
+          <section key={d.doc} aria-labelledby={`doc-${d.doc}`}>
+            <h2 id={`doc-${d.doc}`}>Your {docName[d.doc]}</h2>
+            {table(rows)}
+            {n > 0 && (
+              <label className="doc-tick">
+                <input type="checkbox" data-flow={docTicks[d.doc] ? undefined : "tick"} checked={!!docTicks[d.doc]} disabled={busy} onChange={(e) => setDocTicks((x) => ({ ...x, [d.doc]: e.target.checked }))} />
+                <span>I compared {n === 1 ? "this value with its quote" : `these ${n} values with their quotes`}</span>
+              </label>
+            )}
+            {others.length > 0 && <Details summary={`${others.length} more, no check needed: they don't change your numbers`}><p className="muted">Nothing to do here, unless you spot a mistake.</p>{table(others)}</Details>}
+            <p className="muted small">Read by {[...new Set(termsOf(d).map((t) => t.source_label))].join(" and ")}.</p>
+          </section>
+        );
+      })}
+      {view.error && <Failure error={view.error} onRetry={ready ? submit : undefined} />}
+      <p className="status-line" role="status">{busy ? "Calculating your numbers…" : `${eyeLeft + docsLeft} check${eyeLeft + docsLeft === 1 ? "" : "s"} left. You'll see your numbers right after the last one.`}</p>
     </>
   );
 }

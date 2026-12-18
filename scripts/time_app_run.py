@@ -5,9 +5,9 @@
                                             #   (needs web/frontend/dist; starts its own backend on port 8603)
 
 (1) drives the FastAPI app in-process (fastapi.testclient) through the minimal complete flow: load the sample,
-    lock guesses, confirm every term, reveal, decide every conflict, acknowledge + decide every clause, open the report.
+    lock guesses, confirm the terms, reveal, open the report, then decide every open point.
 (2) clicks through the same flow in the built React app the way a founder would and counts what it had to do:
-    clicks, fields typed (one per field, however long the text) and characters typed. Run twice: keeping the
+    actions up to the report, then up to a decision on every open point. Run twice: keeping the
     pre-filled example guesses, and typing three own guesses. Also saves the server's own "measured" block of
     each UI run (step timers and action counts), which here times a script, not a person.
 
@@ -34,7 +34,7 @@ AI_KEYS = ("GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_K
 for k in AI_KEYS:  # No-LLM mode: the app starts in it when no key is set
     os.environ.pop(k, None)
 
-REASONS = (f"Scripted reason number {n} for this item" for n in range(1, 10_000))
+CHOICE = {"conflict": "model_right", "clause": "negotiate"}  # one click each, no reason needed
 OWN_GUESSES = {"dilution_pts": "8", "payout_20m": "7500000", "runway_months": "18"}
 
 
@@ -66,22 +66,17 @@ def api_run() -> dict[str, float]:
     body = {"documents": {d["doc"]: {
         "values": {t["key"]: {"value": t["value"], "not_in_document": t["value"] is None}
                    for g in d["groups"] for t in g["terms"]},
-        "group_ticks": [g["name"] for g in d["groups"]],
+        "document_tick": True,
         "own_ticks": [t["key"] for g in d["groups"] for t in g["terms"]
-                      if not (t["safe_only"] and t["status"] == "not_found")]} for d in view["documents"]}}
+                      if t["moves_numbers"] and not t["document_tick_ok"]]} for d in view["documents"]}}
     timed("terms (confirm)", lambda: c.post(f"{u}/terms/confirm", json=body).raise_for_status())
     timed("reveal (round maths, waterfall, drivers)", lambda: c.post(f"{u}/reveal").raise_for_status())
-    items = timed("conflicts (read deck, reconcile)", lambda: c.get(f"{u}/conflicts").json()["items"])
-    for it in items:
-        timed("conflicts (decide)", lambda: c.post(f"{u}/conflicts/decide", json={
-            "subject": it["subject"], "choice": "model_right", "reason": next(REASONS)}).raise_for_status())
-    cl = timed("clauses (compare, cost lines)", lambda: c.get(f"{u}/clauses").json())
-    timed("clauses (decide)", lambda: c.post(f"{u}/clauses/acknowledge").raise_for_status())
-    for x in cl["differing"]:
-        timed("clauses (decide)", lambda: c.post(f"{u}/clauses/decide", json={
-            "subject": x["subject"], "choice": "negotiate", "reason": next(REASONS)}).raise_for_status())
-    timed("report (summary, markdown, log)", lambda: (c.get(f"{u}/report").raise_for_status(),
-                                                      c.get(f"{u}/report/log.json").raise_for_status()))
+    points = timed("report (read deck, reconcile, clause costs, markdown)",
+                   lambda: c.get(f"{u}/report").json()["open_points"])
+    for p in points:
+        timed("open points (decide)", lambda: c.post(f"{u}/{p['kind']}s/decide", json={
+            "subject": p["subject"], "choice": CHOICE[p["kind"]]}).raise_for_status())
+    timed("log.json", lambda: c.get(f"{u}/report/log.json").raise_for_status())
     return t
 
 
@@ -130,31 +125,15 @@ class Founder:
         locator.click()
         self.clicks += 1
 
-    def button(self, name: str, exact: bool = True):
-        self.click(self.page.get_by_role("button", name=name, exact=exact).first)
-
     def type(self, locator, text: str):
         locator.fill(text)
         self.fields += 1
         self.chars += len(text)
 
 
-def decide_all(f: Founder, choice_label: str):
-    """Every open decision form on the page: pick an option, write a reason, record it. One at a time."""
-    page = f.page
-    while True:
-        forms = page.locator("form:has(button:has-text('Record decision'))")
-        n = forms.count()  # counted before the click: the form disappears once its decision is saved
-        if not n:
-            return
-        form = forms.first
-        f.click(form.get_by_label(choice_label, exact=True))
-        f.type(form.locator("textarea"), next(REASONS))
-        f.click(form.get_by_role("button", name="Record decision"))
-        page.wait_for_function("n => document.querySelectorAll('form').length < n", arg=n, timeout=15_000)
-
-
 def ui_run(port: int, keep_examples: bool) -> dict:
+    """The frontend marks the minimum path: data-flow="tick" (required, not done), "next" (the way forward), "choice"
+    (an open point with no decision) and data-page="report"."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge")
@@ -163,39 +142,34 @@ def ui_run(port: int, keep_examples: bool) -> dict:
         t0 = time.perf_counter()
         page.goto(f"http://127.0.0.1:{port}/")
         f = Founder(page)
-        f.button("Try the sample company")
-        page.get_by_role("button", name="Lock my guesses").wait_for()
-        if not keep_examples:
-            for key, val in OWN_GUESSES.items():
-                f.type(page.locator(f"#{key}"), val)
-        f.button("Lock my guesses")
-        f.button("Continue to confirm terms")
-        page.get_by_role("button", name="Use these", exact=False).wait_for()
-        while True:  # confirm each term against its quote; a term with no quote is marked "Not in the document"
-            confirm = page.locator("article.term:not([data-done='true'])").get_by_role("button", name="Confirm", exact=True)
-            missing = page.locator("article.term:not([data-done='true'])").get_by_role("button", name="Not in the document")
-            if confirm.count():
-                f.click(confirm.first)
-            elif missing.count():
-                f.click(missing.first)
-            else:
+        tick, nxt, report = (page.locator(x) for x in ("[data-flow=tick]", "[data-flow=next]:enabled", "[data-page=report]"))
+        typed = keep_examples
+        for _ in range(60):  # far above the target: a loop here is a UI bug, not a slow founder
+            tick.or_(nxt).or_(report).first.wait_for()
+            if report.count():
                 break
-        f.button("Use these", exact=False)
-        f.button("See the maths")
-        f.button("Continue to conflicts")
-        page.locator("form").first.wait_for()
-        decide_all(f, "Model is right")
-        f.button("Continue to clauses")
-        f.button("I have read these standard clauses")
-        decide_all(f, "Negotiate")
-        f.button("Continue to the report")
-        page.get_by_text("Download log.json").wait_for()
-        seconds = time.perf_counter() - t0
+            if not typed and page.locator("#dilution_pts").count():
+                for key, val in OWN_GUESSES.items():
+                    f.type(page.locator(f"#{key}"), val)
+                typed = True
+            f.click(tick.first if tick.count() else nxt.first)
+            page.wait_for_timeout(400)  # let the click settle before reading the page again
+        else:
+            sys.exit("the report was not reached in 60 clicks")
+        to_report, seconds = f.clicks + f.fields, time.perf_counter() - t0
+        choice = page.locator(", ".join(f"[data-flow=choice][data-value={v}]" for v in CHOICE.values()))
+        choice.first.wait_for()
+        open_at_report = choice.count()
+        for left in range(open_at_report, 0, -1):
+            f.click(choice.first)
+            page.wait_for_function("([sel, n]) => document.querySelectorAll(sel).length < n",
+                                   arg=[", ".join(f"[data-flow=choice][data-value={v}]" for v in CHOICE.values()), left])
         sid = page.evaluate("sessionStorage.getItem('roundcheck.sid')")
         browser.close()
     report = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/sessions/{sid}/report"))
-    return {"keep_example_guesses": keep_examples, "clicks": f.clicks, "fields_typed": f.fields,
-            "characters_typed": f.chars, "actions": f.clicks + f.fields, "script_seconds": round(seconds, 1),
+    return {"keep_example_guesses": keep_examples, "actions_to_report": to_report,
+            "open_points_at_report": open_at_report, "actions_all_decided": f.clicks + f.fields, "clicks": f.clicks,
+            "fields_typed": f.fields, "characters_typed": f.chars, "script_seconds_to_report": round(seconds, 1),
             "server_measured": report["measured"]}
 
 
@@ -207,8 +181,8 @@ def ui_counts(port: int) -> dict:
         proc.terminate()
     return {"browser": "Microsoft Edge via Playwright (chromium channel msedge)", "runs": runs,
             "note": "actions = clicks + fields typed (a field counts once however many characters go in). The "
-                    "script picks the same option for every item and writes a 41-character reason; a founder "
-                    "reads, thinks and types more. Opening the 2-minute demo and the what-if panel are optional "
+                    "script picks the same one-click option for every open point; a founder reads, thinks and may "
+                    "write reasons. Opening How it works and the what-if panel is optional "
                     "and not counted. server_measured times this script, not a person."}
 
 

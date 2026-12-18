@@ -1,76 +1,85 @@
 import { useEffect } from "react";
-import { api, type AiCall } from "../api";
-import { Card } from "../components/Card";
-import { formatEur, Money } from "../components/Money";
+import { api, type AiCall, type ReportView } from "../api";
+import { Details } from "../components/Details";
+import { GuessVsMaths, type Unit } from "../components/GuessVsMaths";
+import { formatEur } from "../components/Money";
+import { TERM_PLAIN, termLabel } from "../plain";
 import { useLoad } from "../useLoad";
+import { FeedbackCard } from "./FeedbackCard";
+import { OpenPoints } from "./OpenPoints";
 import { WhatIfPanel } from "./WhatIfPanel";
 import { Failure, Loading, PageHead, type PageProps } from "./common";
 
-const fmtGap = (unit: string, v: number | null) => (v === null ? "—" : unit === "EUR" ? formatEur(v) : `${v.toFixed(1)} ${unit}`);
+const LABELS = ["You give up", "You take home at a €20M sale", "The money lasts"]; // order of guess_gaps: dilution, payout, runway
 
-export function ReportPage({ refresh, onCalls }: PageProps & { onCalls: (c: AiCall[]) => void }) {
+function Headline({ r }: { r: ReportView }) {
+  const sm = r.summary, d = Math.round(sm.standard_terms_delta_20m ?? 0);
+  const rest = sm.not_costed.length ? ` We could not put a price on: ${sm.not_costed.join(", ")}.` : "";
+  if (d > 0) return <PageHead title={<>Unusual clauses cost you <strong>{formatEur(d)}</strong></>} lede={`That is how much more ${r.holder} would take home at a €20 million sale with the usual terms.${rest}`} />;
+  if (d < 0) return <PageHead title={<>These terms are worth <strong>{formatEur(-d)}</strong> more to you than the usual ones</>} lede={`For ${r.holder}, at a €20 million sale.${rest}`} />;
+  return <PageHead title={sm.differing_clauses ? "The unusual clauses cost you nothing at a €20M sale" : "Every clause we checked is standard"} lede={sm.differing_clauses ? `${sm.differing_clauses} still differ from the usual terms and may matter in other cases.${rest}` : "Nothing here costs you more than the usual terms."} />;
+}
+
+export function ReportPage({ snap, refresh, go, onCalls }: PageProps & { onCalls: (c: AiCall[]) => void }) {
   const view = useLoad(api.report);
+  const clauses = useLoad(api.clauses);
+  const conflicts = useLoad(api.conflicts);
   useEffect(() => { if (view.data) onCalls(view.data.ai_calls); }, [view.data, onCalls]);
-  if (view.loading && !view.data) return <Loading>Putting your report together…</Loading>;
-  if (view.error && !view.data) return <Failure error={view.error} onRetry={view.reload} />;
-  const r = view.data!;
-  const sm = r.summary;
+  if (view.loading && !view.data) return <Loading>Writing your report… {snap.settings.mode === "no_llm" ? "" : "Reading the deck can take a minute."}</Loading>;
+  if (!view.data) return <Failure error={view.error!} onRetry={view.reload} />;
+  const r = view.data, m = r.measured;
+  const saved = async () => { await Promise.all([view.reload(), refresh()]); };
+  const times = m.steps.filter((x) => x.minutes !== null);
 
   return (
-    <>
-      <PageHead title={`Report for ${r.holder}`} lede="Every number below was computed by code from terms you confirmed; every decision carries your own reason. Take the negotiate list to your investor or lawyer." />
-      <div className="stats">
-        <div className="stat"><span className="eyebrow">Dilution</span><span className="num">{sm.dilution_pts === null ? "—" : `${sm.dilution_pts.toFixed(1)} pts`}</span></div>
-        <div className="stat"><span className="eyebrow">Payout at €20M</span>{sm.payout_20m === null ? "—" : <Money value={sm.payout_20m} />}</div>
-        <div className="stat"><span className="eyebrow">Runway</span><span className="num">{sm.runway_months === null ? "—" : `${sm.runway_months.toFixed(0)} months`}</span></div>
-        <div className="stat"><span className="eyebrow">Standard terms would add</span>{sm.standard_terms_delta_20m === null ? "—" : <Money value={sm.standard_terms_delta_20m} />}</div>
+    <div className="page" data-page="report">
+      <Headline r={r} />
+      {view.error && <Failure error={view.error} onRetry={view.reload} />}
+      <div className="results">
+        {r.guess_gaps.map((g, i) => <GuessVsMaths key={g.metric} label={LABELS[i] ?? g.metric} guess={g.guess} maths={g.maths} unit={g.unit as Unit} />)}
       </div>
-      <p className="muted" style={{ margin: "8px 0 16px" }}>{sm.conflicts} deck-vs-model conflicts · {sm.differing_clauses} clauses differ from the standard · {sm.costed_clauses} costed{sm.not_costed.length ? ` (not costed: ${sm.not_costed.join(", ")})` : ""}</p>
-      {sm.example_note && <p className="note">{sm.example_note}</p>}
+      <p className="muted">
+        {r.summary.example_note && <>{r.summary.example_note} </>}
+        {m.founder_minutes !== null && <>It took you {m.founder_minutes < 1 ? "less than a minute" : `${Math.round(m.founder_minutes)} minute${Math.round(m.founder_minutes) === 1 ? "" : "s"}`} to get here. </>}
+        <button type="button" className="link" onClick={() => go(3)}>How we got these numbers</button>
+      </p>
 
-      <div className="row downloads">
-        <a className="btn btn-primary" href={api.downloadUrl("negotiate.md")} download>Download negotiate.md</a>
-        <a className="btn btn-secondary" href={api.downloadUrl("log.json")} download>Download log.json</a>
-      </div>
+      <OpenPoints points={r.open_points} onSaved={saved} />
+      <WhatIfPanel onDecided={saved} />
 
-      <div className="stack" style={{ marginTop: 16 }}>
-        <Card title="Your guesses against the maths" scroll>
-          <table className="ledger">
-            <thead><tr><th scope="col">Metric</th><th scope="col">Guess</th><th scope="col">Maths</th><th scope="col">Gap</th><th scope="col">Main driver</th></tr></thead>
-            <tbody>{r.guess_gaps.map((g) => (
-              <tr key={g.metric}><td>{g.metric}</td><td className="num">{fmtGap(g.unit, g.guess)}</td><td className="num">{fmtGap(g.unit, g.maths)}</td>
-                <td className="num">{g.gap_rel === null ? "—" : `${(g.gap_rel * 100).toFixed(0)}%`}</td><td style={{ whiteSpace: "normal" }}>{g.main_driver ?? "—"}</td></tr>
-            ))}</tbody>
-          </table>
-        </Card>
+      <section aria-labelledby="take">
+        <h2 id="take">Take it with you</h2>
+        <p>The list to bring to your investor or lawyer, and a full record of every value, quote and decision.</p>
+        <div className="row">
+          <a className="btn btn-primary" href={api.downloadUrl("negotiate.md")} download>Download my list</a>
+          <a className="btn btn-secondary" href={api.downloadUrl("log.json")} download>Download the full record</a>
+        </div>
+        <Details summary="Read the list here"><pre>{r.negotiate_markdown}</pre></Details>
+      </section>
 
-        <Card title={`Your decisions (${r.decision_count})`} scroll>
-          {r.decisions.length === 0 ? <p className="muted">No decisions were needed.</p> :
-            <table className="ledger decisions">
-              <thead><tr><th scope="col">Type</th><th scope="col">Item</th><th scope="col">Choice</th><th scope="col">Your reason</th><th scope="col">When</th></tr></thead>
-              <tbody>{r.decisions.map((d, i) => (
-                <tr key={i}><td>{d.type}</td><td>{d.item}</td><td>{d.choice}</td><td className="reason">{d.reason}</td><td className="num muted">{new Date(d.at).toLocaleTimeString()}</td></tr>
-              ))}</tbody>
-            </table>}
-        </Card>
+      <section aria-labelledby="also">
+        <h2 id="also">Also checked</h2>
+        {clauses.error && <Failure error={clauses.error} onRetry={clauses.reload} />}
+        {clauses.data && clauses.data.matching.length > 0 && (
+          <Details summary={`${clauses.data.matching.length} clauses that match the usual terms`}>
+            <ul>{clauses.data.matching.map((c) => <li key={c.clause}><strong>{c.clause}</strong>{c.page && <span className="muted">, page {c.page}</span>}. {c.what_changes}</li>)}</ul>
+          </Details>
+        )}
+        {r.unchecked_terms.length > 0 && (
+          <Details summary={`${r.unchecked_terms.length} terms you did not check`}>
+            <p>They do not change your numbers. To check one, open <button type="button" className="link" onClick={() => go(2)}>your terms</button>.</p>
+            <ul>{r.unchecked_terms.map((t) => <li key={t.document + t.key}><strong>{termLabel(t.label)}</strong>: {t.value === null ? "not found" : typeof t.value === "boolean" ? (t.value ? "yes" : "no") : t.key === "instrument" ? String(t.value).replace("safe_post", "post-money SAFE").replace("safe_pre", "pre-money SAFE").replace("priced", "priced round") : String(t.value).replace(/_/g, " ")} <span className="muted">({t.document}{t.page ? `, page ${t.page}` : ""})</span>. {TERM_PLAIN[t.key]}</li>)}</ul>
+          </Details>
+        )}
+        {conflicts.error && <Failure error={conflicts.error} onRetry={conflicts.reload} />}
+        {conflicts.data && !conflicts.data.deck_uploaded && <p className="muted">No pitch deck was added, so there was nothing to compare with your model.</p>}
+        {conflicts.data && conflicts.data.not_checked.length > 0 && (
+          <Details summary={`${conflicts.data.not_checked.length} deck claims we could not check`}><ul>{conflicts.data.not_checked.map((n) => <li key={n}>{n}</li>)}</ul></Details>
+        )}
+        {times.length > 0 && <Details summary="Your time, step by step"><ul>{times.map((x) => <li key={x.step}>{x.step}: {x.minutes! < 1 ? "under a minute" : `${x.minutes!.toFixed(1)} minutes`}</li>)}</ul><p className="muted">{m.founder_actions} checks and decisions so far. Measured from your files being read to this report opening.</p></Details>}
+      </section>
 
-        <WhatIfPanel onDecided={async () => { await Promise.all([view.reload(), refresh()]); }} />
-
-        <Card title="Negotiate list">
-          <pre className="markdown">{r.negotiate_markdown}</pre>
-        </Card>
-
-        <Card title="AI calls in this session" scroll>
-          {r.ai_calls.length === 0 ? <p className="muted">No AI calls were made in this session: values were read by pattern matching.</p> :
-            <table className="ledger">
-              <thead><tr><th scope="col">Step</th><th scope="col">Provider</th><th scope="col">Model</th><th scope="col">Tokens</th><th scope="col">Result</th></tr></thead>
-              <tbody>{r.ai_calls.map((c, i) => (
-                <tr key={i}><td>{c.purpose}</td><td>{c.provider}</td><td className="num">{c.model}</td><td className="num">{(c.prompt_tokens + c.completion_tokens).toLocaleString("en-US")}</td>
-                  <td className={c.ok ? "delta-good" : "delta-bad"}>{c.ok ? "answered" : c.error || "failed"}</td></tr>
-              ))}</tbody>
-            </table>}
-        </Card>
-      </div>
-    </>
+      <FeedbackCard saved={r.feedback} onSaved={view.reload} />
+    </div>
   );
 }

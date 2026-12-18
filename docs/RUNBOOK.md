@@ -14,7 +14,7 @@ uvicorn web.backend.main:app --port 8601      # http://localhost:8601 (app at /,
 
 Run one uvicorn worker only: sessions live in that process's memory (see [DEPLOY.md](DEPLOY.md#3-check-a-deployment)).
 
-Choose "Try the sample company" to load the synthetic sample. **How it works** in the header opens a 2-minute in-app demo. With no key and no Ollama, extraction uses regex only and nothing leaves the machine.
+Choose "Try the sample company" to load the synthetic sample. **How it works** in the header explains the five steps. With no key and no Ollama, extraction uses regex only and nothing leaves the machine.
 
 **Dev mode** (hot reload on both sides), two terminals:
 
@@ -60,7 +60,7 @@ In **Settings**, choose "No-LLM mode" (with no key the app starts in it). No mod
 | Call log: `HTTP 401` or `403` | Bad key. That provider's other models are skipped. | Check the key. |
 | Call log: Ollama "Read timed out" | The local model did not answer in time (60 s as a fallback, 240 s in local-only). A cold model is slowest. | Run one small call to warm it, raise `ROUNDCHECK_OLLAMA_TIMEOUT`, or use the smaller default `qwen3:4b`. |
 | Call log: Ollama "skipped: no connection" | Ollama is not running. | `ollama serve`, or ignore it on a hosted app. |
-| "No LLM answered" warning | Every provider failed. Values come from regex. | Check every term card against its quote; the confirm step still requires it. |
+| "No LLM answered" warning | Every provider failed. Values come from regex. | Compare each value with its quote. More values are uncertain in this mode, so more of them need their own tick. |
 
 ## Tests
 

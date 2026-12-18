@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { api, type ApiError } from "../api";
 import { Button } from "../components/Button";
-import { Card } from "../components/Card";
+import { Details } from "../components/Details";
 import { UploadDrop } from "../components/UploadDrop";
 import { asApiError } from "../useLoad";
 import { Failure, PageHead, type PageProps } from "./common";
 
 type Role = "term" | "safe" | "model" | "deck" | "cap";
 const ROLES: { value: Role; label: string }[] = [
-  { value: "term", label: "Term sheet (required)" }, { value: "model", label: "Financial model (required)" },
-  { value: "cap", label: "Cap table (required)" }, { value: "deck", label: "Pitch deck" }, { value: "safe", label: "Existing SAFE" },
+  { value: "term", label: "Term sheet" }, { value: "model", label: "Financial model" }, { value: "cap", label: "Cap table" },
+  { value: "deck", label: "Pitch deck" }, { value: "safe", label: "Existing SAFE" },
 ];
+const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)!.label;
 
 // first guess from the file name; the founder can change it
 const guessRole = (name: string): Role => {
@@ -41,65 +42,47 @@ export function FilesPage({ snap, refresh, go }: PageProps) {
 
   if (snap.files) {
     const f = snap.files;
+    const read: Record<Role, string> = { term: `${f.term_pages} pages`, safe: `${f.safe_pages} pages`, model: `${f.model_metrics} figures`, deck: `${f.deck_pages} pages`, cap: `${f.cap_holders} holders` };
     return (
       <>
-        <PageHead title="Your files are read" lede={<>Source: {f.source}. Nothing is kept except what was parsed from these files.</>} />
-        <Card title="What was read" scroll>
-          <table className="ledger">
-            <thead><tr><th scope="col">File</th><th scope="col">Name</th><th scope="col">Read</th></tr></thead>
-            <tbody>
-              {f.files.term && <tr><td>Term sheet</td><td>{f.files.term}</td><td className="num">{f.term_pages} pages</td></tr>}
-              {f.files.safe && <tr><td>Existing SAFE</td><td>{f.files.safe}</td><td className="num">{f.safe_pages} pages</td></tr>}
-              {f.files.model && <tr><td>Model</td><td>{f.files.model}</td><td className="num">{f.model_metrics} metrics</td></tr>}
-              {f.files.deck && <tr><td>Deck</td><td>{f.files.deck}</td><td className="num">{f.deck_pages} pages</td></tr>}
-              {f.files.cap && <tr><td>Cap table</td><td>{f.files.cap}</td><td className="num">{f.cap_holders} holders</td></tr>}
-            </tbody>
-          </table>
-        </Card>
-        <div className="row" style={{ marginTop: 16 }}><Button onClick={() => go(1)}>Continue to your guesses</Button></div>
+        <PageHead title="Your files are in" lede={<>We read {f.source === "sample company" ? "the sample company's files" : "your files"} and kept only the text and figures. To use other files, choose Start over in the menu.</>} />
+        <dl className="facts">
+          {ROLES.filter((r) => f.files[r.value]).map((r) => <div key={r.value}><dt>{r.label}</dt><dd>{f.files[r.value]}</dd><dd className="muted">{read[r.value]}</dd></div>)}
+        </dl>
+        <Button data-flow="next" onClick={() => go(1)}>Continue</Button>
       </>
     );
   }
 
   return (
     <>
-      <PageHead title="Check a funding round before you sign" lede="Round Check reads your term sheet, model and cap table, asks for your gut feeling first, then shows what the round really does to you, with every number traced to a quote or a cell." />
-      {error && <div style={{ marginBottom: 16 }}><Failure error={error} /></div>}
-      <div className="hero-cta">
-        <Button className="btn-hero" loading={busy === "sample"} disabled={!!busy} onClick={() => run("sample", api.sample)}>Try the sample company</Button>
-        <p className="muted">Nordlys Robotics SAS, a synthetic seed round: term sheet, existing SAFE, model, deck and cap table. Takes about a minute to walk through.</p>
+      <PageHead title="Know what a funding round costs you, before you sign" lede="Round Check reads your term sheet and shows what you give up, what you take home, and which clauses to push back on. Every number comes with its source." />
+      {error && <Failure error={error} />}
+      <div className="start">
+        <Button data-flow="next" className="btn-big" loading={busy === "sample"} disabled={!!busy} onClick={() => run("sample", api.sample)}>Try the sample company</Button>
+        <p className="muted">A made-up robotics startup raising €2 million. Nothing to prepare.</p>
       </div>
-      <Card title="Or upload your own files">
+      <Details summary="Or use your own files">
+        <p>You need a <strong>term sheet</strong>, a <strong>financial model</strong> and a <strong>cap table</strong> (<a href="/api/cap-template.csv" download>download a template</a>). A pitch deck and an existing SAFE are optional.</p>
         <UploadDrop onFiles={(fs) => setPicked((x) => [...x, ...fs.map((file) => ({ file, role: guessRole(file.name) }))])} />
-        {picked.length > 0 && (
+        {picked.length > 0 && <>
           <ul className="file-list">
             {picked.map((p, i) => (
               <li key={i}>
                 <span className="name">{p.file.name}</span>
-                <span className="row" style={{ flexWrap: "nowrap" }}>
-                  <label className="sr-only" htmlFor={`role-${i}`}>What is {p.file.name}?</label>
-                  <select id={`role-${i}`} className="input" style={{ width: "auto", padding: "4px 8px" }} value={p.role}
-                    onChange={(e) => setPicked((x) => x.map((y, j) => (j === i ? { ...y, role: e.target.value as Role } : y)))}>
-                    {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-                  </select>
-                  <Button variant="secondary" aria-label={`Remove ${p.file.name}`} onClick={() => setPicked((x) => x.filter((_, j) => j !== i))}>×</Button>
-                </span>
+                <select aria-label={`What is ${p.file.name}?`} value={p.role} onChange={(e) => setPicked((x) => x.map((y, j) => (j === i ? { ...y, role: e.target.value as Role } : y)))}>
+                  {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+                <button type="button" className="link" aria-label={`Remove ${p.file.name}`} onClick={() => setPicked((x) => x.filter((_, j) => j !== i))}>Remove</button>
               </li>
             ))}
           </ul>
-        )}
-        <div className="row" style={{ marginTop: 16, justifyContent: "space-between" }}>
-          <a href="/api/cap-template.csv" download>Download a cap-table template (CSV)</a>
-          <Button variant="secondary" loading={busy === "files"} disabled={!!busy || missing.length > 0 || dupes.length > 0 || !picked.length} onClick={() => run("files", upload)}>Read my files</Button>
-        </div>
-        {picked.length > 0 && (missing.length > 0 || dupes.length > 0) && (
-          <p className="muted" style={{ marginTop: 8 }}>
-            {missing.length > 0 && <>Still needed: {missing.map((m) => ROLES.find((r) => r.value === m)!.label.replace(" (required)", "")).join(", ")}. </>}
-            {dupes.length > 0 && <>Only one file per kind: {dupes.map((d) => d.label.replace(" (required)", "")).join(", ")}.</>}
-          </p>
-        )}
-        <p className="muted" style={{ marginTop: 12, fontSize: 14 }}>Use labels like "Founder A", not real names. Text PDFs only: scanned PDFs cannot be read.</p>
-      </Card>
+          {missing.length > 0 && <p className="muted">Still needed: {missing.map(roleLabel).join(", ").toLowerCase()}.</p>}
+          {dupes.length > 0 && <p className="field-error">Only one file of each kind: {dupes.map((d) => d.label).join(", ").toLowerCase()}.</p>}
+          <Button loading={busy === "files"} disabled={!!busy || missing.length > 0 || dupes.length > 0} onClick={() => run("files", upload)}>Read my files</Button>
+        </>}
+        <p className="muted">Use labels like “Founder A” instead of real names. Scanned PDFs cannot be read.</p>
+      </Details>
     </>
   );
 }

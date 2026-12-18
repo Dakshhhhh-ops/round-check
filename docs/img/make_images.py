@@ -76,12 +76,12 @@ def architecture() -> str:
     b = []
     b.append(t(60, 78, "Round Check: how it works", 44, TEXT, 700))
     b.append(t(60, 122, "One AI step reads the documents. Plain Python does every number. "
-                        "The founder decides at two gates.", 24, MUTED))
+                        "The founder checks, then decides.", 24, MUTED))
     # legend
     lx, ly = 1290, 46
     b.append(rect(lx, ly, 34, 26, LLM_FILL, LLM_EDGE, 2.5, 6) + t(lx + 46, ly + 21, "Uses an LLM (extraction only)", 20))
     b.append(rect(lx, ly + 40, 34, 26, "#fff", LINE, 2.5, 6) + t(lx + 46, ly + 61, "Deterministic Python, no LLM", 20))
-    b.append(rect(lx, ly + 80, 34, 26, PRIMARY, PRIMARY, 2, 6) + t(lx + 46, ly + 101, "Founder gate: a human decides", 20))
+    b.append(rect(lx, ly + 80, 34, 26, PRIMARY, PRIMARY, 2, 6) + t(lx + 46, ly + 101, "Founder: a human decides", 20))
 
     top, bot = 200, 668
     # 1 inputs
@@ -138,22 +138,22 @@ def architecture() -> str:
         b.append(f'<circle cx="{x4 + 40}" cy="{y + 6}" r="15" fill="{PRIMARY}"/>' + t(x4 + 40, y + 12, str(i + 1), 17, "#fff", 700, "middle"))
         b.append(lines(x4 + 68, y + 12, [a, c], 21))
 
-    # bus back to gate 1, and parse -> engines
+    # bus back to the founder gate, and parse -> engines
     bus_y = 622
     b.append(arrow([(x4 + w4 / 2, top + 380), (x4 + w4 / 2, bus_y), (230, bus_y), (230, bot - 6)]))
     b.append(t(1100, bus_y - 12, "terms and deck claims, each with a quote and page", 19, MUTED, 400, "middle"))
     b.append(arrow([(580, top + 380), (580, bot - 6)], halo=True))
     b.append(t(592, bus_y + 30, "model facts + cap table (no LLM)", 18, MUTED))
 
-    # 5 gate 1
+    # 5 founder gate
     def gate(x, w, n, title, rows):
         g = rect(x, bot, w, 330, PRIMARY, PRIMARY, 2) + person(x + 40, bot + 44)
-        g += t(x + 66, bot + 40, f"FOUNDER GATE {n}", 18, "#D6E2EE", 700) + t(x + 66, bot + 70, title, 25, "#fff", 700)
+        g += t(x + 66, bot + 40, n, 18, "#D6E2EE", 700) + t(x + 66, bot + 70, title, 25, "#fff", 700)
         return g + lines(x + 24, bot + 120, rows, 20, 28, "#fff")
 
-    b.append(gate(60, 340, 1, "Guess, then confirm", [
+    b.append(gate(60, 340, "FOUNDER GATE", "Guess, then confirm", [
         "Lock your guesses first:", "dilution, payout at a €20M", "exit, runway bought", "",
-        "Confirm every term: quote,", "page, editable value.", "Nothing runs until all", "are confirmed."]))
+        "Compare values with quotes:", "one tick per document, plus", "one per uncertain term that", "moves a number."]))
     b.append(arrow([(400, bot + 165), (454, bot + 165)]))
 
     # 6 engines
@@ -170,10 +170,9 @@ def architecture() -> str:
         b.append(lines(x + 18, bot + 134, rows, 19, 27))
     b.append(arrow([(xe + we, bot + 165), (1274, bot + 165)]))
 
-    # 7 gate 2
-    b.append(gate(1280, 330, 2, "Decide, with reasons", [
-        "Each deck vs model conflict:", "deck right, model right,", "or fix both", "",
-        "Each clause: accept,", "negotiate or ask a lawyer", "", "Reason required on each.", "No resolve-all button."]))
+    # 7 open points
+    b.append(gate(1280, 330, "FOUNDER DECIDES", "Open points", [
+        "Report comes first; decide", "each conflict and clause", "now or later, one click.", "", "Reason required to accept", "a non-standard clause or", "say the deck is right."]))
     b.append(arrow([(1610, bot + 165), (1654, bot + 165)]))
 
     # 8 report

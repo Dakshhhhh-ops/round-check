@@ -70,7 +70,7 @@ curl -s -X POST $URL/api/sessions/$SID/sample   # term_pages 3, safe_pages 1, mo
 Then in the browser:
 
 - The settings panel says which reading mode is on: free AI models when a key is set, No-LLM mode when not. With no key the app starts in No-LLM mode by itself.
-- **How it works** (header button) opens the 2-minute in-app demo.
+- **How it works** (header button) explains the five steps.
 - **Try the sample company** → lock guesses → confirm terms → reveal → conflicts → clauses → report. With no key every step is instant.
 - **Local only (Ollama)** is unavailable on a host: the backend probes `127.0.0.1:11434` with a 1-second timeout and refuses the mode when nothing answers (`422 mode_unavailable`).
 

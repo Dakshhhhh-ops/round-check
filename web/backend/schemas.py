@@ -37,6 +37,12 @@ class Option(Model):
     label: str
 
 
+class Choice(Option):
+    """One decision button. One click is enough unless reason_required (risky direction)."""
+    reason_required: bool = False
+    cell_required: bool = False  # "deck is right": model_cell_to_fix must be sent
+
+
 # ---------------------------------------------------------------- session / settings
 class FilesSummary(Model):
     source: Literal["sample company", "your files"]
@@ -134,7 +140,8 @@ class TermCard(Model):
     status: Literal["found", "not_found", "confirmed", "edited"]
     source: Literal["llm", "regex", "founder"]
     source_label: str
-    group_tick_ok: bool
+    document_tick_ok: bool
+    moves_numbers: bool
     safe_only: bool
     glossary: Optional[str] = None
 
@@ -158,6 +165,7 @@ class ConfirmedTermRow(Model):
     value: TermValue
     status: Literal["found", "not_found", "confirmed", "edited"]
     page: Optional[int]
+    checked_by: str
 
 
 class TermsView(Model):
@@ -174,7 +182,7 @@ class TermInput(Model):
 
 class DocumentConfirm(Model):
     values: dict[str, TermInput]
-    group_ticks: list[str] = Field(default_factory=list)
+    document_tick: bool = False
     own_ticks: list[str] = Field(default_factory=list)
 
 
@@ -257,7 +265,7 @@ class RevealResponse(Model):
 # ---------------------------------------------------------------- decisions (steps 4, 5, 6a)
 class Decision(Model):
     model_config = ConfigDict(extra="allow")  # carries the item's facts (quote, page, cost...) as in the log
-    kind: Literal["conflict", "clause", "whatif", "ack"]
+    kind: Literal["conflict", "clause", "whatif"]
     subject: str
     choice: Optional[str] = None
     choice_label: Optional[str] = None
@@ -285,7 +293,7 @@ class ConflictItem(Model):
 class ConflictsView(Model):
     deck_uploaded: bool
     not_checked: list[str]
-    choices: list[Option]
+    choices: list[Choice]
     items: list[ConflictItem]
     decided: int
     total: int
@@ -294,7 +302,7 @@ class ConflictsView(Model):
 class ConflictDecide(Model):
     subject: str
     choice: Literal["deck_right", "model_right", "fix_both"]
-    reason: str
+    reason: str = ""
     model_cell_to_fix: Optional[str] = None
 
 
@@ -320,9 +328,8 @@ class DifferingClause(Model):
 
 
 class ClausesView(Model):
-    choices: list[Option]
+    choices: list[Choice]
     matching: list[MatchingClause]
-    acknowledged_at: Optional[str]
     differing: list[DifferingClause]
     decided: int
     total: int
@@ -331,7 +338,7 @@ class ClausesView(Model):
 class ClauseDecide(Model):
     subject: str
     choice: Literal["accept", "negotiate", "ask_lawyer"]
-    reason: str
+    reason: str = ""
 
 
 # ---------------------------------------------------------------- step 6a: what-if agent
@@ -396,7 +403,7 @@ class WhatIfState(Model):
 class WhatIfDecide(Model):
     subject: str
     choice: Literal["propose", "keep_in_mind"]
-    reason: str
+    reason: str = ""
 
 
 class SensitivityRow(Model):
@@ -432,6 +439,17 @@ class ReportGap(Model):
     gap: Optional[float]
     gap_rel: Optional[float]
     main_driver: Optional[str] = None
+
+
+class OpenPoint(Model):
+    """One conflict or differing clause. Exactly one of conflict / clause is set, by kind."""
+    kind: Literal["conflict", "clause"]
+    subject: str
+    impact_20m: Optional[float]
+    status: Literal["decided", "not decided yet"]
+    choices: list[Choice]
+    conflict: Optional[ConflictItem] = None
+    clause: Optional[DifferingClause] = None
 
 
 class DecisionRow(Model):
@@ -489,6 +507,8 @@ class ReportView(Model):
     holder: str
     summary: ReportSummary
     guess_gaps: list[ReportGap]
+    open_points: list[OpenPoint]
+    unchecked_terms: list[ConfirmedTermRow]
     decisions: list[DecisionRow]
     negotiate_markdown: str
     ai_calls: list[AiCall]

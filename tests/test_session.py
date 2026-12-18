@@ -32,6 +32,8 @@ def test_add_decision_is_pure_and_timestamped():
 @pytest.mark.parametrize("kind,choice,reason,extra", [
     ("clause", "approve_all", "long enough reason", None),
     ("clause", "accept", "short", None),
+    ("clause", "accept", "", None),
+    ("conflict", "deck_right", "", {"model_cell_to_fix": "Summary!C7"}),
     ("conflict", "deck_right", "deck uses newer numbers", None),
     ("conflict", "deck_right", "deck uses newer numbers", {"model_cell_to_fix": "C7"}),
     ("nope", "accept", "long enough reason", None),
@@ -39,6 +41,38 @@ def test_add_decision_is_pure_and_timestamped():
 def test_add_decision_rejects(kind, choice, reason, extra):
     with pytest.raises(ValueError):
         s.add_decision(s.new_log(), kind, "x", choice, reason, extra)
+
+
+@pytest.mark.parametrize("kind,choice", [("clause", "negotiate"), ("clause", "ask_lawyer"), ("conflict", "model_right"),
+                                         ("conflict", "fix_both"), ("whatif", "propose"), ("whatif", "keep_in_mind")])
+def test_safe_choices_take_one_click_and_an_empty_reason_stays_empty(kind, choice):
+    d = s.add_decision(s.new_log(), kind, "x", choice, None)["decisions"][0]
+    assert d["reason"] == ""
+
+
+def test_changed_decision_keeps_the_earlier_one_in_the_log():
+    log = s.add_decision(s.new_log(), "clause", "Participation", "accept", "We need to close this month", at="t1")
+    log = s.add_decision(log, "clause", "Participation", "negotiate", "", at="t2")
+    assert [(d["choice"], d.get("superseded_at")) for d in log["decisions"]] == [("accept", "t2"), ("negotiate", None)]
+    assert [r["Your choice"] for r in s.decisions_table(log)] == ["Negotiate"]
+    md = s.negotiate_markdown(log)
+    assert "close this month" not in md and "- **Participation** (Negotiate)\n" in md
+    # back to the first choice: its own earlier reason is not "a copy of another item's reason"
+    log = s.add_decision(log, "clause", "Participation", "accept", "We need to close this month", at="t3")
+    assert [d.get("superseded_at") for d in log["decisions"]] == ["t2", "t3", None]
+
+
+def test_negotiate_markdown_lists_open_points_and_unchecked_terms():
+    log = {**s.new_log(), "open_points": [
+        {"kind": "clause", "subject": "Participation", "impact_20m": 693758.0, "status": "not decided yet"},
+        {"kind": "conflict", "subject": "ARR", "impact_20m": None, "status": "decided"}],
+        "terms": [{"key": "mfn", "label": "MFN", "document": "safe.pdf", "value": True, "checked_by": s.NOT_CHECKED},
+                  {"key": "instrument", "document": "safe.pdf", "value": "priced", "checked_by": "own tick"}]}
+    md = s.negotiate_markdown(log)
+    part = md.split("## Not decided yet")[1].split("\n## ")[0]
+    assert "Participation" in part and "693,758 more" in part and "ARR" not in part
+    assert "- MFN (safe.pdf): yes" in md.split("## Terms not checked by the founder")[1].split("\n## ")[0]
+    assert md.split("## Accepted as written")[1].strip().startswith("- None")
 
 
 def test_deck_right_with_cell_ok():
@@ -118,14 +152,8 @@ def test_duplicate_reason_refused_case_and_space_insensitive():
     log = s.add_decision(s.new_log(), "clause", "Participation", "negotiate", "Cap is above our plan")
     with pytest.raises(ValueError, match="already gave this exact reason for Participation"):
         s.add_decision(log, "clause", "Option pool", "accept", "  cap IS above   our plan ")
+    assert s.add_decision(log, "clause", "Option pool", "negotiate", "Cap is above our plan")  # optional: not policed
     assert s.validate_reason("A different reason here", log) is None
-
-
-def test_acknowledge_matching_is_logged_once_with_time():
-    log = s.acknowledge_matching(s.new_log(), ["Pro rata", "Founder vesting"], at="t1")
-    assert s.acknowledged(log) and s.decided(log, "clause") == set()
-    md = s.negotiate_markdown(log)
-    assert "Matches the public standard (acknowledged t1)" in md and "- Founder vesting" in md
 
 
 def test_negotiate_markdown_has_calibration_and_cost():
@@ -156,7 +184,6 @@ def test_decisions_table_lists_conflicts_and_clauses_only():
                          at="2026-12-09T10:00:00+00:00")
     log = s.add_decision(log, "clause", "Participation", "negotiate", "Uncapped is above our plan")
     log = s.add_decision(log, "whatif", "No participation", "propose", "Lead with this one in the call")
-    log = s.acknowledge_matching(log, ["Pro rata"])
     rows = s.decisions_table(log)
     assert [r["Item"] for r in rows] == ["ARR", "Participation"]
     assert rows[0]["Your choice"] == "Model is right" and rows[0]["At (UTC)"] == "2026-12-09T10:00:00+00:00"

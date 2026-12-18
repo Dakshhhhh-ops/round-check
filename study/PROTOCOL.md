@@ -46,8 +46,8 @@ Same pack, Appendix A and Appendix B, plus Round Check open in a browser. The fa
 
 1. The participant may open **How it works** (the 2-minute in-app demo) first. That time counts.
 2. "Try the sample company". This reads all five files, including the existing SAFE (`safe.pdf`), so the SAFE clauses for Q6 are in the app.
-3. The participant goes through the app's steps (lock guesses, confirm terms, reveal, conflicts, clauses, report) and answers the six questions from what it shows. A spreadsheet is allowed but not needed.
-4. On the Report step, the participant answers the short feedback form if the app shows it (optional: their estimate of the manual time, whether a result changed a decision, what they would pay per round, their role, an optional comment with no names) and downloads the decision log (JSON). The facilitator saves it as `study/logs/P1.json` (P2, P3...). The log holds the server-measured `measured` block: minutes from files read to report, minutes per step, and the founder actions the server saw.
+3. The participant goes through the app's steps (lock guesses, confirm terms, reveal, report), decides every open point in the report, and answers the six questions from what it shows. A spreadsheet is allowed but not needed.
+4. On the Report step, the participant answers the short feedback form if the app shows it (optional: their estimate of the manual time, whether a result changed a decision, what they would pay per round, their role, an optional comment with no names) and downloads the decision log (JSON). The facilitator saves it as `study/logs/P1.json` (P2, P3...). The log holds the server-measured `measured` block: minutes from files read to the report first opening (the time to a full answer, before any decision), minutes per step ("Open points" is complete only when every point has a decision), any point left "not decided yet", and the founder actions the server saw.
 
 Say: "Answer the same six questions, this time using Round Check. Same rules: say 'done' after each answer. You have 60 minutes."
 

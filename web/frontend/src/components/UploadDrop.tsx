@@ -21,11 +21,11 @@ export function UploadDrop({ onFiles }: { onFiles: (files: File[]) => void }) {
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files); };
 
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <div>
       <label htmlFor={id} className="drop" data-over={over}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-        <span style={{ fontSize: 18, fontWeight: 600 }}>Drop your term sheet, deck, model and cap table</span>
-        <span className="muted">or <u>choose files</u> · PDF, DOCX, XLSX, CSV · up to 20 MB each</span>
+        <strong>Drop your files here, or <u>choose them</u></strong>
+        <span className="muted">PDF, DOCX, XLSX or CSV, up to 20 MB each</span>
         <input id={id} type="file" multiple accept={ACCEPT.join(",")} className="sr-only" onChange={(e) => take(e.target.files)} />
       </label>
       {error && <span className="field-error" role="alert">{error}</span>}

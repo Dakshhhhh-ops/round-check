@@ -1,30 +1,28 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import { api, session, type AiCall, type ApiError, type Snapshot } from "./api";
 import { AppShell } from "./components/AppShell";
-import { Button } from "./components/Button";
-import { CallLog } from "./components/CallLog";
-import { STEPS, Stepper } from "./components/Stepper";
-import { Gallery } from "./Gallery";
-import { ClausesPage } from "./pages/ClausesPage";
-import { ConflictsPage } from "./pages/ConflictsPage";
+import { Details } from "./components/Details";
+import { Dialog } from "./components/Dialog";
+import { Stepper } from "./components/Stepper";
 import { FilesPage } from "./pages/FilesPage";
 import { GuessesPage } from "./pages/GuessesPage";
 import { ReportPage } from "./pages/ReportPage";
 import { RevealPage } from "./pages/RevealPage";
-import { SettingsDrawer } from "./pages/SettingsDrawer";
+import { SettingsForm } from "./pages/SettingsForm";
 import { TermsPage } from "./pages/TermsPage";
-import { Failure, Loading, type PageProps } from "./pages/common";
+import { Failure, Loading, focusNext, type PageProps } from "./pages/common";
+import { GUIDE, STEPS } from "./plain";
 import { asApiError } from "./useLoad";
 
-// shortcut: hash routing (#/step/1..7, #/gallery) to avoid a router dependency; swap for a router if pages need params
-const parse = () => {
-  const h = location.hash.replace(/^#\/?/, "");
-  if (h === "gallery") return "gallery" as const;
-  const n = Number(h.match(/^step\/(\d)$/)?.[1] ?? 1);
-  return Math.min(Math.max(n, 1), STEPS.length) - 1;
-};
-const go = (i: number) => { location.hash = `/step/${i + 1}`; };
+// shortcut: hash routing (#/step/1..5) to avoid a router dependency; swap for a router if pages need params
+const parse = () => Math.min(Math.max(Number(location.hash.match(/^#\/step\/(\d)$/)?.[1] ?? 1), 1), STEPS.length) - 1;
+const go = (i: number) => { focusNext.current = true; location.hash = `/step/${i + 1}`; };
+// the server counts 7 steps; once the maths has run (4 and up) everything left is on the report
+const unlockedOf = (s: Snapshot | null) => Math.min(s?.unlocked_step ?? 0, STEPS.length - 1);
+
+// which AI provider failed and what took over: one plain sentence, the rest one click away
+const isProviderNote = (n: string) => /^AI reading of /.test(n) || /^Reading the .*; used (the next provider|pattern matching)\.$/.test(n);
 
 async function openSession(): Promise<Snapshot> {
   if (session.get()) {
@@ -39,9 +37,8 @@ export function App() {
   const [route, setRoute] = useState(parse);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const [drawer, setDrawer] = useState<"" | "log" | "settings">("");
-  const [calls, setCalls] = useState<AiCall[] | null>(null);
-  const [restarting, setRestarting] = useState(false);
+  const [dialog, setDialog] = useState<"" | "help" | "log" | "settings">("");
+  const [calls, setCalls] = useState<AiCall[]>([]);
 
   useEffect(() => {
     const on = () => setRoute(parse());
@@ -58,56 +55,59 @@ export function App() {
   const refresh = useCallback(async () => {
     try { setSnap(await api.snapshot()); } catch (e) { setError(asApiError(e)); }
   }, []);
-  const close = useCallback(() => setDrawer(""), []);
 
   const startOver = async () => {
-    if (!confirm("Start over? Your files, guesses and decisions in this session are dropped.")) return;
-    setRestarting(true);
+    if (!confirm("Start over? This clears your files, guesses and decisions.")) return;
     try { await api.deleteSession(); } catch { /* already gone is fine */ }
-    session.clear(); setCalls(null); setSnap(null);
-    await boot(); setRestarting(false); go(0);
+    session.clear(); setCalls([]); setSnap(null); go(0);
+    await boot();
   };
 
   // never show a step the server has not unlocked
-  const step = route === "gallery" ? 0 : Math.min(route, snap?.unlocked_step ?? 0);
-  useEffect(() => { if (snap && route !== "gallery" && route > snap.unlocked_step) go(snap.unlocked_step); }, [snap, route]);
+  const unlocked = unlockedOf(snap);
+  const step = Math.min(route, unlocked);
+  useEffect(() => { if (snap && route > unlocked) go(unlocked); }, [snap, route, unlocked]);
 
   const props: PageProps | null = snap && { snap, refresh, go };
   const page = props && [
-    <FilesPage {...props} />, <GuessesPage {...props} />, <TermsPage {...props} />, <RevealPage {...props} />,
-    <ConflictsPage {...props} />, <ClausesPage {...props} />, <ReportPage {...props} onCalls={setCalls} />,
+    <FilesPage {...props} />, <GuessesPage {...props} />, <TermsPage {...props} />, <RevealPage {...props} />, <ReportPage {...props} onCalls={setCalls} />,
   ][step];
-
-  const actions = <>
-    <Button variant="secondary" onClick={() => setDrawer("log")}>AI log</Button>
-    <Button variant="secondary" disabled={!snap} onClick={() => setDrawer("settings")}>Settings</Button>
-    {snap?.files && <Button variant="danger" loading={restarting} onClick={startOver}>Start over</Button>}
-  </>;
+  const usage = snap?.ai_usage;
+  const noAi = !!usage?.calls && usage.providers.join() === "none"; // AI was tried and nothing answered
+  const aiNotes = snap?.notices.filter(isProviderNote) ?? [];
+  const warnings = snap?.notices.filter((n) => !isProviderNote(n)) ?? [];
 
   return (
-    <AppShell mode={snap?.settings.mode ?? null} actions={actions}>
-      {route === "gallery" ? <Gallery /> : <>
-        {error && <div style={{ marginBottom: 16 }}><Failure error={error} onRetry={boot} /></div>}
-        {!snap && !error && <Loading>Opening your session…</Loading>}
-        {snap && <>
-          <Stepper current={step} unlocked={snap.unlocked_step} onGo={go} />
-          {snap.blocked_reason && snap.unlocked_step === step && step < 6 && <p className="blocked" role="status">Next: {snap.blocked_reason}</p>}
-          {snap.notices.length > 0 && (
-            <details className="notices" open={snap.notices.length <= 2}>
-              <summary>{snap.notices.length} notice{snap.notices.length > 1 ? "s" : ""} for this session</summary>
-              <ul className="plain">{snap.notices.map((n, i) => <li key={i}>{n}</li>)}</ul>
-            </details>
-          )}
-          <AnimatePresence mode="wait">
-            <motion.div key={step} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25 }}>
-              {page}
-            </motion.div>
-          </AnimatePresence>
-          <p className="footer-disclaimer">{snap.disclaimer}</p>
-        </>}
+    <AppShell mode={noAi ? "no_llm" : snap?.settings.mode ?? null} onHelp={() => setDialog("help")} menu={[
+      { label: "Settings", onClick: () => setDialog("settings") },
+      { label: "AI log", onClick: () => setDialog("log") },
+      ...(snap?.files ? [{ label: "Start over", onClick: startOver }] : []),
+    ]}>
+      {error && <Failure error={error} onRetry={boot} />}
+      {!snap && !error && <Loading>Opening Round Check…</Loading>}
+      {snap && <>
+        {snap.files && <Stepper current={step} unlocked={unlocked} onGo={go} />}
+        {warnings.length > 0 && <div className="note" role="status"><ul>{warnings.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
+        {aiNotes.length > 0 && noAi && <div className="note" role="status">
+          <p>The AI could not be reached, so we matched text patterns instead. The calculations are the same. Compare each value with its quote.</p>
+          <Details summary="What happened"><ul>{aiNotes.map((n, i) => <li key={i}>{n}</li>)}</ul></Details>
+        </div>}
+        <motion.div key={step} className="page" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>{page}</motion.div>
+        <footer>{snap.disclaimer}</footer>
       </>}
-      <CallLog open={drawer === "log"} usage={snap?.ai_usage ?? null} calls={calls} onClose={close} />
-      {snap && <SettingsDrawer open={drawer === "settings"} settings={snap.settings} onClose={close} onSaved={refresh} />}
+
+      <Dialog open={dialog === "help"} title="How it works" onClose={() => setDialog("")}>
+        {/* the recorded walkthrough in public/demo shows the old flow; it comes back here once re-recorded */}
+        <ol className="guide">{STEPS.map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined}><strong>{s}</strong>{i === step && <span className="muted"> (you are here)</span>}<br />{GUIDE[s]}</li>)}</ol>
+      </Dialog>
+      <Dialog open={dialog === "settings" && !!snap} title="Settings" onClose={() => setDialog("")}>{snap && <SettingsForm settings={snap.settings} onSaved={refresh} />}</Dialog>
+      <Dialog open={dialog === "log"} title="AI log" onClose={() => setDialog("")}>
+        {aiNotes.length > 0 && <ul>{aiNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+        {!usage?.calls ? <p>No AI was used in this session. Values were found by matching text patterns, and every number was calculated by code.</p> : <>
+          <p>{usage.calls} calls, {usage.tokens.toLocaleString("en-US")} tokens, cost €{usage.cost_eur}. Providers: {usage.providers.join(", ")}.</p>
+          {calls.length === 0 && <p className="muted">The list of calls appears after you open your report.</p>}
+          <ul>{calls.map((c, i) => <li key={i}><strong>{c.purpose}</strong>: {c.provider}, {c.model}, {(c.prompt_tokens + c.completion_tokens).toLocaleString("en-US")} tokens, {c.ok ? "answered" : `failed${c.error ? ` (${c.error})` : ""}`}</li>)}</ul></>}
+      </Dialog>
     </AppShell>
   );
 }

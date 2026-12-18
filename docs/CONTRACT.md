@@ -6,7 +6,7 @@ Product: **Round Check**. The founder uploads a term sheet or SAFE, a financial 
 - months of runway the round buys at the model's burn;
 - deck claims that disagree with the model.
 
-Each clause that differs from a public standard is shown with quotes, and the founder picks accept, negotiate or ask a lawyer, with a reason. The product never gives advice.
+Each clause that differs from a public standard is shown with quotes, and the founder picks accept (with a reason), negotiate or ask a lawyer. The product never gives advice.
 
 Python 3.11+. Data shapes live in `roundcheck/types.py`. Do not change them; ask the orchestrator instead.
 
@@ -21,16 +21,16 @@ Python 3.11+. Data shapes live in `roundcheck/types.py`. Do not change them; ask
 | `roundcheck/whatif.py` | what-if agent | `plan(question, instrument, current, use_llm, call_log, **llm_kwargs) -> Plan` (model plans, `verify` checks key, instrument, range and the question's own words, one repair call, regex fallback), `run(scenarios, compute_fn, base, holder, exits) -> list[dict]`, `sensitivity(...)`, `effect_line(row, holder)`. Never computes a number itself |
 | `sample/make_sample.py` | data agent | Builds a synthetic company "Nordlys Robotics SAS" (EUR): `term_sheet.pdf`, `safe.pdf`, `model.xlsx`, `deck.pdf`, `cap_table.csv`, and `gold.json` with planted conflicts and expected maths. Synthetic only; holders are "Founder A", "Founder B", "ESOP", "Angel 1" |
 | `web/backend/` | UI agent | FastAPI API ([web/API.md](../web/API.md)); `flow.py` runs the UI flow below and enforces its gates on the server |
-| `web/frontend/` | UI agent | React + TypeScript (Vite) frontend for the flow below, with an in-app 2-minute demo |
+| `web/frontend/` | UI agent | React + TypeScript (Vite) frontend for the flow below |
 
 UI flow (React app; the steps and gates live in `web/backend/flow.py`):
 0. Choose "Try the sample company" or upload. Optional free keys and a "Local Ollama" mode under Settings.
 1. **Your guesses (locked):** dilution %, payout at a 20M exit, runway months. These are stored before anything is computed.
-2. **Confirm terms:** one card per term, with the quote, page and an editable value. Nothing runs until every term is confirmed.
+2. **Confirm terms:** one card per term, with the quote, page and an editable value. One tick per document covers its clean values; an uncertain or edited term needs its own tick only if the maths or a cost line reads it. Nothing runs before that.
 3. **Reveal:** guess vs maths side by side, ownership before and after, the payout table and chart across exits, runway bought, and the maths steps (`RoundResult.notes`).
-4. **Conflicts:** one card per deck-vs-model conflict. Choose "deck is right" (needs a model cell and reason), "model is right" or "fix both", with a reason. No resolve-all button.
-5. **Clauses:** one card per ClauseDiff that differs from the standard: choose accept, negotiate or ask a lawyer, with a reason (at least 10 characters). Clauses that match the standard get one logged acknowledgement for the whole group.
-6. **Report:** the negotiate list as markdown to download, a decision log as JSON, and the call and token log. "Not legal or financial advice" appears on every screen.
+4. **Conflicts:** one card per deck-vs-model conflict. Choose "deck is right" (needs a model cell and reason), "model is right" or "fix both" (one click, reason optional). No resolve-all button.
+5. **Clauses:** one card per ClauseDiff that differs from the standard: choose accept (reason of at least 10 characters), negotiate or ask a lawyer (one click). Clauses that match the standard are listed for information.
+6. **Report:** open as soon as the reveal has run; steps 4 and 5 are optional and their items are its open points, "not decided yet" until the founder decides. The negotiate list as markdown to download, a decision log as JSON, and the call and token log. "Not legal or financial advice" appears on every screen.
 
 Rules for all builders:
 - No real personal data. No secrets in code.

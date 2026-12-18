@@ -76,6 +76,13 @@ TERM_GROUPS = {
     "Preference": ("liq_pref_multiple", "participating", "participation_cap_multiple"),
     "Governance and rights": ("anti_dilution", "pro_rata", "mfn", "board_seats_investor", "founder_vesting_months"),
 }
+# What the maths (compute) and the clause cost lines read, by instrument: only these block when uncertain.
+# tests/test_api.py changes every other term and checks that no number moves.
+MONEY_KEYS = {
+    "priced": {"instrument", "investment_amount", "pre_money_valuation", "option_pool_post_pct", "liq_pref_multiple",
+               "participating", "anti_dilution"},
+    "safe": {"instrument", "investment_amount", "valuation_cap", "discount"},
+}
 NEEDED = {"priced": ("investment_amount", "pre_money_valuation", "option_pool_post_pct", "liq_pref_multiple"),
           "safe": ("investment_amount", "valuation_cap")}
 CAP_TEMPLATE = ("name,cls,shares,invested,valuation_cap,discount\n"
@@ -132,6 +139,12 @@ def clean(t: Term) -> bool:
     return t.status == "found" and bool(t.quote) and t.value is not None and not low
 
 
+def instrument_of(t: dict) -> str:
+    """The confirmed instrument, or the one the stated terms imply."""
+    return t.get("instrument") or ("safe_post" if t.get("valuation_cap") and not t.get("pre_money_valuation")
+                                   else "priced")
+
+
 def off_by(guess, actual):
     return None if actual is None else abs(guess - actual) / abs(actual) if actual else 0.0
 
@@ -184,16 +197,15 @@ def ollama_running() -> bool:
 
 
 # ---------------------------------------------------------------- built-in measurement
-# (step, event that opens it, event that completes it). Reveal is "complete" when the founder opens the conflicts,
-# so its minutes are reading time; Report is complete when feedback is sent.
+# (step, event that opens it, event that completes it). Reveal is "complete" when the founder first opens the open
+# points (report, conflicts or clauses), so its minutes are reading time; Report is complete when feedback is sent.
 TIMELINE = [("Files", "session_created", "files_read"), ("Your guesses", "guesses_opened", "guesses_locked"),
-            ("Confirm terms", "terms_opened", "terms_confirmed"), ("Reveal", "reveal_opened", "conflicts_opened"),
-            ("Conflicts", "conflicts_opened", "conflicts_done"), ("Clauses", "clauses_opened", "clauses_done"),
-            ("Report", "report_reached", "feedback_sent")]
+            ("Confirm terms", "terms_opened", "terms_confirmed"), ("Reveal", "reveal_opened", "points_opened"),
+            ("Open points", "points_opened", "points_done"), ("Report", "report_reached", "feedback_sent")]
 # what counts as one founder action the server can see
-FOUNDER_ACTIONS = ("guesses_locked", "term_group_ticks", "term_own_ticks", "term_values_edited",
+FOUNDER_ACTIONS = ("guesses_locked", "term_document_ticks", "term_own_ticks", "term_values_edited",
                    "term_marked_not_in_document", "decisions_conflict", "decisions_clause", "decisions_whatif",
-                   "acknowledgements", "whatif_questions", "whatif_runs")
+                   "whatif_questions", "whatif_runs")
 REJECTED = ("validation", "bad_file", "file_too_large", "missing_file")
 
 
@@ -249,9 +261,7 @@ class Session:
 
     def tick(self):
         for event, done in (("files_read", self.docs), ("guesses_locked", self.log.get("guesses")),
-                            ("terms_confirmed", self.confirmed), ("reveal_done", self.result),
-                            ("conflicts_done", self.conflicts is not None and not self.gate(4)),
-                            ("clauses_done", self.clauses is not None and not self.gate(5))):
+                            ("terms_confirmed", self.confirmed), ("reveal_done", self.result), ("points_done", self.all_decided())):
             if done:
                 self.mark(event)
 
@@ -335,15 +345,9 @@ class Session:
         return {
             0: None if self.docs else "Load the sample or read your files first.",
             1: None if self.log.get("guesses") else "Lock your guesses first.",
-            2: None if self.confirmed else "Confirm every term first.",
+            2: None if self.confirmed else "Confirm the terms first.",
             3: None if self.result else "The maths has to run first.",
-            4: None if self.conflicts is not None and len(S.decided(self.log, "conflict")) >= len(self.conflicts)
-            else "Decide every conflict first.",
-            5: None if self.clauses is not None
-            and len(S.decided(self.log, "clause")) >= sum(c.differs for c in self.clauses)
-            and (S.acknowledged(self.log) or all(c.differs for c in self.clauses))
-            else "Decide every differing clause and tick the matching-clauses card first.",
-        }.get(step)
+        }.get(step)  # once the maths has run, conflicts, clauses, what-if and the report are all open
 
     def unlocked_step(self) -> int:
         return next((i for i in range(6) if self.gate(i)), 6)
@@ -539,14 +543,15 @@ class Session:
                 self.safe_doc_terms = self.read_terms(self.docs["safe_pages"], "existing SAFE", SAFE_KEYS)
         docs = []
         for kind, name, terms in self.doc_list():
-            groups = []
+            groups, money = [], self.money_keys(kind, {t.key: t.value for t in terms})
             for gname, keys in TERM_GROUPS.items():
                 cards = [{"key": t.key, "label": TERM_LABELS.get(t.key, t.key), "input": input_kind(t.key),
                           "options": [{"value": v, "label": lb} for v, lb in CHOICE_OPTS[t.key].items()]
                           if t.key in CHOICE_OPTS else None,
                           "value": t.value, "quote": t.quote or "", "page": t.page, "status": t.status,
                           "source": t.source, "source_label": SOURCE_LABELS.get(t.source, t.source),
-                          "group_tick_ok": clean(t), "safe_only": t.key in SAFE_ONLY, "glossary": GLOSSARY.get(t.key)}
+                          "document_tick_ok": clean(t), "moves_numbers": t.key in money,
+                          "safe_only": t.key in SAFE_ONLY, "glossary": GLOSSARY.get(t.key)}
                          for t in terms if t.key in keys]
                 if cards:
                     groups.append({"name": gname, "terms": cards})
@@ -555,45 +560,57 @@ class Session:
         missing = [k for _, _, ts in self.doc_list() for k in self.missing_terms(ts)]
         rows = None
         if self.confirmed:
-            rows = [{"document": name, "key": t.key, "label": TERM_LABELS.get(t.key, t.key), "value": t.value,
-                     "status": t.status, "page": t.page}
-                    for name, ts in self.confirmed_docs() for t in ts]
+            rows = self.term_rows()
         return {"confirmed": bool(self.confirmed), "missing": list(dict.fromkeys(TERM_LABELS.get(k, k) for k in missing)),
                 "documents": docs, "confirmed_terms": rows}
+
+    def term_rows(self) -> list[dict]:
+        return [{k: t[k] for k in ("document", "key", "label", "value", "status", "page", "checked_by")}
+                for t in self.log["terms"]]
+
+    def money_keys(self, kind: str, v: dict) -> set[str]:
+        """Terms of this document that the maths or a clause cost line reads, given its values."""
+        if kind == "safe":  # its instrument is only read for a SAFE holder whose cap the cap table does not give
+            unknown = any(h.cls == "safe" and h.shares <= 0 and h.name not in self.docs["safe_terms"]
+                          for h in self.docs["cap"])
+            return {"valuation_cap", "discount"} | ({"instrument"} if unknown else set())
+        keys = set(MONEY_KEYS["safe" if instrument_of(v).startswith("safe") else "priced"])
+        if not v.get("instrument"):
+            keys |= {"valuation_cap", "pre_money_valuation"}  # they decide which instrument is calculated
+        if v.get("participating") and "participating" in keys:
+            keys.add("participation_cap_multiple")
+        return keys
 
     def confirmed_docs(self) -> list[tuple[str, list[Term]]]:
         f = self.docs["files"]
         return [(f["term"], self.confirmed)] + ([(f["safe"], self.safe_doc_confirmed)] if self.safe_doc_confirmed else [])
 
-    def _review(self, terms: list[Term], sub: dict):
-        """Check one document's submitted ticks: (values {key: (value, absent)}, unchecked labels, group ticks, n/a)."""
-        given = sub.get("values") or {}
-        group_ticks, own = set(sub.get("group_ticks") or []), set(sub.get("own_ticks") or [])
-        values, unchecked, ticks, na = {}, [], {}, set()
-        for gname, keys in TERM_GROUPS.items():
-            grouped = []
-            for t in [t for t in terms if t.key in keys]:
-                found = t.status != "not_found" and bool(t.quote)
-                inp = given.get(t.key)
-                val = coerce_input(t.key, inp["value"]) if inp is not None else t.value
-                absent = bool(inp and inp.get("not_in_document")) and not found
-                if t.key in SAFE_ONLY and not found and values.get("instrument", (None,))[0] == "priced":
-                    values[t.key] = (None, True)  # a SAFE-only term a priced document does not state
-                    na.add(t.key)
-                    continue
-                if clean(t) and _same(val, t.value):
-                    grouped.append(t.key)
-                    values[t.key] = (val, False)
-                    continue
-                values[t.key] = (val, absent)
-                if not (t.key in own and (val is not None or absent)):
-                    unchecked.append(TERM_LABELS.get(t.key, t.key))
-            if grouped:
-                if gname in group_ticks:
-                    ticks[gname] = grouped
-                else:
-                    unchecked += [TERM_LABELS[k] for k in grouped if k not in own]  # API.md rule (b): an own tick is enough
-        return values, unchecked, ticks, na
+    def _review(self, kind: str, terms: list[Term], sub: dict):
+        """Check one document's submitted ticks: (values {key: (value, absent)}, checked_by {key: how}, unchecked labels)."""
+        given, own = sub.get("values") or {}, set(sub.get("own_ticks") or [])
+        values, by, unchecked = {}, {}, []
+        for t in terms:
+            inp = given.get(t.key)
+            val = coerce_input(t.key, inp["value"]) if inp is not None else t.value
+            found = t.status != "not_found" and bool(t.quote)
+            values[t.key] = (val, bool(inp and inp.get("not_in_document")) and not found)
+        v = {k: x[0] for k, x in values.items()}
+        money = self.money_keys(kind, v)
+        for t in terms:
+            val, absent = values[t.key]
+            found, same = t.status != "not_found" and bool(t.quote), _same(val, t.value)
+            if t.key in SAFE_ONLY and not found and v.get("instrument") == "priced":
+                values[t.key] = (None, True)  # a SAFE-only term a priced document does not state
+                by[t.key] = "n/a for a priced round"
+            elif t.key in own and (val is not None or absent):
+                by[t.key] = "own tick"
+            elif clean(t) and same and sub.get("document_tick"):
+                by[t.key] = "document tick"
+            elif t.key in money or (clean(t) and same):
+                unchecked.append(TERM_LABELS.get(t.key, t.key))
+            else:  # moves no number: never blocks, but the report says nobody checked it
+                by[t.key] = S.NOT_CHECKED if same else "typed by the founder"
+        return values, by, unchecked
 
     @step(rejected="term_confirm_rejected")
     def confirm_terms(self, documents: dict) -> dict:
@@ -602,18 +619,20 @@ class Session:
             raise ApiError(409, "already_locked", "Terms are already confirmed.", "Re-open them to change a value.")
         reviews, unchecked = {}, []
         for kind, name, terms in self.doc_list():
-            reviews[kind] = self._review(terms, documents.get(kind) or {})
-            unchecked += [f"{lb} ({name})" for lb in reviews[kind][1]]
+            reviews[kind] = self._review(kind, terms, documents.get(kind) or {})
+            unchecked += [f"{lb} ({name})" for lb in reviews[kind][2]]
         if unchecked:
             total = sum(len(ts) for _, _, ts in self.doc_list())
-            raise bad(f"{total - len(unchecked)} of {total} terms reviewed: tick each group and card first. "
-                      "There is no approve-all.", unchecked=unchecked)
+            raise bad(f"{total - len(unchecked)} of {total} terms reviewed: tick each document's values, and each "
+                      "uncertain term that changes the numbers.", unchecked=unchecked)
 
-        def confirm(terms, values):
+        def confirm(terms, values, by):
             out = []
             for t in terms:
                 val, absent = values[t.key]
-                if absent:
+                if by[t.key] == S.NOT_CHECKED:
+                    out.append(replace(t))  # keeps found / not_found: nobody confirmed it
+                elif absent:
                     out.append(Term(t.key, None, t.quote, t.page, "not_found", "founder"))
                 elif _same(val, t.value):
                     out.append(Term(t.key, val, t.quote, t.page, "confirmed", t.source))
@@ -621,25 +640,21 @@ class Session:
                     out.append(Term(t.key, val, t.quote, t.page, "edited", "founder"))
             return out
 
-        self.confirmed = confirm(self.terms, reviews["term"][0])
-        for kind, r in reviews.items():
-            grouped = {k for ks in r[2].values() for k in ks}
-            self.actions["term_group_ticks"] += len(r[2])
-            self.actions["term_own_ticks"] += sum(k not in grouped and k not in r[3] for k in r[0])
-            self.actions["term_marked_not_in_document"] += sum(absent for k, (_, absent) in r[0].items() if k not in r[3])
-        self.safe_doc_confirmed = confirm(self.safe_doc_terms, reviews["safe"][0]) if "safe" in reviews else None
+        self.confirmed = confirm(self.terms, *reviews["term"][:2])
+        self.safe_doc_confirmed = confirm(self.safe_doc_terms, *reviews["safe"][:2]) if "safe" in reviews else None
+        at, files, ticked = S.now_iso(), self.docs["files"], []
+        for kind, (values, by, _) in reviews.items():
+            keys = [k for k, how in by.items() if how == "document tick"]
+            if keys:
+                ticked.append({"document": files[kind], "terms": keys, "at": at})
+            self.actions["term_own_ticks"] += sum(how == "own tick" for how in by.values())
+            self.actions["term_marked_not_in_document"] += sum(values[k][1] for k, how in by.items() if how == "own tick")
+        self.actions["term_document_ticks"] += len(ticked)
         self.actions["term_values_edited"] += sum(t.status == "edited" for _, ts in self.confirmed_docs() for t in ts)
-        at, files = S.now_iso(), self.docs["files"]
-        names = {"term": files["term"], "safe": files.get("safe")}
-        by = {(names[k], key): "n/a for a priced round" for k, r in reviews.items() for key in r[3]}
-        by.update({(names[k], key): f"group tick: {g}" for k, r in reviews.items() for g, ks in r[2].items()
-                   for key in ks})
-        self.log = {**self.log,
-                    "terms": [{**asdict(t), "document": name, "confirmed_at": at,
-                               "checked_by": by.get((name, t.key), "own tick")}
-                              for name, ts in self.confirmed_docs() for t in ts],
-                    "term_group_ticks": [{"document": names[k], "group": g, "terms": ks, "at": at}
-                                         for k, r in reviews.items() for g, ks in r[2].items()]}
+        self.log = {**self.log, "document_ticks": ticked,
+                    "terms": [{**asdict(t), "label": TERM_LABELS.get(t.key, t.key), "document": name,
+                               "confirmed_at": None if by[t.key] == S.NOT_CHECKED else at, "checked_by": by[t.key]}
+                              for (name, ts), (_, by, _) in zip(self.confirmed_docs(), reviews.values()) for t in ts]}
         return self.terms_view()
 
     def reopen_terms(self) -> dict:
@@ -656,8 +671,7 @@ class Session:
         t = {**{x.key: x.value for x in self.confirmed}, **(over or {})}
         cap, assumptions = list(self.docs["cap"]), []
         amount = _num(t.get("investment_amount"))
-        inst = t.get("instrument") or ("safe_post" if t.get("valuation_cap") and not t.get("pre_money_valuation")
-                                       else "priced")
+        inst = instrument_of(t)
         if not t.get("instrument"):
             assumptions.append(f"No instrument was confirmed; calculated as: {CHOICE_OPTS['instrument'][inst]}.")
 
@@ -819,6 +833,7 @@ class Session:
             "glossary": gloss,
         }
         self.result, self.reveal_view = r, view
+        self.clauses = None  # cost lines compare with this result
         self.log = {**self.log, "maths": {
             "instrument": r["instrument"], "holder": r["holder"], "dilution_pts": r["dilution_pts"],
             "payout_20m": r["payout_20m"], "runway_months": runway, "price_per_share": res.price_per_share,
@@ -829,14 +844,17 @@ class Session:
 
     # ---------------------------------------------------------------- decisions
     def decision_for(self, kind: str, subject: str) -> dict | None:
-        return next((d for d in self.log["decisions"] if d["kind"] == kind and d["subject"] == subject), None)
+        return next((d for d in S.current(self.log) if d["kind"] == kind and d["subject"] == subject), None)
+
+    @staticmethod
+    def choices(kind: str) -> list[dict]:
+        return [{"value": k, "label": v, "reason_required": (kind, k) in S.REASON_REQUIRED,
+                 "cell_required": k == "deck_right"} for k, v in S.CHOICES[kind].items()]
 
     def decide(self, kind: str, subjects: list[str], items: list, subject: str, choice: str, reason: str,
                extra) -> dict:
         if subject not in subjects:
             raise bad(f"There is no item called {subject!r} to decide here.", subjects=subjects)
-        if subject in S.decided(self.log, kind):
-            raise ApiError(409, "already_locked", f"{subject} is already decided.")
         try:
             self.log = S.add_decision(self.log, kind, subject, choice or "", reason, extra(items[subjects.index(subject)]))
         except ValueError as e:
@@ -860,9 +878,17 @@ class Session:
     def conflict_subjects(self) -> list[str]:
         return subjects_for([METRIC_LABELS.get(c.metric, c.metric) for c in self.conflicts])
 
-    @step(opens="conflicts_opened")
+    def all_decided(self) -> bool:
+        return (self.conflicts is not None and self.clauses is not None
+                and len(S.decided(self.log, "conflict")) >= len(self.conflicts)
+                and len(S.decided(self.log, "clause")) >= len(self.differing()))
+
+    @step(opens="points_opened")
     def conflicts_view(self) -> dict:
         self.require(4)
+        return self.conflicts_data()
+
+    def conflicts_data(self) -> dict:
         self.ensure_conflicts()
         subs = self.conflict_subjects()
         items = [{"subject": s, "metric": c.metric, "label": METRIC_LABELS.get(c.metric, c.metric),
@@ -873,7 +899,7 @@ class Session:
                   "decision": self.decision_for("conflict", s)} for s, c in zip(subs, self.conflicts)]
         return {"deck_uploaded": bool(self.docs["deck_pages"]),
                 "not_checked": [METRIC_LABELS.get(m, m) for m in self.unchecked],
-                "choices": [{"value": k, "label": v} for k, v in S.CHOICES["conflict"].items()], "items": items,
+                "choices": self.choices("conflict"), "items": items,
                 "decided": sum(i["decision"] is not None for i in items), "total": len(items)}
 
     @step()
@@ -926,36 +952,25 @@ class Session:
     def differing(self) -> list:
         return [c for c in self.clauses if c.differs]
 
-    @step(opens="clauses_opened")
+    @step(opens="points_opened")
     def clauses_view(self) -> dict:
         self.require(5)
+        return self.clauses_data()
+
+    def clauses_data(self) -> dict:
         self.ensure_clauses()
         diff = self.differing()
         subs = subjects_for([c.clause for c in diff])
-        ack = next((d for d in self.log["decisions"] if d["kind"] == "ack"), None)
         gl = lambda c: GLOSSARY.get(CLAUSE_KEYS.get(c.clause.replace(" (existing SAFE)", "")))  # noqa: E731
         items = [{"subject": s, "clause": c.clause, "standard": c.standard, "standard_source": c.standard_source,
                   "found_quote": c.found_quote or "", "page": c.page, "what_changes": c.what_changes,
                   "cost": c.cost, "cost_20m": self.clause_cost20.get(c.clause) if c.cost else None,
                   "glossary": gl(c), "decision": self.decision_for("clause", s)} for s, c in zip(subs, diff)]
-        return {"choices": [{"value": k, "label": v} for k, v in S.CHOICES["clause"].items()],
+        return {"choices": self.choices("clause"),
                 "matching": [{"clause": c.clause, "page": c.page, "what_changes": c.what_changes, "glossary": gl(c)}
                              for c in self.clauses if not c.differs],
-                "acknowledged_at": ack and ack["at"], "differing": items,
+                "differing": items,
                 "decided": sum(i["decision"] is not None for i in items), "total": len(items)}
-
-    @step()
-    def acknowledge(self) -> dict:
-        self.require(5)
-        self.ensure_clauses()
-        matching = [c.clause for c in self.clauses if not c.differs]
-        if not matching:
-            raise bad("No clause matches the public standard, so there is nothing to acknowledge.")
-        if S.acknowledged(self.log):
-            raise ApiError(409, "already_locked", "The matching clauses are already acknowledged.")
-        self.log = S.acknowledge_matching(self.log, matching)
-        self.actions["acknowledgements"] += 1
-        return self.log["decisions"][-1]
 
     @step()
     def decide_clause(self, subject, choice, reason) -> dict:
@@ -1038,9 +1053,26 @@ class Session:
                           "ownership_delta_pts": r["ownership_delta_pts"]} for r in rows]}
 
     # ---------------------------------------------------------------- step 6: report
+    def open_points(self) -> list[dict]:
+        """Every conflict and differing clause in one list: costed clauses first, by size of the 20M-exit impact."""
+        def points(kind, view, items):
+            return [{"kind": kind, "subject": i["subject"], "impact_20m": i.get("cost_20m"),
+                     "status": "decided" if i["decision"] else "not decided yet", "choices": view["choices"],
+                     "conflict": None, "clause": None, kind: i} for i in items]
+        con, cla = self.conflicts_data(), self.clauses_data()
+        out = points("conflict", con, con["items"]) + points("clause", cla, cla["differing"])
+        return sorted(out, key=lambda p: (p["impact_20m"] is None, -abs(p["impact_20m"] or 0)))
+
+    def export_log(self) -> dict:
+        points = self.open_points()  # first: it may read the deck and add to the log
+        return {**self.log, "open_points": [{k: p[k] for k in ("kind", "subject", "impact_20m", "status")}
+                                            for p in points]}
+
     @step(opens="report_reached")
     def report(self) -> dict:
         self.require(6)
+        points = self.open_points()
+        self.mark("points_opened")
         self.mark("report_reached")  # before measured() below, so the first report already has founder_minutes
         m, g = self.log.get("maths") or {}, self.log["guesses"]
         differing = [c.clause for c in self.clauses or [] if c.differs]
@@ -1057,23 +1089,25 @@ class Session:
                         "example_note": EXAMPLE_NOTE if g.get("example_values") else None},
             "guess_gaps": [{**r, "main_driver": drivers.get(k)}
                            for r, k in zip(rows, ("dilution_pts", "payout_20m", "runway_months"))],
+            "open_points": points,
+            "unchecked_terms": [t for t in self.term_rows() if t["checked_by"] == S.NOT_CHECKED],
             "decisions": [{"type": d["Type"], "item": d["Item"], "choice": d["Your choice"], "reason": d["Reason"],
                            "at": d["At (UTC)"]} for d in S.decisions_table(self.log)],
-            "negotiate_markdown": S.negotiate_markdown(self.log),
+            "negotiate_markdown": S.negotiate_markdown(self.export_log()),
             "ai_calls": [asdict(c) for c in self.calls],
-            "decision_count": len(self.log["decisions"]),
+            "decision_count": len(S.current(self.log)),
             "measured": self.measured(),
             "feedback": self.feedback,
         }
 
     def negotiate_md(self) -> str:
         self.require(6)
-        return S.negotiate_markdown(self.log)
+        return S.negotiate_markdown(self.export_log())
 
     def log_json(self) -> str:
         self.require(6)
         self.mark("report_reached")
-        return S.to_json({**self.log, "measured": self.measured(), "feedback": self.feedback,
+        return S.to_json({**self.export_log(), "measured": self.measured(), "feedback": self.feedback,
                           "ai_calls": [asdict(c) for c in self.calls], "notices": self.notices,
                           "disclaimer": FOOTER, "exported_at": S.now_iso()})
 

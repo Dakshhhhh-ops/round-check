@@ -158,11 +158,6 @@ def get_clauses(sid: str):
     return run(sid, lambda s: s.clauses_view())
 
 
-@app.post("/api/sessions/{sid}/clauses/acknowledge", response_model=M.Decision, status_code=201)
-def acknowledge(sid: str):
-    return run(sid, lambda s: s.acknowledge())
-
-
 @app.post("/api/sessions/{sid}/clauses/decide", response_model=M.Decision, status_code=201)
 def decide_clause(sid: str, body: M.ClauseDecide):
     return run(sid, lambda s: s.decide_clause(body.subject, body.choice, body.reason))

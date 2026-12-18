@@ -4,7 +4,7 @@ The task: a founder checks a seed round before replying to the investor. This pa
 
 ## (a) Measured: app compute and founder action count, not human time
 
-Measured on the React + FastAPI app on 18 Dec 2026 (Windows 11 laptop, Intel 12-thread CPU, Python 3.14.3, Microsoft Edge), sample company, No-LLM mode. Result file: [eval/results_app_run_2026-12-18.json](../eval/results_app_run_2026-12-18.json).
+Measured on the React + FastAPI app on 18 Dec 2026, before the flow redesign (Windows 11 laptop, Intel 12-thread CPU, Python 3.14.3, Microsoft Edge), sample company, No-LLM mode. Result file: [eval/results_app_run_2026-12-18_before_redesign.json](../eval/results_app_run_2026-12-18_before_redesign.json).
 
 ```
 python scripts/time_app_run.py --runs 5 --ui
@@ -28,7 +28,20 @@ python scripts/time_app_run.py --runs 5 --ui
 
 Totals for the 5 runs: 4.686 s (the first run includes imports and warm-up), 1.030, 1.622, 1.001, 1.758 s. These times depend on machine load. An earlier trial the same day gave a 0.321 s median, so treat this as "about 1-2 s" and not as a precise figure.
 
-**2. Founder actions in the browser.** A Playwright script opens the built React app in Edge and goes from "Try the sample company" to the report. On the way it confirms every term, decides every conflict and differing clause with a reason, and acknowledges the matching clauses. It counts every click and every field typed. A field counts as one action however long the text is.
+**2. Founder actions in the browser, before the redesign.** The counts and step times on this page were taken on 18 Dec 2026, before the flow was redesigned to put friction only where money or uncertainty is. They describe the old flow.
+
+**After the redesign** (same script rules, same laptop, same day, `eval/results_app_run_2026-12-18.json`):
+
+| Run | Actions to the full report | Actions with all 9 open points decided |
+|---|---|---|
+| Keeps the example guesses | **8** | **17** |
+| Types its own three guesses | **11** | **20** |
+
+The 8 are: try the sample, lock the guesses, 3 confirms on unclear terms that change the numbers, 1 tick per document (2), and See my report. The script picks a one-click option for each open point; accepting a non-standard clause or siding with the deck also needs a typed reason. App compute in that run: median 0.391 s over 5 runs (0.312 to 1.531 s). The compute table above is from the earlier run; times depend on machine load.
+
+**The old flow, for comparison:**
+
+A Playwright script opened the built React app in Edge and went from "Try the sample company" to the report. On the way it confirmed every term, decided every conflict and differing clause with a reason, and acknowledged the matching clauses. It counted every click and every field typed. A field counts as one action however long the text is.
 
 | Run | Clicks | Fields typed | Actions |
 |---|---|---|---|
@@ -50,11 +63,11 @@ The server's own count for the same runs (the new `measured` block in the report
 - 5 conflict decisions and 4 clause decisions.
 - 1 acknowledgement.
 
-So the UI asks for 17 term clicks where the server's minimum is 11. That gap is a UI cost, not a gate.
+So the old UI asked for 17 term clicks where the server's minimum was 11. That gap is a UI cost, not a gate.
 
 The server's step timers saw the script reach the report in 0.2 minutes. That is the script's speed, not a founder's. The same timers will record real founders in the study (part c).
 
-**Not comparable with the old count.** The Streamlit app, now removed, was counted as 45 actions on 18 Dec 2026 with a different rule. That rule left out "Next" clicks and counted clean terms as 4 group ticks, where the React app shows one Confirm button per term card. The 53 above counts every click in the React app. It is the new baseline, not a regression measured like for like.
+**Not comparable with the old count.** The Streamlit app, now removed, was counted as 45 actions on 18 Dec 2026 with a different rule. That rule left out "Next" clicks and counted clean terms as 4 group ticks, where the React app shows one Confirm button per term card. The 53 above counts every click in the React app. It is the count before the redesign, not a regression measured like for like.
 
 What the script does not measure: reading the quotes, thinking about a conflict, or writing a real reason. The script picks the same option for every item and types a 41-character reason. Founder time stays **not yet measured (n=0)**.
 
@@ -76,14 +89,14 @@ Inputs: a term sheet (3 pages), an existing SAFE (1 page), a financial model (XL
 | 8 | Term sheet vs standard | Find a public standard for each clause, note each difference, and re-run steps 3-5 with the standard term to see what the difference costs. | 10 clauses compared; 3 differing clauses re-priced at 5 exits each |
 | 9 | Write it up | What to negotiate, what to ask a lawyer, what to fix in the deck or model. | 1 document |
 
-With Round Check, the app does steps 1-8. The founder still does the parts that need judgment: lock 3 guesses, check every extracted term against its quote, decide each conflict and each differing clause with a reason, acknowledge the matching clauses once, and download the report.
+With Round Check, the app does steps 1-8. The founder still does the parts that need judgment: lock 3 guesses, compare each document's values with their quotes, tick each uncertain term that moves a number, decide the open points (a reason is required only to accept a non-standard clause or to say the deck is right), and download the report.
 
 ## (c) Human study protocol: not yet run, n=0
 
 - **People:** 3 participants who have read a term sheet before but have not seen the sample.
 - **Material:** the sample pack in `sample/`, the same for everyone.
 - **Manual run:** spreadsheet software and a PDF reader, no AI tools, steps 1-9 above, timed with a stopwatch from opening the files to a finished write-up.
-- **Agent run:** the same person on a different day, using Round Check on the sample, from "Try the sample company" to downloading the report. Reading cards and writing reasons count.
+- **Agent run:** the same person on a different day, using Round Check on the sample, from "Try the sample company" to downloading the report. Reading cards and deciding the open points count.
 - **Order:** at least one participant does the agent run first, to limit learning effects.
 - **Scoring:** against `sample/gold.json`: planted conflicts found (out of 5), false conflicts, and maths answers within 1 % of gold (out of 8).
 

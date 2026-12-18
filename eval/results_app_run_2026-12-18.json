@@ -11,24 +11,22 @@
   "api": {
     "runs": 5,
     "median_seconds_per_step": {
-      "files (parse the 5 sample files)": 0.765,
-      "guesses": 0.032,
-      "terms (extract)": 0.092,
-      "terms (confirm)": 0.035,
-      "reveal (round maths, waterfall, drivers)": 0.046,
-      "conflicts (read deck, reconcile)": 0.046,
-      "conflicts (decide)": 0.068,
-      "clauses (compare, cost lines)": 0.016,
-      "clauses (decide)": 0.09,
-      "report (summary, markdown, log)": 0.023
+      "files (parse the 5 sample files)": 0.247,
+      "guesses": 0.013,
+      "terms (extract)": 0.025,
+      "terms (confirm)": 0.008,
+      "reveal (round maths, waterfall, drivers)": 0.008,
+      "report (read deck, reconcile, clause costs, markdown)": 0.012,
+      "open points (decide)": 0.053,
+      "log.json": 0.007
     },
-    "median_total_seconds": 1.622,
+    "median_total_seconds": 0.391,
     "total_seconds_each_run": [
-      4.686,
-      1.03,
-      1.622,
-      1.001,
-      1.758
+      1.531,
+      0.391,
+      0.432,
+      0.312,
+      0.353
     ],
     "note": "in-process FastAPI TestClient, No-LLM mode, sample company; the first run includes imports and warm-up. App compute only: no network, no browser, no person."
   },
@@ -37,72 +35,67 @@
     "runs": [
       {
         "keep_example_guesses": true,
-        "clicks": 44,
-        "fields_typed": 9,
-        "characters_typed": 351,
-        "actions": 53,
-        "script_seconds": 21.1,
+        "actions_to_report": 8,
+        "open_points_at_report": 9,
+        "actions_all_decided": 17,
+        "clicks": 17,
+        "fields_typed": 0,
+        "characters_typed": 0,
+        "script_seconds_to_report": 6.2,
         "server_measured": {
           "clock": "server time, UTC",
-          "started_at": "2026-12-17T22:31:28+00:00",
-          "report_reached_at": "2026-12-17T22:31:39+00:00",
-          "founder_minutes": 0.2,
+          "started_at": "2026-12-17T23:50:26+00:00",
+          "report_reached_at": "2026-12-17T23:50:29+00:00",
+          "founder_minutes": 0.05,
           "steps": [
             {
               "step": "Files",
-              "opened_at": "2026-12-17T22:31:21+00:00",
-              "completed_at": "2026-12-17T22:31:28+00:00",
-              "minutes": 0.12
-            },
-            {
-              "step": "Your guesses",
-              "opened_at": "2026-12-17T22:31:28+00:00",
-              "completed_at": "2026-12-17T22:31:28+00:00",
-              "minutes": 0.01
-            },
-            {
-              "step": "Confirm terms",
-              "opened_at": "2026-12-17T22:31:29+00:00",
-              "completed_at": "2026-12-17T22:31:32+00:00",
-              "minutes": 0.05
-            },
-            {
-              "step": "Reveal",
-              "opened_at": "2026-12-17T22:31:33+00:00",
-              "completed_at": "2026-12-17T22:31:33+00:00",
-              "minutes": 0.01
-            },
-            {
-              "step": "Conflicts",
-              "opened_at": "2026-12-17T22:31:33+00:00",
-              "completed_at": "2026-12-17T22:31:36+00:00",
-              "minutes": 0.05
-            },
-            {
-              "step": "Clauses",
-              "opened_at": "2026-12-17T22:31:37+00:00",
-              "completed_at": "2026-12-17T22:31:39+00:00",
+              "opened_at": "2026-12-17T23:50:23+00:00",
+              "completed_at": "2026-12-17T23:50:26+00:00",
               "minutes": 0.04
             },
             {
+              "step": "Your guesses",
+              "opened_at": "2026-12-17T23:50:26+00:00",
+              "completed_at": "2026-12-17T23:50:26+00:00",
+              "minutes": 0.0
+            },
+            {
+              "step": "Confirm terms",
+              "opened_at": "2026-12-17T23:50:26+00:00",
+              "completed_at": "2026-12-17T23:50:29+00:00",
+              "minutes": 0.04
+            },
+            {
+              "step": "Reveal",
+              "opened_at": "2026-12-17T23:50:29+00:00",
+              "completed_at": "2026-12-17T23:50:29+00:00",
+              "minutes": 0.01
+            },
+            {
+              "step": "Open points",
+              "opened_at": "2026-12-17T23:50:29+00:00",
+              "completed_at": "2026-12-17T23:50:30+00:00",
+              "minutes": 0.02
+            },
+            {
               "step": "Report",
-              "opened_at": "2026-12-17T22:31:39+00:00",
+              "opened_at": "2026-12-17T23:50:29+00:00",
               "completed_at": null,
               "minutes": null
             }
           ],
           "actions": {
-            "acknowledgements": 1,
             "decisions_clause": 4,
             "decisions_conflict": 5,
             "guesses_locked": 1,
             "reveal_runs": 1,
-            "term_group_ticks": 4,
+            "term_document_ticks": 2,
             "term_marked_not_in_document": 0,
-            "term_own_ticks": 7,
+            "term_own_ticks": 3,
             "term_values_edited": 0
           },
-          "founder_actions": 22,
+          "founder_actions": 15,
           "mode": "no_llm",
           "source": "sample company",
           "ai_calls": 0,
@@ -111,72 +104,67 @@
       },
       {
         "keep_example_guesses": false,
-        "clicks": 44,
-        "fields_typed": 12,
-        "characters_typed": 361,
-        "actions": 56,
-        "script_seconds": 14.5,
+        "actions_to_report": 11,
+        "open_points_at_report": 9,
+        "actions_all_decided": 20,
+        "clicks": 17,
+        "fields_typed": 3,
+        "characters_typed": 10,
+        "script_seconds_to_report": 6.8,
         "server_measured": {
           "clock": "server time, UTC",
-          "started_at": "2026-12-17T22:33:32+00:00",
-          "report_reached_at": "2026-12-17T22:33:44+00:00",
-          "founder_minutes": 0.2,
+          "started_at": "2026-12-17T23:51:16+00:00",
+          "report_reached_at": "2026-12-17T23:51:20+00:00",
+          "founder_minutes": 0.05,
           "steps": [
             {
               "step": "Files",
-              "opened_at": "2026-12-17T22:33:30+00:00",
-              "completed_at": "2026-12-17T22:33:32+00:00",
-              "minutes": 0.03
+              "opened_at": "2026-12-17T23:51:13+00:00",
+              "completed_at": "2026-12-17T23:51:16+00:00",
+              "minutes": 0.05
             },
             {
               "step": "Your guesses",
-              "opened_at": "2026-12-17T22:33:33+00:00",
-              "completed_at": "2026-12-17T22:33:33+00:00",
+              "opened_at": "2026-12-17T23:51:16+00:00",
+              "completed_at": "2026-12-17T23:51:17+00:00",
               "minutes": 0.01
             },
             {
               "step": "Confirm terms",
-              "opened_at": "2026-12-17T22:33:33+00:00",
-              "completed_at": "2026-12-17T22:33:36+00:00",
-              "minutes": 0.05
-            },
-            {
-              "step": "Reveal",
-              "opened_at": "2026-12-17T22:33:37+00:00",
-              "completed_at": "2026-12-17T22:33:37+00:00",
-              "minutes": 0.01
-            },
-            {
-              "step": "Conflicts",
-              "opened_at": "2026-12-17T22:33:37+00:00",
-              "completed_at": "2026-12-17T22:33:41+00:00",
-              "minutes": 0.06
-            },
-            {
-              "step": "Clauses",
-              "opened_at": "2026-12-17T22:33:41+00:00",
-              "completed_at": "2026-12-17T22:33:44+00:00",
+              "opened_at": "2026-12-17T23:51:17+00:00",
+              "completed_at": "2026-12-17T23:51:19+00:00",
               "minutes": 0.04
             },
             {
+              "step": "Reveal",
+              "opened_at": "2026-12-17T23:51:19+00:00",
+              "completed_at": "2026-12-17T23:51:20+00:00",
+              "minutes": 0.01
+            },
+            {
+              "step": "Open points",
+              "opened_at": "2026-12-17T23:51:20+00:00",
+              "completed_at": "2026-12-17T23:51:21+00:00",
+              "minutes": 0.02
+            },
+            {
               "step": "Report",
-              "opened_at": "2026-12-17T22:33:44+00:00",
+              "opened_at": "2026-12-17T23:51:20+00:00",
               "completed_at": null,
               "minutes": null
             }
           ],
           "actions": {
-            "acknowledgements": 1,
             "decisions_clause": 4,
             "decisions_conflict": 5,
             "guesses_locked": 1,
             "reveal_runs": 1,
-            "term_group_ticks": 4,
+            "term_document_ticks": 2,
             "term_marked_not_in_document": 0,
-            "term_own_ticks": 7,
+            "term_own_ticks": 3,
             "term_values_edited": 0
           },
-          "founder_actions": 22,
+          "founder_actions": 15,
           "mode": "no_llm",
           "source": "sample company",
           "ai_calls": 0,
@@ -184,6 +172,6 @@
         }
       }
     ],
-    "note": "actions = clicks + fields typed (a field counts once however many characters go in). The script picks the same option for every item and writes a 41-character reason; a founder reads, thinks and types more. Opening the 2-minute demo and the what-if panel are optional and not counted. server_measured times this script, not a person."
+    "note": "actions = clicks + fields typed (a field counts once however many characters go in). The script picks the same one-click option for every open point; a founder reads, thinks and may write reasons. Opening the 2-minute demo and the what-if panel are optional and not counted. server_measured times this script, not a person."
   }
 }

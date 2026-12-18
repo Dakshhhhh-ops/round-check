@@ -4,8 +4,7 @@ import { Button } from "./Button";
 export function ErrorBanner({ message, nextStep, action, onAction }: { message: string; nextStep: string; action?: string; onAction?: () => void }) {
   return (
     <div className="error-banner" role="alert">
-      <span className="icon" aria-hidden>!</span>
-      <div><p><strong>{message}</strong></p><p className="muted">{nextStep}</p></div>
+      <p><strong>{message}</strong> {nextStep}</p>
       {action && onAction && <Button variant="secondary" onClick={onAction}>{action}</Button>}
     </div>
   );

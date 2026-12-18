@@ -4,6 +4,7 @@ export type Mode = "no_llm" | "hosted" | "local";
 export type DocKind = "term" | "safe";
 export type TermValue = boolean | number | string | null;
 export type Option = { value: boolean | string; label: string };
+export type Choice = { value: string; label: string; reason_required: boolean; cell_required: boolean };
 
 export type FilesSummary = {
   source: "sample company" | "your files";
@@ -32,15 +33,16 @@ export type TermStatus = "found" | "not_found" | "confirmed" | "edited";
 export type TermCard = {
   key: string; label: string; input: "choice" | "bool" | "int" | "pct" | "mult" | "money"; options?: Option[] | null;
   value: TermValue; quote: string; page: number | null; status: TermStatus; source: "llm" | "regex" | "founder";
-  source_label: string; group_tick_ok: boolean; safe_only: boolean; glossary?: string | null;
+  source_label: string; document_tick_ok: boolean; moves_numbers: boolean; safe_only: boolean; glossary?: string | null;
 };
 export type TermDocument = { doc: DocKind; filename: string; title: string; groups: { name: string; terms: TermCard[] }[] };
 export type TermsView = {
   confirmed: boolean; missing: string[]; documents: TermDocument[];
-  confirmed_terms?: { document: string; key: string; label: string; value: TermValue; status: TermStatus; page: number | null }[] | null;
+  confirmed_terms?: ConfirmedTerm[] | null;
 };
+export type ConfirmedTerm = { document: string; key: string; label: string; value: TermValue; status: TermStatus; page: number | null; checked_by: string };
 export type TermInput = { value: TermValue; not_in_document?: boolean };
-export type TermsConfirm = { documents: Partial<Record<DocKind, { values: Record<string, TermInput>; group_ticks: string[]; own_ticks: string[] }>> };
+export type TermsConfirm = { documents: Partial<Record<DocKind, { values: Record<string, TermInput>; document_tick: boolean; own_ticks: string[] }>> };
 
 export type Gap = {
   metric: "dilution_pts" | "payout_20m" | "runway_months"; label: string; unit: "pts" | "EUR" | "months";
@@ -57,23 +59,23 @@ export type RevealResponse = {
   price_per_share: number | null; new_pool_shares: number; notes: string[]; modelling_choices: string; glossary: Record<string, string>;
 };
 
-export type Decision = { kind: "conflict" | "clause" | "whatif" | "ack"; subject: string; choice?: string | null; choice_label?: string | null; reason?: string | null; at: string };
+export type Decision = { kind: "conflict" | "clause" | "whatif"; subject: string; choice?: string | null; choice_label?: string | null; reason?: string | null; at: string };
 export type ConflictItem = {
   subject: string; metric: string; label: string; severity: "high" | "medium" | "low"; severity_label: string;
   deck_value: number | null; deck_quote: string; deck_page: number | null; model_value: number | null; model_cell: string;
   explanation: string; context: string; basis_differs: boolean; decision: Decision | null;
 };
-export type ConflictsView = { deck_uploaded: boolean; not_checked: string[]; choices: Option[]; items: ConflictItem[]; decided: number; total: number };
-export type ConflictDecide = { subject: string; choice: "deck_right" | "model_right" | "fix_both"; reason: string; model_cell_to_fix?: string | null };
+export type ConflictsView = { deck_uploaded: boolean; not_checked: string[]; choices: Choice[]; items: ConflictItem[]; decided: number; total: number };
+export type ConflictDecide = { subject: string; choice: "deck_right" | "model_right" | "fix_both"; reason?: string; model_cell_to_fix?: string | null };
 export type DifferingClause = {
   subject: string; clause: string; standard: string; standard_source: string; found_quote: string; page: number | null;
   what_changes: string; cost: string; cost_20m: number | null; glossary?: string | null; decision: Decision | null;
 };
 export type ClausesView = {
-  choices: Option[]; matching: { clause: string; page: number | null; what_changes: string; glossary?: string | null }[];
-  acknowledged_at: string | null; differing: DifferingClause[]; decided: number; total: number;
+  choices: Choice[]; matching: { clause: string; page: number | null; what_changes: string; glossary?: string | null }[];
+  differing: DifferingClause[]; decided: number; total: number;
 };
-export type ClauseDecide = { subject: string; choice: "accept" | "negotiate" | "ask_lawyer"; reason: string };
+export type ClauseDecide = { subject: string; choice: "accept" | "negotiate" | "ask_lawyer"; reason?: string };
 
 export type WhatIfPlan = {
   plan_id: number; source: "llm" | "llm+repair" | "regex"; source_label: string;
@@ -86,7 +88,7 @@ export type WhatIfRow = {
 };
 export type WhatIfResults = { holder: string; base_ownership: number; exits: number[]; rows: WhatIfRow[] };
 export type WhatIfState = { plan: WhatIfPlan | null; results: WhatIfResults | null };
-export type WhatIfDecide = { subject: string; choice: "propose" | "keep_in_mind"; reason: string };
+export type WhatIfDecide = { subject: string; choice: "propose" | "keep_in_mind"; reason?: string };
 export type SensitivityView = { holder: string; exit: number; rows: { name: string; payout_delta: number; ownership_delta_pts: number }[] };
 
 export type AiCall = { provider: string; model: string; purpose: string; prompt_tokens: number; completion_tokens: number; ok: boolean; error: string };
@@ -97,8 +99,26 @@ export type ReportView = {
     standard_terms_delta_20m: number | null; costed_clauses: number; not_costed: string[]; example_note: string | null;
   };
   guess_gaps: { metric: string; unit: string; guess: number | null; maths: number | null; gap: number | null; gap_rel: number | null; main_driver?: string | null }[];
+  open_points: OpenPoint[]; unchecked_terms: ConfirmedTerm[];
   decisions: { type: "Deck vs model" | "Clause"; item: string; choice: string; reason: string; at: string }[];
   negotiate_markdown: string; ai_calls: AiCall[]; decision_count: number;
+  measured: Measured; feedback?: Feedback | null;
+};
+export type Measured = {
+  clock: string; started_at: string | null; report_reached_at: string | null; founder_minutes: number | null;
+  steps: { step: string; opened_at: string | null; completed_at: string | null; minutes: number | null }[];
+  actions: Record<string, number>; founder_actions: number; mode: Mode; source: string | null; ai_calls: number; note: string;
+};
+export type FeedbackIn = {
+  manual_minutes_estimate: number | null; changed_a_decision: "yes" | "no" | "not_sure";
+  would_pay_eur_per_round: number | null; role: "founder" | "ex_founder" | "student" | "other"; comment: string;
+};
+export type Feedback = FeedbackIn & { submitted_at: string };
+
+/** One deck-vs-model conflict or one clause that differs from the standard; exactly one of the two is set, by kind. */
+export type OpenPoint = {
+  kind: "conflict" | "clause"; subject: string; impact_20m: number | null; status: "decided" | "not decided yet";
+  choices: Choice[]; conflict: ConflictItem | null; clause: DifferingClause | null;
 };
 
 /** Every failure the founder sees: a plain message plus what to do next. */
@@ -154,7 +174,6 @@ export const api = {
   conflicts: () => request<ConflictsView>("GET", s("/conflicts")),
   decideConflict: (d: ConflictDecide) => request<Decision>("POST", s("/conflicts/decide"), d),
   clauses: () => request<ClausesView>("GET", s("/clauses")),
-  acknowledge: () => request<Decision>("POST", s("/clauses/acknowledge")),
   decideClause: (d: ClauseDecide) => request<Decision>("POST", s("/clauses/decide"), d),
   whatif: () => request<WhatIfState>("GET", s("/whatif")),
   plan: (question: string) => request<WhatIfPlan>("POST", s("/whatif/plan"), { question }),
@@ -162,5 +181,6 @@ export const api = {
   decideWhatIf: (d: WhatIfDecide) => request<Decision>("POST", s("/whatif/decide"), d),
   sensitivity: () => request<SensitivityView>("GET", s("/whatif/sensitivity")),
   report: () => request<ReportView>("GET", s("/report")),
+  feedback: (f: FeedbackIn) => request<Feedback>("POST", s("/feedback"), f),
   downloadUrl: (name: "negotiate.md" | "log.json") => `/api${s(`/report/${name}`)}`,
 };
