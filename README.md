@@ -133,15 +133,20 @@ python scripts/eval_heldout.py --set 4 --regex   # test set 4 without AI
 ## Architecture
 
 ```mermaid
-flowchart LR
-    D[Term sheet, SAFE, deck] --> I[Cut text aimed at an AI] --> X[Read terms and claims<br/>AI or patterns]
+flowchart TD
+    D[Term sheet, SAFE, deck] --> I[Cut text aimed at an AI]
+    I --> X[Read terms and claims<br/>AI or patterns]
     X --> V{Quote on the page?<br/>Value in the quote?}
-    V -- no, once --> X
-    V -- yes --> F[/Founder checks/]
-    S[Model and cap table] --> M
+    V -- no, asked once more --> X
+    V -- yes --> F[/Founder checks the terms/]
+    S[Financial model, cap table] --> M
     F --> M[Round maths<br/>plain Python]
     M --> R[Reveal and report]
-    R --> Q[/Founder asks what if/] --> P[Plan changes<br/>AI or patterns] --> C{Code checks<br/>each change} --> Y[/Founder confirms/] --> M
+    R --> Q[/Founder asks what if/]
+    Q --> P[Plan term changes<br/>AI or patterns]
+    P --> C{Code checks<br/>each change}
+    C --> Y[/Founder confirms/]
+    Y --> M
 ```
 
 | Folder | What it holds |
