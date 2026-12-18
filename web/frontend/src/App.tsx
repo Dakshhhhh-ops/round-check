@@ -22,6 +22,9 @@ const go = (i: number) => { focusNext.current = true; location.hash = `/step/${i
 // the server counts 7 steps; once the maths has run (4 and up) everything left is on the report
 const unlockedOf = (s: Snapshot | null) => Math.min(s?.unlocked_step ?? 0, STEPS.length - 1);
 
+// the sample never changes, so the server keeps the AI's answer for it (never for uploaded files)
+const providerName = (p: string) => (p === "cache" ? "saved AI answer for the sample" : p);
+
 // which AI provider failed and what took over: one plain sentence, the rest one click away
 const isProviderNote = (n: string) => /^AI reading of /.test(n) || /^Reading the .*; used (the next provider|pattern matching)\.$/.test(n);
 
@@ -105,9 +108,9 @@ export function App() {
       <Dialog open={dialog === "log"} title="AI log" onClose={() => setDialog("")}>
         {aiNotes.length > 0 && <ul>{aiNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
         {!usage?.calls ? <p>No AI was used in this session. Values were found by matching text patterns, and every number was calculated by code.</p> : <>
-          <p>{usage.calls} calls, {usage.tokens.toLocaleString("en-US")} tokens, cost €{usage.cost_eur}. Providers: {usage.providers.join(", ")}.</p>
+          <p>{usage.calls} calls, {usage.tokens.toLocaleString("en-US")} tokens, cost €{usage.cost_eur}. Providers: {usage.providers.map(providerName).join(", ")}.</p>
           {calls.length === 0 && <p className="muted">The list of calls appears after you open your report.</p>}
-          <ul>{calls.map((c, i) => <li key={i}><strong>{c.purpose}</strong>: {c.provider}, {c.model}, {(c.prompt_tokens + c.completion_tokens).toLocaleString("en-US")} tokens, {c.ok ? "answered" : `failed${c.error ? ` (${c.error})` : ""}`}</li>)}</ul></>}
+          <ul>{calls.map((c, i) => <li key={i}><strong>{c.purpose}</strong>: {providerName(c.provider)}, {c.model}, {(c.prompt_tokens + c.completion_tokens).toLocaleString("en-US")} tokens, {c.ok ? "answered" : `failed${c.error ? ` (${c.error})` : ""}`}</li>)}</ul></>}
       </Dialog>
     </AppShell>
   );

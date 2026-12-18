@@ -5,6 +5,7 @@ import { api, type OpenPoint, type Snapshot, type TermsView } from "../api";
 import { Dialog } from "../components/Dialog";
 import { HowItWorks } from "../components/HowItWorks";
 import { OpenPoints } from "../pages/OpenPoints";
+import { RevealPage } from "../pages/RevealPage";
 import { TermsPage } from "../pages/TermsPage";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -86,4 +87,16 @@ test("How it works opens with the video first, and keeps the steps when the file
   fireEvent.error(video);
   expect(container.querySelector("video")).toBeNull();
   expect(container.querySelectorAll(".guide li")).toHaveLength(5);
+});
+
+test("the report button waits until the server has unlocked the report", async () => {
+  // on a slow connection a click before that was silently thrown back to the reveal
+  vi.spyOn(api, "reveal").mockResolvedValue({ holder: "Founder A", far_count: 0, gaps: [], ownership: [], waterfall: { exits: [], rows: [] }, runway: { cells: [], missing: [], months: 12, cash: 1, monthly_burn: 1, amount: 1, new_money_months: 1 }, price_per_share: 1, new_pool_shares: 0, notes: [], assumptions: [], modelling_choices: "", glossary: {} } as never);
+  let unlock = () => {};
+  render(<RevealPage snap={{} as Snapshot} refresh={() => new Promise<void>((r) => { unlock = r; })} go={vi.fn()} />);
+  await waitFor(() => expect(api.reveal).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(screen.queryByRole("button", { name: "See my report" })).toBeNull();
+  unlock();
+  expect(await screen.findByRole("button", { name: "See my report" })).toBeTruthy();
 });

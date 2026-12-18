@@ -439,6 +439,9 @@ class Session:
         if not self.docs or not self.use_llm():
             return
         d, kw = self.docs, self.llm_kwargs()
+        if d["source"] == "sample company" and not kw["local_only"]:
+            kw["use_cache"] = True  # made-up, never changes: one AI answer serves every visitor and spares the free
+            # quota (one sample run uses about a minute of Groq's). Uploaded documents are never cached.
         todo = {"term": ("term sheet", extract.extract_terms, d["term_pages"], self.terms),
                 "safe": ("existing SAFE", extract.extract_terms, d["safe_pages"], self.terms),
                 "deck": ("deck", extract.extract_claims, d["deck_pages"], self.claims)}

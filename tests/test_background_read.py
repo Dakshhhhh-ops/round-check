@@ -235,3 +235,20 @@ def test_call_list_stops_before_the_next_provider_call(monkeypatch):
     with pytest.raises(flow.Stopped):
         llm.chat_json("s", "u", "{}", "p", api_keys={"groq": "a", "gemini": "b"}, call_log=calls)
     assert len(posts) == 1
+
+
+def test_only_the_sample_reuses_ai_answers(ai, monkeypatch):
+    seen = []
+    monkeypatch.setattr(flow, "Read", lambda what, fn, **kw: seen.append((what, kw.get("use_cache"))) or REAL_READ(what, fn, **kw))
+    start()
+    assert seen and all(c is True for _, c in seen)
+    seen.clear()
+    files = {k: (n, (flow.SAMPLE / n).read_bytes()) for k, n in
+             (("term", "term_sheet.pdf"), ("model", "model.xlsx"), ("cap", "cap_table.csv"), ("deck", "deck.pdf"))}
+    sid = client.post("/api/sessions").json()["session_id"]
+    r = api("POST", sid, "/files", files=files)
+    assert r.status_code == 200, r.text
+    assert seen and all(c is None for _, c in seen)  # a founder's own documents are never written to disk
+
+
+REAL_READ = flow.Read

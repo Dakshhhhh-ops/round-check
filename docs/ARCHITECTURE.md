@@ -108,7 +108,7 @@ If any key is flagged, one more call is sent (purpose `follow-up`, logged as its
 
 `extract.expected_missing(terms, instrument)` returns the normally-stated keys that are still missing after all of this, so the term-confirm step can tell the founder to check them.
 
-**Cache policy.** The on-disk answer cache is off by default, because a cached answer is document text written to disk. It is on only with `use_cache=True` or `ROUNDCHECK_CACHE=1` (the eval scripts' `--cache` flag). `ROUNDCHECK_NO_CACHE=1` always turns it off. Entries go to `ROUNDCHECK_CACHE_DIR`, default `<tmp>/roundcheck-llm-cache`. A test checks that a default `chat_json` call writes no file.
+**Cache policy.** The on-disk answer cache is off by default, because a cached answer is document text written to disk. It is on only with `use_cache=True` or `ROUNDCHECK_CACHE=1` (the eval scripts' `--cache` flag). The app sets `use_cache=True` only for the documents of the made-up sample company in hosted mode. `ROUNDCHECK_NO_CACHE=1` always turns it off. Entries go to `ROUNDCHECK_CACHE_DIR`, default `<tmp>/roundcheck-llm-cache`. A test checks that a default `chat_json` call writes no file.
 
 **Regex fallback** (`extract.py`). If `LLMUnavailable` is raised, or the LLM leaves a term out, regex patterns fill the gap. Regex terms carry `source="regex"` and their own verbatim quote. That quote is the whole line holding the match, cut to its sentence, so the founder can see context such as "not applicable" next to "MFN". It is still a slice of the page text.
 

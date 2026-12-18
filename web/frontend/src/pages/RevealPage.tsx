@@ -18,7 +18,8 @@ export function RevealPage({ refresh, go }: PageProps) {
 
   const run = async (body: RevealRequest = {}) => {
     setBusy(true); setError(null);
-    try { setData(await api.reveal(body)); await refresh(); } catch (e) { setError(asApiError(e)); } finally { setBusy(false); }
+    // refresh first: the report is open only once the snapshot says so, and its button must not show before that
+    try { const r = await api.reveal(body); await refresh(); setData(r); } catch (e) { setError(asApiError(e)); } finally { setBusy(false); }
   };
   // there is no GET: posting re-runs the same maths on the confirmed terms, instantly
   useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps

@@ -10,7 +10,7 @@ from web.backend import flow  # noqa: E402
 
 
 @pytest.fixture
-def net(monkeypatch):
+def net(monkeypatch, tmp_path):
     """Hosted keys are set and Ollama can be stopped; every outgoing AI request is recorded, none is sent."""
     state = {"up": True, "urls": []}
 
@@ -20,6 +20,7 @@ def net(monkeypatch):
 
     for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.setenv(k, "fake-key")
+    monkeypatch.setenv("ROUNDCHECK_CACHE_DIR", str(tmp_path))  # an empty cache, not this laptop's
     monkeypatch.setattr(flow, "ollama_running", lambda: state["up"])
     monkeypatch.setattr(llm, "ollama_up", lambda: state["up"])
     monkeypatch.setattr(llm.requests, "post", post)
