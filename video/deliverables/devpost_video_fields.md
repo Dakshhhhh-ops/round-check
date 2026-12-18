@@ -4,7 +4,7 @@ Check the live form before pasting; field names vary. Times come from `video/v2/
 
 ## Video demo link
 
-[demo video - link after upload]
+https://youtu.be/CWByKFqcFWA
 
 (Public or unlisted YouTube link, under 3:00: RULES.md row 1. The film runs 2:52.)
 

@@ -11,7 +11,7 @@ Round Check reads a founder's term sheet, financial model, pitch deck and cap ta
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-555)
 ![Cost per run: EUR 0](https://img.shields.io/badge/cost_per_run-EUR_0-2e7d4f)
 
-[**Try the live app**](https://round-check.onrender.com) · Demo video: [demo video - link after upload] · [Architecture](docs/ARCHITECTURE.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Evaluation](docs/EVAL_HELDOUT.md)
+[**Try the live app**](https://round-check.onrender.com) · Demo video: [watch on YouTube](https://youtu.be/CWByKFqcFWA) · [Architecture](docs/ARCHITECTURE.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Evaluation](docs/EVAL_HELDOUT.md)
 
 ![The report on the sample company: unusual clauses cost the founder €693,758 at a €20 million sale](docs/img/report.png)
 

@@ -15,7 +15,7 @@
 ## Links
 
 <!-- OWNER: replace the two placeholders below before submitting. -->
-- Demo video: [demo video - link after upload] (2:52)
+- Demo video: [watch on YouTube](https://youtu.be/CWByKFqcFWA) (2:52)
 - Live app: [round-check.onrender.com](https://round-check.onrender.com) (steps in [docs/DEPLOY.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/DEPLOY.md)). No key needed: "Try the sample company" works in No-LLM mode.
 - Repo: https://github.com/Dakshhhhh-ops/round-check
 - Architecture diagram: [docs/ARCHITECTURE.md](https://github.com/Dakshhhhh-ops/round-check/blob/main/docs/ARCHITECTURE.md)

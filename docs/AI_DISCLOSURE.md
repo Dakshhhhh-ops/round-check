@@ -76,3 +76,5 @@ Notes on these numbers:
 ## AI-assisted building
 
 The code and the docs of this project were written with the help of Claude Code (Anthropic, paid subscription), used as a development tool. Claude is not part of the product: no Anthropic model is called at runtime, and no paid model of any kind is used when Round Check runs. The team reviewed, ran and tested the code, and made the product decisions. Claude Code also wrote the synthetic test documents (held-out set 5 was written by a separate agent that had not read the extraction code) and collected the past cases and studies in [HUMAN_JUDGMENT.md](HUMAN_JUDGMENT.md).
+
+The narration of the demo film is an AI voice, generated locally with Chatterbox TTS (open source, MIT). It is not used by the app.
