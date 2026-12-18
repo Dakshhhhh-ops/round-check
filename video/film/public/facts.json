@@ -42,8 +42,7 @@
     {
      "name": "1x non-participating?",
      "changes": [
-      "Participating preferred: no",
-      "Participation cap: none (uncapped)",
+      "No participation",
       "Liquidation preference: 1x"
      ],
      "payout_20m": 7371177,
@@ -56,7 +55,7 @@
    "question": "drop the board seat and pool is ten percent",
    "source": "regex",
    "problems": [
-    "No term change found in the question. Try: 'participation capped at 2x', 'pool 8%', 'pre-money 12M' or '1x non-participating'."
+    "No term change found in the question. Try: 'participation capped at 2x', 'pool 8%', 'pre-money 12M' or '1x non-participating'. Or give a goal: 'at least 7.5M for me at a 20M sale'."
    ],
    "scenarios": []
   }
@@ -101,18 +100,18 @@
   "claims_gold": 10
  },
  "heldout2_hosted": {
-  "file": "eval/results_heldout2_hosted_2026-12-18_after2.json",
-  "measured_at": "2026-12-18T00:36:22",
-  "terms_correct": 39,
+  "file": "eval/results_heldout2_hosted_2026-12-18_120b.json",
+  "measured_at": "2026-12-18T18:43:16",
+  "terms_correct": 38,
   "terms_gold": 44,
-  "terms_recall": 0.886,
-  "terms_precision": 0.951,
-  "claims_correct": 7,
+  "terms_recall": 0.864,
+  "terms_precision": 0.95,
+  "claims_correct": 10,
   "claims_gold": 10,
-  "calls": 21,
-  "repair_calls": 3,
-  "tokens": 26160,
-  "rejected": 6
+  "calls": 15,
+  "repair_calls": 5,
+  "tokens": 21424,
+  "rejected": 8
  },
  "heldout3_regex": {
   "file": "eval/results_heldout3_regex_2026-12-18_after2.json",
@@ -125,42 +124,66 @@
   "claims_gold": 5
  },
  "heldout3_hosted": {
-  "file": "eval/results_heldout3_hosted_2026-12-18_after2.json",
-  "measured_at": "2026-12-18T00:26:43",
-  "terms_correct": 45,
+  "file": "eval/results_heldout3_hosted_2026-12-18_120b.json",
+  "measured_at": "2026-12-18T18:44:30",
+  "terms_correct": 46,
   "terms_gold": 48,
-  "terms_recall": 0.938,
+  "terms_recall": 0.958,
   "terms_precision": 1.0,
   "claims_correct": 5,
   "claims_gold": 5,
-  "calls": 11,
+  "calls": 15,
   "repair_calls": 4,
-  "tokens": 39313,
-  "rejected": 4
+  "tokens": 18836,
+  "rejected": 3
  },
  "heldout4_regex": {
-  "file": "eval/results_heldout4_regex_2026-12-18_after2.json",
-  "measured_at": "2026-12-18T00:08:15",
-  "terms_correct": 20,
+  "file": "eval/results_heldout4_regex_2026-12-18_clauses.json",
+  "measured_at": "2026-12-18T17:22:23",
+  "terms_correct": 21,
   "terms_gold": 47,
-  "terms_recall": 0.426,
-  "terms_precision": 0.87,
+  "terms_recall": 0.447,
+  "terms_precision": 0.913,
   "claims_correct": 3,
   "claims_gold": 6
  },
  "heldout4_hosted": {
-  "file": "eval/results_heldout4_hosted_2026-12-18_after2.json",
-  "measured_at": "2026-12-18T00:14:13",
+  "file": "eval/results_heldout4_hosted_2026-12-18_repeat3.json",
+  "measured_at": "2026-12-18T17:22:08",
   "terms_correct": 40,
   "terms_gold": 47,
   "terms_recall": 0.851,
-  "terms_precision": 0.93,
+  "terms_precision": 0.976,
   "claims_correct": 6,
   "claims_gold": 6,
-  "calls": 12,
-  "repair_calls": 5,
-  "tokens": 31081,
-  "rejected": 9
+  "calls": 11,
+  "repair_calls": 3,
+  "tokens": 16842,
+  "rejected": 3
+ },
+ "heldout5_regex": {
+  "file": "eval/results_heldout5_regex_2026-12-18_after.json",
+  "measured_at": "2026-12-18T18:49:48",
+  "terms_correct": 20,
+  "terms_gold": 60,
+  "terms_recall": 0.333,
+  "terms_precision": 0.952,
+  "claims_correct": 4,
+  "claims_gold": 7
+ },
+ "heldout5_hosted": {
+  "file": "eval/results_heldout5_hosted_2026-12-18_after.json",
+  "measured_at": "2026-12-18T18:49:46",
+  "terms_correct": 55,
+  "terms_gold": 60,
+  "terms_recall": 0.917,
+  "terms_precision": 0.982,
+  "claims_correct": 7,
+  "claims_gold": 7,
+  "calls": 20,
+  "repair_calls": 8,
+  "tokens": 32568,
+  "rejected": 18
  },
  "sample_hosted": {
   "file": "eval/results_sample_hosted_2026-12-18_workers2.json",
@@ -174,7 +197,7 @@
  },
  "sample_regex": {
   "file": "eval/results_sample_regex_2026-12-18.json",
-  "measured_at": "2026-12-18T01:14:39",
+  "measured_at": "2026-12-18T19:00:15",
   "conflicts_found": 5,
   "conflicts_planted": 5,
   "terms_correct": 17,
@@ -199,6 +222,7 @@
   "runway_months": 18.0,
   "source": "video/capture.py GUESSES"
  },
+ "goal_payout": 7300000.0,
  "actions": {
   "example_guesses": 8,
   "own_guesses": 11,

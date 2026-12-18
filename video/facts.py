@@ -89,7 +89,9 @@ def main() -> None:
                      ("heldout3_regex", "results_heldout3_regex_*.json"),
                      ("heldout3_hosted", "results_heldout3_hosted_*.json"),
                      ("heldout4_regex", "results_heldout4_regex_*.json"),
-                     ("heldout4_hosted", "results_heldout4_hosted_*.json"),  # the only set no rule was fitted to (EVAL_HELDOUT.md)
+                     ("heldout4_hosted", "results_heldout4_hosted_*.json"),
+                     ("heldout5_regex", "results_heldout5_regex_*_after.json"),  # set 5: what the film says (EVAL_HELDOUT.md)
+                     ("heldout5_hosted", "results_heldout5_hosted_*_after.json"),
                      ("sample_hosted", "results_sample_hosted_*.json"),
                      ("sample_regex", "results_sample_regex_*.json")):
         p = newest(pat)
@@ -132,6 +134,7 @@ def main() -> None:
     cap = (ROOT / "video" / "capture.py").read_text(encoding="utf-8")
     g = dict(re.findall(r'\("(\w+)", "(\d+)"\)', cap.split("GUESSES = ", 1)[1].split("]", 1)[0]))
     out["guesses"] = {k: float(g[k]) for k in ("dilution_pts", "payout_20m", "runway_months")} | {"source": "video/capture.py GUESSES"}
+    out["goal_payout"] = float(re.search(r'GOAL_Q = "I want at least €([\d.]+)M', cap).group(1)) * 1e6
     # Founder actions to the full report, from docs/TIME_SAVED.md (a): scripted count on the sample, not people.
     ts = (ROOT / "docs" / "TIME_SAVED.md").read_text(encoding="utf-8")
     out["actions"] = {"example_guesses": int(re.search(r"\| Keeps the example guesses \| \*\*(\d+)\*\* \| \*\*\d+", ts).group(1)),
@@ -139,8 +142,8 @@ def main() -> None:
                       "source": "docs/TIME_SAVED.md"}
     # Trados, quoted from README "The problem" (source: CRV, liquidation preference).
     rd = (ROOT / "README.md").read_text(encoding="utf-8")
-    m = re.search(r"Trados sold for \$(\d+(?:\.\d+)?) million\. The preferred holders had a \$([\d.]+) million "
-                  r"preference and took \$([\d.]+) million, and common holders got nothing", rd)
+    m = re.search(r"Trados sold for \$(\d+(?:\.\d+)?) million\. (?:The|Its) preferred holders had a \$([\d.]+) million "
+                  r"preference and took \$([\d.]+) million(?:, and c|\. C)ommon holders got nothing", rd)
     if m:
         out["trados"] = {"sale_usd": float(m.group(1)) * 1e6, "preference_usd": float(m.group(2)) * 1e6,
                          "preferred_took_usd": float(m.group(3)) * 1e6, "common_usd": 0,

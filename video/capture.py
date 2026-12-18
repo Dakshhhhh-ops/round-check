@@ -5,6 +5,8 @@ Run from the round-check/ folder (the React app must be built: web/frontend/dist
     python video/capture.py --take offers     # only the sale-price slider on the report, AI off
     python video/capture.py --take whatif     # what-if agent, AI off
     python video/capture.py --take whatif --ai  # same, free AI model on (needs a free key in the environment; one call)
+    python video/capture.py --take goal --url https://round-check.onrender.com  # the goal agent on the live site; the
+                                              # example goal is answered there from a saved free-model answer (no quota)
     python video/capture.py --take phone      # the report at 375 px
 Then copy the takes into the film and rebuild (full chain: video/REBUILD.md).
 
@@ -45,6 +47,7 @@ URL = f"http://127.0.0.1:{PORT}"
 FRAME_W, FRAME_H = 1920, 1200  # film/src/v2/FootageFrame.tsx expects this
 DEFAULT_CHROME = "C:/Users/daksh/AppData/Local/ms-playwright/chromium-1259/chrome-win64/chrome.exe"
 WHATIF_Q = "What if participation is capped at 2x, or 1x non-participating?"
+GOAL_Q = "I want at least €7.3M if we sell for €20M, and the investor won't move on the valuation."  # the app's "Example goal"
 GUESSES = [("dilution_pts", "8"), ("payout_20m", "7500000"), ("runway_months", "18")]
 KEYS = ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY")
 
@@ -156,8 +159,10 @@ def run(page, mark, take, ai):
     page.add_style_tag(content=CLEAN_CSS)
     page.wait_for_timeout(900)
     quiet = page.locator(".quiet-line")
-    assert "Reading with free AI models" in quiet.inner_text() if ai else "Reading without AI" in quiet.inner_text(), quiet.inner_text()
-    if ai:  # the documents are read without AI (repeatable, no quota); only the what-if question goes to the model
+    assert take == "goal" or ("Reading with free AI models" if ai else "Reading without AI") in quiet.inner_text(), quiet.inner_text()
+    if take == "goal":
+        pass  # the live site as it opens
+    elif ai:  # the documents are read without AI (repeatable, no quota); only the what-if question goes to the model
         set_mode(page, btn, "Without AI")
     mark("files", h1, page.locator(".start"))
     page.wait_for_timeout(2500)
@@ -177,6 +182,9 @@ def run(page, mark, take, ai):
     mark("guesses_lock", page.locator("#runway_months"), page.locator(".action"))
     page.wait_for_timeout(400)
     click(btn("Lock my guesses"), 0)
+    if take == "goal":
+        goal(page, mark, btn, click, type_into, show, park)
+        return
 
     page.locator("ul.eye li").first.wait_for(timeout=60000)
     page.wait_for_timeout(900)
@@ -341,6 +349,53 @@ def set_mode(page, btn, label):
     page.wait_for_timeout(600)
 
 
+def goal(page, mark, btn, click, type_into, show, park):
+    page.wait_for_timeout(1500)
+    for _ in range(30):  # confirm the terms; the film never shows these seconds
+        if page.locator('[data-page="report"]').count():
+            break
+        page.locator('[data-flow]:visible:not([disabled]):not([data-flow="choice"])').first.click(timeout=40000)
+        page.wait_for_timeout(700)
+    h, q, plan = page.locator("#whatif"), page.locator("#wi-q"), page.locator("section[aria-labelledby=whatif] .plan")
+    h.wait_for(timeout=60000)
+    page.wait_for_timeout(1500)
+    show(h, block="start")
+    mark("goal", h, page.locator("form.form").filter(has=q))
+    page.wait_for_timeout(1200)
+    type_into(q, GOAL_Q, delay=40)
+    mark("goal_typed", h, page.locator("form.form").filter(has=q))
+    page.wait_for_timeout(1500)
+    click(btn("Ask"), 0)
+    yes = btn("Yes, find a way")
+    yes.wait_for(timeout=90000)
+    page.wait_for_timeout(500)
+    show(plan)
+    mark("goal_confirm", plan)
+    page.wait_for_timeout(3000)
+    mark("goal_yes", plan)
+    click(yes, 0)
+    page.get_by_text("to reach your goal").first.wait_for(timeout=120000)
+    page.wait_for_timeout(400)
+    show(plan, block="start")
+    mark("goal_found", plan)
+    page.wait_for_timeout(3000)
+    d = plan.locator("details")
+    click(d.locator("summary"), 600)
+    show(plan, block="start")
+    text = plan.inner_text()
+    print(text)
+    for x in (" ways to reach your goal", "€7,300,000", "No participation: €7,371,177", "Participation cap: 2x: €7,371,177", "What the agent tried"):
+        assert x in text, f"the app no longer shows {x}"
+    mark("goal_result", plan.locator("h3"), plan.locator("ul").first)
+    mark("goal_trace", d)
+    mark("goal_card", plan)
+    page.wait_for_timeout(9000)
+    show(d, block="end")
+    mark("goal_trace_low", d)
+    page.wait_for_timeout(6000)
+    mark("end")
+
+
 def whatif(page, mark, ai, btn, click, type_into, show):
     if ai:
         set_mode(page, btn, "Free AI models")
@@ -382,10 +437,13 @@ MARKS: list[dict] = []
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--headed", action="store_true")
-    ap.add_argument("--take", choices=["main", "offers", "whatif", "phone"], default="main")
+    ap.add_argument("--take", choices=["main", "offers", "whatif", "phone", "goal"], default="main")
     ap.add_argument("--ai", action="store_true", help="free AI model on for the what-if question")
+    ap.add_argument("--url", help="record this running site instead of starting a local server")
     ap.add_argument("--out", help="file stem in video/raw (default <take>_take)")
     a = ap.parse_args()
+    global URL
+    URL = a.url or URL
     a.out = a.out or f"{a.take}_take"
     # the phone window is padded onto the app's own page colour so every take is 1920x1200
     view = {"width": 375, "height": 640} if a.take == "phone" else {"width": 1120, "height": 700}
@@ -406,7 +464,7 @@ def main():
         for _ in range(max(0, k)):
             enc.stdin.write(pipe["last"])
         pipe["n"] += max(0, k)
-    proc = start_server(a.ai)
+    proc = None if a.url else start_server(a.ai)
     marks = MARKS
     try:
         with sync_playwright() as p:

@@ -147,7 +147,7 @@
     {
      "word": "locked.",
      "t": 42.16,
-     "end": 42.58
+     "end": 42.56
     }
    ]
   },
@@ -233,29 +233,29 @@
    "voice": true,
    "lines": [
     {
-     "id": "b10a",
+     "id": "g10a",
      "start": 79.467,
-     "end": 82.851,
-     "caption": "Then the real question. What if I push back?"
+     "end": 83.895,
+     "caption": "Then the real question. How do I get €7.3M?"
     },
     {
-     "id": "c10b",
-     "start": 83.652,
-     "end": 90.428,
-     "caption": "Here a free AI model turns her words into scenarios. She confirms them."
+     "id": "g10b",
+     "start": 84.446,
+     "end": 89.366,
+     "caption": "She confirms the goal. The agent tries changes and learns from the results."
     },
     {
-     "id": "c10c",
-     "start": 91.003,
-     "end": 93.576,
-     "caption": "Only then does code calculate."
+     "id": "g10c",
+     "start": 89.861,
+     "end": 93.586,
+     "caption": "Code calculates each one, and keeps the smallest asks."
     }
    ],
    "key_words": [
     {
-     "word": "What if",
-     "t": 81.52,
-     "end": 81.78
+     "word": "€7.3M?",
+     "t": 81.88,
+     "end": 83.54
     }
    ]
   },
@@ -282,7 +282,7 @@
     {
      "word": "€20M",
      "t": 94.86,
-     "end": 95.78
+     "end": 95.76
     },
     {
      "word": "2x",
@@ -291,13 +291,13 @@
     },
     {
      "word": "€694k",
-     "t": 98.24,
-     "end": 100.38
+     "t": 98.26,
+     "end": 100.36
     },
     {
      "word": "€10M,",
      "t": 102.6,
-     "end": 103.9
+     "end": 103.88
     },
     {
      "word": "nothing.",
@@ -392,7 +392,7 @@
     {
      "word": "nothing",
      "t": 143.28,
-     "end": 143.82
+     "end": 143.84
     }
    ]
   },
@@ -403,50 +403,50 @@
    "voice": true,
    "lines": [
     {
-     "id": "c13a",
+     "id": "g13a",
      "start": 145.667,
-     "end": 151.248,
-     "caption": "On held-out documents, regex alone got 20 of 47 terms right."
+     "end": 150.821,
+     "caption": "On new test documents, regex alone got 20 of 60 terms right."
     },
     {
-     "id": "c13b",
-     "start": 152.206,
-     "end": 154.865,
-     "caption": "A free model with the checks got 40."
+     "id": "g13b",
+     "start": 151.879,
+     "end": 154.794,
+     "caption": "A free model with the checks got 55."
     },
     {
-     "id": "c13c",
-     "start": 155.446,
-     "end": 159.705,
-     "caption": "It still misses about one in 7, so compare the quotes."
+     "id": "g13c",
+     "start": 155.476,
+     "end": 159.585,
+     "caption": "It still misses about one in 12, so compare the quotes."
     },
     {
      "id": "c13d",
-     "start": 160.41,
-     "end": 163.09,
+     "start": 160.39,
+     "end": 163.07,
      "caption": "Time saved? Not measured yet."
     }
    ],
    "key_words": [
     {
      "word": "20",
-     "t": 149.04,
-     "end": 149.46
+     "t": 148.72,
+     "end": 149.2
     },
     {
-     "word": "47",
-     "t": 149.62,
-     "end": 150.06
+     "word": "60",
+     "t": 149.42,
+     "end": 149.82
     },
     {
-     "word": "40.",
-     "t": 154.22,
-     "end": 154.68
+     "word": "55.",
+     "t": 153.78,
+     "end": 154.4
     },
     {
-     "word": "7,",
-     "t": 157.24,
-     "end": 157.66
+     "word": "12,",
+     "t": 157.46,
+     "end": 157.88
     }
    ]
   },

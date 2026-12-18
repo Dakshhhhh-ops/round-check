@@ -15,9 +15,9 @@ Then the reveal: her guesses against the maths.
 For each gap, code names the term that caused most of it.
 Unusual clauses cost her €693,758.
 Eleven actions got her here.
-Then the real question. What if I push back?
-Here a free AI model turns her words into scenarios. She confirms them.
-Only then does code calculate.
+Then the real question. How do I get €7.3M?
+She confirms the goal. The agent tries changes and learns from the results.
+Code calculates each one, and keeps the smallest asks.
 At a €20M sale, a 2x cap is worth €694k to her.
 At €10M, it's worth nothing.
 Nine open points, biggest cost first. Most take one click.
@@ -28,9 +28,9 @@ It works on her phone too.
 Under the hood, free models only read and plan.
 Code checks every quote, asks once for anything missing, and runs the maths.
 She makes every call. And it costs nothing to run.
-On held-out documents, regex alone got 20 of 47 terms right.
-A free model with the checks got 40.
-It still misses about one in 7, so compare the quotes.
+On new test documents, regex alone got 20 of 60 terms right.
+A free model with the checks got 55.
+It still misses about one in 12, so compare the quotes.
 Time saved? Not measured yet.
 €6.68M.
 Now she knows what she takes home, before she signs.

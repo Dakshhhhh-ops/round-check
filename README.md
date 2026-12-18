@@ -64,7 +64,7 @@ On the sample, capping the investor's participation at 2x is worth €693,758 to
 3. The agent learns from them and tries again, for at most four rounds.
 4. Code cuts each ask to the smallest one that still works. If raising less is part of it, you also see how many months of runway that costs.
 
-![The goal agent found three ways to reach the goal and lists the two steps it took](docs/img/goal.png)
+![The goal agent found two ways to reach the goal and lists the two steps it took](docs/img/goal.png)
 
 You see every step it took. When nothing reaches the goal, it says so and shows the closest result. Without AI, a fixed search does the same job.
 

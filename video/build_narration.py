@@ -53,8 +53,8 @@ def times(x: float) -> tuple[str, str]:
 
 def main() -> None:
     f = json.loads((V / "film" / "public" / "facts.json").read_text(encoding="utf-8"))
-    s, ho = f["sample"], f["heldout4_hosted"]
-    ho_r = f["heldout4_regex"]
+    s, ho = f["sample"], f["heldout5_hosted"]
+    ho_r = f["heldout5_regex"]
     sc = f["whatif"][0]["scenarios"]
     cap = next(c for c in sc[0]["changes"] if c.startswith("Participation cap:"))
     v: dict[str, str] = {}
@@ -63,6 +63,7 @@ def main() -> None:
     v["payout_20m_cap"], v["payout_20m_say"] = money(s["payout_20m"])
     v["arr_deck_cap"], v["arr_deck_say"] = money(s["arr_deck"])
     v["arr_model_cap"], v["arr_model_say"] = money(s["arr_model"])
+    v["goal_cap"], v["goal_say"] = money(f["goal_payout"])
     v["trados_sale_cap"], v["trados_sale_say"] = money(f["trados"]["sale_usd"], "$", "dollars")
     v["cap_cap"], v["cap_say"] = times(float(re.search(r"([\d.]+)x", cap).group(1)))
     v["cap_say"] = v["cap_say"].replace(" times", "-times")  # "a two-times cap"

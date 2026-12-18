@@ -9,7 +9,8 @@ refuses to run if that port is taken. Run captures and the voice step one at a t
 python video/capture.py --take main                             # the 5 steps, AI off
 python video/capture.py --take phone                            # the report at 375 px, AI off
 python video/capture.py --take whatif --ai --out whatif_ai_take # only the what-if question uses a free AI model (needs a key)
-for t in main phone whatif_ai; do cp video/raw/${t}_take.{mp4,events.json} video/film/public/captures/; done
+python video/capture.py --take goal --url https://round-check.onrender.com  # the goal scene (1:19), on the live site
+for t in main phone whatif_ai goal; do cp video/raw/${t}_take.{mp4,events.json} video/film/public/captures/; done
 
 # 2. only if the words change: numbers, narration, voice, captions, timing
 cd video
@@ -49,7 +50,7 @@ so headings and numbers are not cropped. If a beat is missing in a take, the fil
 | 0:43 terms | same sheet, pulls back | margin bar, outline, dimmed surroundings, the tick itself |
 | 1:00 reveal | same sheet, pulls back | none, then dimmed surroundings |
 | 1:09 cost | same sheet | one figure card: her actions, 11 |
-| 1:19 what-if | same sheet | typing, margin bar, pointer, dimmed surroundings |
+| 1:19 goal agent | same sheet | typing, pointer, dimmed surroundings, margin bar |
 | 1:34 slider | same sheet, pulls back | the drag itself, then a close view of the two rows |
 | 1:48 decisions | same sheet | outline, pointer, margin bar, dimmed surroundings |
 | 2:02 the list | same sheet | none |
@@ -59,3 +60,7 @@ so headings and numbers are not cropped. If a beat is missing in a take, the fil
 | 2:44 ending | red-pen rule | guess struck out, end card |
 
 Whooshes: four in the whole film (0:17, 0:29, 2:10, 2:44). Two stamps, one quieter. One bell.
+
+`final_goal.mp4` (18 Dec, evening) is `final.mp4` with the goal scene and the set 5 results. Only frames 2297-3078 and 4165-5150
+were rendered again (`remotion render ... --muted --frames=a-b`, cut at keyframes) and joined without re-encoding the rest.
+The files from before are in `old/pre_goal/`.

@@ -131,25 +131,27 @@
  },
  {
   "scene": "B10",
-  "id": "b10a",
-  "caption": "Then the real question. What if I push back?",
+  "id": "g10a",
+  "caption": "Then the real question. How do I get €7.3M?",
   "exaggeration": 0.45,
-  "cfg": 0.2
+  "cfg": 0.2,
+  "spoken": "Then the real question. How do I get seven point three million euros?"
  },
  {
   "scene": "B10",
-  "id": "c10b",
-  "caption": "Here a free AI model turns her words into scenarios. She confirms them.",
+  "id": "g10b",
+  "caption": "She confirms the goal. The agent tries changes and learns from the results.",
   "exaggeration": 0.4,
   "cfg": 0.2,
-  "spoken": "Here, a free A I model turns her words into scenarios. She confirms them."
+  "pauseBefore": -0.25
  },
  {
   "scene": "B10",
-  "id": "c10c",
-  "caption": "Only then does code calculate.",
+  "id": "g10c",
+  "caption": "Code calculates each one, and keeps the smallest asks.",
   "exaggeration": 0.4,
-  "cfg": 0.2
+  "cfg": 0.2,
+  "pauseBefore": -0.08
  },
  {
   "scene": "B10S",
@@ -226,35 +228,37 @@
  },
  {
   "scene": "B13",
-  "id": "c13a",
-  "caption": "On held-out documents, regex alone got 20 of 47 terms right.",
+  "id": "g13a",
+  "caption": "On new test documents, regex alone got 20 of 60 terms right.",
   "exaggeration": 0.35,
   "cfg": 0.15,
-  "spoken": "On held-out documents, rejex alone got twenty of forty-seven terms right."
+  "spoken": "On new test documents, rejex alone got twenty of sixty terms right."
  },
  {
   "scene": "B13",
-  "id": "c13b",
-  "caption": "A free model with the checks got 40.",
+  "id": "g13b",
+  "caption": "A free model with the checks got 55.",
   "exaggeration": 0.35,
   "cfg": 0.15,
-  "spoken": "A free model with the checks got forty.",
-  "pauseBefore": 0.3
+  "spoken": "A free model with the checks got fifty-five.",
+  "pauseBefore": 0.4
  },
  {
   "scene": "B13",
-  "id": "c13c",
-  "caption": "It still misses about one in 7, so compare the quotes.",
+  "id": "g13c",
+  "caption": "It still misses about one in 12, so compare the quotes.",
   "exaggeration": 0.35,
   "cfg": 0.15,
-  "spoken": "It still misses about one in seven, so compare the quotes."
+  "spoken": "It still misses about one in twelve, so compare the quotes.",
+  "pauseBefore": 0.1
  },
  {
   "scene": "B13",
   "id": "c13d",
   "caption": "Time saved? Not measured yet.",
   "exaggeration": 0.35,
-  "cfg": 0.15
+  "cfg": 0.15,
+  "pauseBefore": 0.1
  },
  {
   "scene": "B15",

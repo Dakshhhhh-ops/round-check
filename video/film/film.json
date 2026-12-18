@@ -238,32 +238,38 @@
     "B10"
    ],
    "type": "footage",
-   "take": "whatif_ai_take",
+   "take": "goal_take",
    "out": "stay",
    "what": "S10",
-   "provenance": "live app · free AI model on · made-up company",
+   "provenance": "live app · free AI model, saved answer · made-up company",
    "focus": [
     {
-     "beat": "whatif",
-     "lead": 0.2,
-     "rate": 2
+     "beat": "goal",
+     "lead": -1.6,
+     "rate": 1.05
     },
     {
-     "beat": "whatif_plan",
-     "word": "turns",
-     "lead": 0.2,
-     "mark": "bar"
-    },
-    {
-     "beat": "whatif_yes",
+     "beat": "goal_yes",
      "word": "confirms",
-     "lead": 0
+     "lead": 0.8
     },
     {
-     "beat": "whatif_results",
+     "beat": "goal_trace",
+     "word": "tries",
      "lead": 0,
-     "word": "calculate",
      "mark": "spot"
+    },
+    {
+     "beat": "goal_result",
+     "word": "each",
+     "lead": 0,
+     "mark": "bar",
+     "box": {
+      "x": 178,
+      "y": 68,
+      "w": 1563,
+      "h": 400
+     }
     }
    ]
   },
@@ -440,19 +446,19 @@
      "label": "Regex only",
      "sub": "no model",
      "sets": [
-      "heldout4_regex"
+      "heldout5_regex"
      ]
     },
     {
      "label": "Free model + checks",
      "sub": "quotes verified",
      "sets": [
-      "heldout4_hosted"
+      "heldout5_hosted"
      ],
      "word": "model"
     }
    ],
-   "footnote": "one cell = one term in the answer key · held-out set 4, made-up documents · one free hosted run"
+   "footnote": "one cell = one term in the answer key · held-out set 5, made-up documents · one free hosted run, 18 Dec"
   },
   {
    "id": "S15",

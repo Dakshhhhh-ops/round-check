@@ -225,25 +225,25 @@
    "caption": "Eleven actions got her here."
   },
   {
-   "id": "b10a",
+   "id": "g10a",
    "scene": "B10",
    "start": 79.467,
-   "end": 82.851,
-   "caption": "Then the real question. What if I push back?"
+   "end": 83.895,
+   "caption": "Then the real question. How do I get \u20ac7.3M?"
   },
   {
-   "id": "c10b",
+   "id": "g10b",
    "scene": "B10",
-   "start": 83.652,
-   "end": 90.428,
-   "caption": "Here a free AI model turns her words into scenarios. She confirms them."
+   "start": 84.446,
+   "end": 89.366,
+   "caption": "She confirms the goal. The agent tries changes and learns from the results."
   },
   {
-   "id": "c10c",
+   "id": "g10c",
    "scene": "B10",
-   "start": 91.003,
-   "end": 93.576,
-   "caption": "Only then does code calculate."
+   "start": 89.861,
+   "end": 93.586,
+   "caption": "Code calculates each one, and keeps the smallest asks."
   },
   {
    "id": "e10a",
@@ -316,31 +316,31 @@
    "caption": "She makes every call. And it costs nothing to run."
   },
   {
-   "id": "c13a",
+   "id": "g13a",
    "scene": "B13",
    "start": 145.667,
-   "end": 151.248,
-   "caption": "On held-out documents, regex alone got 20 of 47 terms right."
+   "end": 150.821,
+   "caption": "On new test documents, regex alone got 20 of 60 terms right."
   },
   {
-   "id": "c13b",
+   "id": "g13b",
    "scene": "B13",
-   "start": 152.206,
-   "end": 154.865,
-   "caption": "A free model with the checks got 40."
+   "start": 151.879,
+   "end": 154.794,
+   "caption": "A free model with the checks got 55."
   },
   {
-   "id": "c13c",
+   "id": "g13c",
    "scene": "B13",
-   "start": 155.446,
-   "end": 159.705,
-   "caption": "It still misses about one in 7, so compare the quotes."
+   "start": 155.476,
+   "end": 159.585,
+   "caption": "It still misses about one in 12, so compare the quotes."
   },
   {
    "id": "c13d",
    "scene": "B13",
-   "start": 160.41,
-   "end": 163.09,
+   "start": 160.39,
+   "end": 163.07,
    "caption": "Time saved? Not measured yet."
   },
   {
