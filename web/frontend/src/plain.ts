@@ -1,6 +1,9 @@
 // Everyday words for the jargon, shown in one line where each term appears.
 export const STEPS = ["Files", "Your guesses", "Check terms", "Reveal", "Report"] as const;
 
+// length of public/demo/demo.mp4, as printed by web/demo/record_demo.py
+export const DEMO_LENGTH = "1:32";
+
 export const GUIDE: Record<(typeof STEPS)[number], string> = {
   Files: "Try the sample company with one click, or use your own term sheet, financial model and cap table.",
   "Your guesses": "Write down what you think the round will cost you. Your guesses are locked before any maths appears, so the comparison is honest.",

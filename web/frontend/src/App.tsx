@@ -4,6 +4,7 @@ import { api, session, type AiCall, type ApiError, type Snapshot } from "./api";
 import { AppShell } from "./components/AppShell";
 import { Details } from "./components/Details";
 import { Dialog } from "./components/Dialog";
+import { HowItWorks } from "./components/HowItWorks";
 import { Stepper } from "./components/Stepper";
 import { FilesPage } from "./pages/FilesPage";
 import { GuessesPage } from "./pages/GuessesPage";
@@ -12,7 +13,7 @@ import { RevealPage } from "./pages/RevealPage";
 import { SettingsForm } from "./pages/SettingsForm";
 import { TermsPage } from "./pages/TermsPage";
 import { Failure, Loading, focusNext, type PageProps } from "./pages/common";
-import { GUIDE, STEPS } from "./plain";
+import { STEPS } from "./plain";
 import { asApiError } from "./useLoad";
 
 // shortcut: hash routing (#/step/1..5) to avoid a router dependency; swap for a router if pages need params
@@ -70,7 +71,7 @@ export function App() {
 
   const props: PageProps | null = snap && { snap, refresh, go };
   const page = props && [
-    <FilesPage {...props} />, <GuessesPage {...props} />, <TermsPage {...props} />, <RevealPage {...props} />, <ReportPage {...props} onCalls={setCalls} />,
+    <FilesPage {...props} openHelp={() => setDialog("help")} />, <GuessesPage {...props} />, <TermsPage {...props} />, <RevealPage {...props} />, <ReportPage {...props} onCalls={setCalls} />,
   ][step];
   const usage = snap?.ai_usage;
   const noAi = !!usage?.calls && usage.providers.join() === "none"; // AI was tried and nothing answered
@@ -98,8 +99,7 @@ export function App() {
       </>}
 
       <Dialog open={dialog === "help"} title="How it works" onClose={() => setDialog("")}>
-        {/* the recorded walkthrough in public/demo shows the old flow; it comes back here once re-recorded */}
-        <ol className="guide">{STEPS.map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined}><strong>{s}</strong>{i === step && <span className="muted"> (you are here)</span>}<br />{GUIDE[s]}</li>)}</ol>
+        <HowItWorks step={step} />
       </Dialog>
       <Dialog open={dialog === "settings" && !!snap} title="Settings" onClose={() => setDialog("")}>{snap && <SettingsForm settings={snap.settings} onSaved={refresh} />}</Dialog>
       <Dialog open={dialog === "log"} title="AI log" onClose={() => setDialog("")}>

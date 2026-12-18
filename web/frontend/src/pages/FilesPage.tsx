@@ -3,6 +3,7 @@ import { api, type ApiError } from "../api";
 import { Button } from "../components/Button";
 import { Details } from "../components/Details";
 import { UploadDrop } from "../components/UploadDrop";
+import { DEMO_LENGTH } from "../plain";
 import { asApiError } from "../useLoad";
 import { Failure, PageHead, type PageProps } from "./common";
 
@@ -23,7 +24,7 @@ const guessRole = (name: string): Role => {
   return "term";
 };
 
-export function FilesPage({ snap, refresh, go }: PageProps) {
+export function FilesPage({ snap, refresh, go, openHelp }: PageProps & { openHelp: () => void }) {
   const [busy, setBusy] = useState<"" | "sample" | "files">("");
   const [error, setError] = useState<ApiError | null>(null);
   const [picked, setPicked] = useState<{ file: File; role: Role }[]>([]);
@@ -61,6 +62,7 @@ export function FilesPage({ snap, refresh, go }: PageProps) {
       <div className="start">
         <Button data-flow="next" className="btn-big" loading={busy === "sample"} disabled={!!busy} onClick={() => run("sample", api.sample)}>Try the sample company</Button>
         <p className="muted">A made-up robotics startup raising €2 million. Nothing to prepare.</p>
+        <button type="button" className="link" onClick={openHelp}>Watch how it works ({DEMO_LENGTH})</button>
       </div>
       <Details summary="Or use your own files">
         <p>You need a <strong>term sheet</strong>, a <strong>financial model</strong> and a <strong>cap table</strong> (<a href="/api/cap-template.csv" download>download a template</a>). A pitch deck and an existing SAFE are optional.</p>

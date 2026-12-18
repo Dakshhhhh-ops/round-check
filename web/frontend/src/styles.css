@@ -52,7 +52,7 @@ q { font-family: var(--serif); quotes: "“" "”"; }
 main { max-width: 960px; margin: 0 auto; padding: 24px 24px 64px; }
 .page, section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; justify-items: start; }
 .page > *, section > * { max-width: 100%; }
-.page { gap: 32px; }
+.page { width: 100%; gap: 32px; }
 .page-head { display: grid; gap: 12px; max-width: 720px; }
 .lede { font-size: 19px; color: var(--muted); max-width: 62ch; }
 section { width: 100%; padding-top: 24px; }
@@ -183,9 +183,11 @@ pre { margin: 0; padding: 18px; border-radius: var(--r); background: var(--soft)
 
 /* Dialogs */
 .dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 16px; background: var(--surface); color: inherit; }
+.dialog:has(.demo) { width: min(880px, calc(100vw - 32px)); }
 .dialog::backdrop { background: rgba(28, 32, 36, .4); }
 .dialog-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 24px 28px 32px; }
 .dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.demo { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border: 1px solid var(--line); border-radius: var(--r); background: var(--ink); }
 .guide { display: grid; gap: 10px; }
 
 @media (max-width: 720px) {

@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, type OpenPoint, type Snapshot, type TermsView } from "../api";
+import { Dialog } from "../components/Dialog";
+import { HowItWorks } from "../components/HowItWorks";
 import { OpenPoints } from "../pages/OpenPoints";
 import { TermsPage } from "../pages/TermsPage";
 
@@ -68,4 +70,20 @@ test("while AI reads, the terms page polls, offers a way out, and then shows the
   expect(await screen.findByRole("checkbox", { name: /this value with its quote/ })).toBeTruthy();
   expect(get).toHaveBeenCalledTimes(3);
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+test("How it works opens with the video first, and keeps the steps when the file is missing", () => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; }; // jsdom has no modal dialogs
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+  const dialog = (open: boolean) => <Dialog open={open} title="How it works" onClose={() => {}}><HowItWorks step={0} /></Dialog>;
+  const { container, rerender } = render(dialog(false));
+  expect(container.querySelector("video")).toBeNull();
+  rerender(dialog(true));
+  const video = container.querySelector("video")!;
+  expect(video.preload).toBe("none");
+  expect(video.querySelector("track")!.default).toBe(false);
+  expect(video.nextElementSibling!.className).toBe("guide");
+  fireEvent.error(video);
+  expect(container.querySelector("video")).toBeNull();
+  expect(container.querySelectorAll(".guide li")).toHaveLength(5);
 });

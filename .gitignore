@@ -7,6 +7,8 @@ __pycache__/
 uploads/
 video/raw/
 *.mp4
+# the in-app walkthrough ships with the app
+!web/frontend/public/demo/demo.mp4
 node_modules/
 web/frontend/dist/
 *.tsbuildinfo
