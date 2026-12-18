@@ -88,7 +88,7 @@ export function FilesPage({ snap, refresh, go, openHelp, onResumed }: PageProps 
           {dupes.length > 0 && <p className="field-error">Only one file of each kind: {dupes.map((d) => d.label).join(", ").toLowerCase()}.</p>}
           <Button loading={busy === "files"} disabled={!!busy || missing.length > 0 || dupes.length > 0} onClick={() => run("files", upload)}>Read my files</Button>
         </>}
-        <p className="muted">Use labels like “Founder A” instead of real names. Scanned PDFs cannot be read.</p>
+        <p className="muted">Use labels like “Founder A” instead of real names. Scanned PDFs and numbers inside images cannot be read.</p>
       </Details>
       <Details summary="Continue from a saved file">
         <div className="field">

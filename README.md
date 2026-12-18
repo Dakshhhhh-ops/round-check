@@ -108,7 +108,7 @@ Measured on 18 December 2026. All documents are synthetic; no real term sheet ha
 | Published worked examples from Y Combinator and CRV | 12 of 13 reproduced; the other one is a [documented approximation](docs/PUBLISHED_EXAMPLES.md) |
 | Automated tests | 377 backend tests pass (1 live AI test skipped by default), 19 frontend tests pass |
 
-Set 5 was written by a separate agent that never saw the reading code, and it was scored before anyone looked at it. The gain comes from a larger free model, clearer definitions in the prompt, and keeping a term that is described but not named when two AI answers agree, with a note that asks the founder to check it. About 1 term in 12 is still missed, which is why the founder compares the quotes. Every run and every failure is in [EVAL_HELDOUT.md](docs/EVAL_HELDOUT.md).
+Set 5 was written by a separate agent that never saw the reading code, and it was scored before anyone looked at it. The gain comes from a larger free model, clearer definitions in the prompt, and keeping a term that is described but not named when two AI answers agree, with a note that asks the founder to check it. About 1 term in 12 is still missed with AI, and about 2 in 3 without it, which is why the founder compares the quotes. Every run and every failure is in [EVAL_HELDOUT.md](docs/EVAL_HELDOUT.md).
 
 ## Quick start
 
@@ -187,7 +187,7 @@ The full flow, with the check for each step, is in [ARCHITECTURE.md](docs/ARCHIT
 ## Privacy and safety
 
 - **Documents stay in memory.** Uploaded files are not saved on the server, and a session disappears after 2 idle hours or when the app restarts.
-- **The founder chooses who reads them.** With a hosted model, the document text goes to that provider. With no AI or a local model, it does not.
+- **The founder chooses who reads them.** With hosted models, the document text goes to an AI provider, and to the next one if that fails. With no AI or a local model, it goes to none.
 - **No advice.** The app shows numbers, quotes and public standards. It does not tell the founder what to do.
 - **Synthetic data only.** The repository contains no real company, investor or term sheet.
 
@@ -198,7 +198,7 @@ The full flow, with the check for each step, is in [ARCHITECTURE.md](docs/ARCHIT
 - It can miss or misread a term. Compare each value with its quote.
 - Pre-money SAFEs are approximate, and the app labels them so.
 - Dividends, escrow and earn-outs are not calculated.
-- Scanned PDFs without a text layer are refused; there is no OCR.
+- Scanned PDFs without a text layer are refused, and numbers inside images are not read; there is no OCR.
 - Amounts always carry a € sign. A notice says so when the documents use another currency.
 - The clause standards come from US sources. European practice can differ.
 
