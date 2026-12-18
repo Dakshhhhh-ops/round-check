@@ -34,8 +34,6 @@ These are documented cases. In several, Round Check would not have helped, and t
 | **Square, 2015.** Its Series E had a ratchet set at [$18.56 a share](https://techcrunch.com/?p=1233959). The IPO priced at $9, so those investors were due [extra shares](https://fortune.com/2015/11/18/square-prices-ipo/). | The ratchet became public only in the IPO filing. Outsiders had seen just the reported $6 billion valuation. | A full ratchet is shown as an unusual clause, and accepting it needs a written reason. **Limit:** the cost of an IPO ratchet is not calculated. |
 | **TIBCO, 2014.** A spreadsheet [counted some shares twice](https://courts.delaware.gov/opinions/download.aspx?ID=231150). Both sides believed the deal was worth about $100 million more than it was. | The error was found only after the agreement was signed. | The conflict step applies the same idea to deck and model. **Limit:** it would not find shares counted twice inside one cap table. |
 
-Such terms are rare, so a founder may never have seen one. In Europe, Orrick found a 1x non-participating preference in [77% of 2025 deals](https://www.orrick.com/en/insights/2026/03/deal-flow-6-5-things-we-learned-about-european-tech-deal-terms-in-2025), and a participating one in less than 1%. The sample company's term sheet has a participating one.
-
 ### What research says about the checkpoints
 
 - **Wrong advice gets followed.** In a pooled analysis of four healthcare studies, wrong computer advice [raised the risk of a wrong decision by 26%](https://pmc.ncbi.nlm.nih.gov/articles/PMC3240751/). So Round Check gives quotes and numbers, not advice.

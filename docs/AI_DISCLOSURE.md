@@ -47,6 +47,8 @@ Every model in the chain is a free tier or runs locally, so the cost is EUR 0 in
 | Held-out set 4, per document (7 docs), baseline (17 Dec) | same | 1.71 (1.71) | 1,076 | 3,011 | 43.2 | 0 | `eval/results_heldout4_hosted_2026-12-17_baseline.json` |
 | Held-out set 4, per document (7 docs), after 17 Dec changes | same | 1.71 (1.71) | 1,129 | 3,312 | 49.6 | 0 | `eval/results_heldout4_hosted_2026-12-18_after2.json` |
 | Held-out set 3, per document (7 docs), after 17 Dec changes | same | 1.57 (1.57) | 978 | 4,638 | 80.5 | 0 | `eval/results_heldout3_hosted_2026-12-18_after2.json` |
+| Held-out set 5, per document (9 docs), before the 18 Dec changes | hosted chain; Groq `gpt-oss-20b` answered most | 2.11 (1.89) | 1,558 | 2,518 | 20.1 | 0 | `eval/results_heldout5_hosted_2026-12-18_before.json` |
+| Held-out set 5, per document (9 docs), after them | hosted chain; Groq `gpt-oss-120b` first | 2.22 (1.89) | 1,966 | 1,653 | 15.8 | 0 | `eval/results_heldout5_hosted_2026-12-18_after.json` |
 
 Per-document values are the file's `llm` totals divided by the number of documents. Seconds are wall time, including waiting on the free tier. The held-out scripts read one document at a time, so their seconds are per document, not per analysis; free-tier latency varied from 43 to 81 s per document across runs of the same code path on 17-18 Dec, so compare seconds only within one run.
 
@@ -73,4 +75,4 @@ Notes on these numbers:
 
 ## AI-assisted building
 
-The code and the docs of this project were written with the help of Claude Code (Anthropic, paid subscription), used as a development tool. Claude is not part of the product: no Anthropic model is called at runtime, and no paid model of any kind is used when Round Check runs. The team reviewed, ran and tested the code, and made the product decisions.
+The code and the docs of this project were written with the help of Claude Code (Anthropic, paid subscription), used as a development tool. Claude is not part of the product: no Anthropic model is called at runtime, and no paid model of any kind is used when Round Check runs. The team reviewed, ran and tested the code, and made the product decisions. Claude Code also wrote the synthetic test documents (held-out set 5 was written by a separate agent that had not read the extraction code) and collected the past cases and studies in [HUMAN_JUDGMENT.md](HUMAN_JUDGMENT.md).

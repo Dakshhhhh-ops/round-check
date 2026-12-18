@@ -130,9 +130,12 @@ def regex_goal(question: str, allowed: tuple) -> dict | None:
     if len(money) == 1 and not sale:
         return {"metric": "payout", "target": money[0][0], "from_question": question, "keep": keep}
     if len(money) == 2 and sale:
-        # the sale price is the amount closest to the word "sale"; the other one is what the founder wants
-        (far, _), (near, _) = sorted(money, key=lambda x: -abs(x[1] - sale.start()))
-        return {"metric": "payout", "target": far, "exit": near, "from_question": question, "keep": keep}
+        # "a 20M sale": the amount ends right before the word; otherwise it is the first one after it ("sold for 20M")
+        just_before = [a for a in money if re.fullmatch(r"[\d.,\s]+(?:m|mn|millions?|k|thousand)?\s*(?:€|eur|euros?|\$)?\s*(?:euro\s*)?",
+                                                         question[a[1]:sale.start()], re.I)]
+        price = (just_before or [a for a in money if a[1] > sale.start()] or money[-1:])[0]
+        wanted = next(a for a in money if a is not price)
+        return {"metric": "payout", "target": wanted[0], "exit": price[0], "from_question": question, "keep": keep}
     return None
 
 

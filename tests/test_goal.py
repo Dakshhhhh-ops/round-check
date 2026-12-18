@@ -34,6 +34,10 @@ def seek(g, answers=None, monkeypatch=None):
     (QUESTION, "payout", 7.5e6, 20e6, ["pre_money_valuation"]),
     ("How do I keep at least 37% of the company?", "ownership", 0.37, None, []),
     ("My goal is €9,000,000 at a €30M exit without changing the pool.", "payout", 9e6, 30e6, ["option_pool_post_pct"]),
+    ("my goal: 7M at sale of 20M but keep participation", "payout", 7e6, 20e6, ["participating"]),
+    ("walk away with at least $8M if acquired for $20M", "payout", 8e6, 20e6, []),
+    ("If we sell for 30M I want at least 12M", "payout", 12e6, 30e6, []),
+    ("For a 20M € sale, my goal is 8M", "payout", 8e6, 20e6, []),
     ("I need at least 8M for me", "payout", 8e6, 20e6, []),
 ])
 def test_rules_read_a_goal(q, metric, target, sale, keep):
