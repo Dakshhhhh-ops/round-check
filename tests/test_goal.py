@@ -124,3 +124,20 @@ def test_safe_round_uses_safe_terms():
     g = W.plan("My goal is to own at least 42%", "safe_post", cur, use_llm=False).goal
     out = G.seek(g, comp, "safe_post", cur, "Founder A", use_llm=False)
     assert out["packages"] and set(out["packages"][0]) == {"valuation_cap"}
+
+
+def test_a_ruled_out_term_does_not_move_through_another_one(monkeypatch):
+    """Removing participation removes its cap, and a 1x cap removes participation: neither may slip past the founder's rule."""
+    cap, part = "participation_cap_multiple", "participating"
+    for keep in ([cap], [part], [cap, "pre_money_valuation"], [part, "pre_money_valuation"]):
+        for target in (6.8e6, 7.1e6, 7.4e6, 8e6, 19e6):
+            out, _ = seek(G.Goal("payout", target, "q", 20e6, keep=keep))
+            assert not any(set(p) & set(keep) for p in out["packages"]), (keep, target)
+            assert not any((p.get(cap) or 9) <= 1 for p in out["packages"] if part in keep), (keep, target)
+            assert not (out["best"] and cap in keep and "No participation" in out["best"]["changes"])
+    for keep, change, why in ((cap, {"key": part, "value": False}, "the cap must stay"),
+                              (part, {"key": cap, "value": 1}, "participation must stay")):
+        out, seen = seek(G.Goal("payout", 7.3e6, "q", 20e6, keep=[keep]), [  # the model asks for it anyway
+            {"why": "", "experiments": [{"tool": "try", "changes": [change]}, {"tool": "find_smallest", "key": part}]},
+            {"done": True, "experiments": []}], monkeypatch)
+        assert why in out["steps"][0].tries[0].refused and out["steps"][0].tries[1].refused

@@ -165,7 +165,17 @@ class Bench:
         self.start = self.value({})
 
     def open_keys(self) -> list[str]:
-        return [k for k in self.allowed if k not in self.goal.keep]
+        return [k for k in self.allowed if not self.locked(k)]
+
+    def locked(self, key: str) -> str:
+        """Why the founder's words rule this term out, or "". Removing participation also removes its cap."""
+        name = self.W.LEVERS[key][0]
+        if key in self.goal.keep:
+            return f"{name} must not change: the founder said so"
+        cap = "participation_cap_multiple"
+        if key == "participating" and cap in self.goal.keep and self.current.get(cap) is not None:
+            return f"{name} must not change: without it there is no participation cap, and the founder said the cap must stay"
+        return ""
 
     def value(self, over: dict) -> float:
         key = tuple(sorted(over.items(), key=lambda x: x[0]))
@@ -185,10 +195,19 @@ class Bench:
             key = ch.get("key") if isinstance(ch, dict) else None
             if key not in self.allowed:
                 raise ValueError(f"'{key}' is not a term of this round that can be changed")
-            if key in self.goal.keep:
-                raise ValueError(f"{self.W.LEVERS[key][0]} must not change: the founder said so")
+            if why := self.locked(key):
+                raise ValueError(why)
             over[key] = self.W._coerce(key, ch.get("value"))
-        return self.complete({k: v for k, v in over.items() if v != self.current.get(k)})
+        over = {k: v for k, v in over.items() if v != self.current.get(k)}
+        if self.ends_participation(over):
+            raise ValueError("a cap that low ends participation, and the founder said participation must stay")
+        return self.complete(over)
+
+    def ends_participation(self, over: dict) -> bool:
+        """A cap no higher than the preference leaves nothing to participate in: off limits when participation must stay."""
+        cap = {**self.current, **over}.get("participation_cap_multiple")
+        return ("participating" in self.goal.keep and bool(self.current.get("participating")) and bool(over)
+                and cap is not None and cap <= float({**self.current, **over}.get("liq_pref_multiple") or 1))
 
     def complete(self, over: dict) -> dict:
         """A cap only means something with participation, and non-participating has none."""
@@ -204,7 +223,8 @@ class Bench:
         if key == "participation_cap_multiple":
             floor = max(float(self.current.get("liq_pref_multiple") or 1), 1.0)
             top = float(now) if now is not None else 5.5
-            return [x / 2 for x in range(int(top * 2), 1, -1) if floor <= x / 2 < top] if self.current.get("participating") else []
+            return [x / 2 for x in range(int(top * 2), 1, -1) if floor <= x / 2 < top
+                    and not self.ends_participation({key: x / 2})] if self.current.get("participating") else []
         if now is None:
             return []
         if key == "liq_pref_multiple":
@@ -286,8 +306,8 @@ def _run_one(bench: Bench, x: dict) -> tuple[Try, dict | None]:
             key = x.get("key")
             if key not in bench.allowed:
                 raise ValueError(f"'{key}' is not a term of this round that can be changed")
-            if key in bench.goal.keep:
-                raise ValueError(f"{bench.W.LEVERS[key][0]} must not change: the founder said so")
+            if why := bench.locked(key):
+                raise ValueError(why)
             over.pop(key, None)
             found = bench.smallest(key, over)
             if found is None:
