@@ -21,7 +21,7 @@ def _fact(facts: list[Fact], metric: str) -> Optional[Fact]:
 def _others(f: Fact) -> str:
     """Said next to a value the code had to pick: which column it used, and what else the model states."""
     if not f.ambiguous:
-        return ""
+        return f" ({f.column})" if "÷" in f.column else ""
     rest = [c for c in f.candidates if c["cell"] != f.cell]
     more = f" and {len(rest) - 4} more" if len(rest) > 4 else ""
     return (f" (column \"{f.column}\"" if f.column else " (no column header") + "; the model also says " + ", ".join(

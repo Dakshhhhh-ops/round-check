@@ -59,6 +59,8 @@ On the sample, capping the investor's participation at 2x is worth €693,758 to
 |---|---|
 | A quote is not in the document word for word | Drops the value, asks the model once more, then shows "not found" |
 | The spreadsheet has several cash or burn values | Shows them with their cells and asks which one to use |
+| The burn is stated per year or per quarter | Divides it into months, shows the division, and asks if the sheet does not say what the figure covers |
+| Two clauses disagree, such as a broad-based clause and a later full ratchet | Shows the costlier one, with both pages |
 | The amounts are in different currencies | Stops and names them. It never converts or adds them |
 | A clause is not part of the maths, such as cumulative dividends or redemption | Lists it with its quote under "Not included in these numbers" |
 | A document contains instructions aimed at an AI | Removes the ones it recognises before any model reads the page, and warns the founder |
@@ -87,7 +89,7 @@ Measured on 18 December 2026. All documents are synthetic; no real term sheet ha
 | The same set by pattern matching alone | 21 of 47 |
 | Sample company by pattern matching (the rules were tuned on it) | 17 of 17 terms, 5 of 5 planted conflicts, no false ones |
 | Published worked examples from Y Combinator and CRV | 12 of 13 reproduced; the other one is a [documented approximation](docs/PUBLISHED_EXAMPLES.md) |
-| Automated tests | 323 backend tests pass (1 live AI test skipped by default), 17 frontend tests pass |
+| Automated tests | 354 backend tests pass (1 live AI test skipped by default), 17 frontend tests pass |
 
 Set 4 was written before the reading rules it tests. One of its 47 terms was later fixed with the error in view; without that term the runs score 39, 40 and 39 of 46. About 1 term in 7 is still missed, which is why the founder compares the quotes. Every run and every failure is in [EVAL_HELDOUT.md](docs/EVAL_HELDOUT.md).
 

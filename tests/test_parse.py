@@ -170,3 +170,53 @@ def test_single_values_never_ask_and_neighbours_are_not_mixed_in(tmp_path):
     f = model(tmp_path, ["Metric", "Value"], ["Cash", 1.1e6, "Burn", 1e5], ["Net cash flow", -1e5], ["Burn multiple", 1.4])
     assert f["cash"].value == 1.1e6 and f["monthly_burn"].value == 1e5  # two tables side by side
     assert not any(x.ambiguous for x in f.values())
+
+
+@pytest.mark.parametrize("label, head, value, ask", [
+    ("Annual burn", "Value", 70_000, False), ("Net burn p.a.", "", 70_000, False), ("Quarterly burn", "Value", 280_000, False),
+    ("Burn", "Q3 2026", 280_000, True), ("Burn", "H1 2026", 140_000, True), ("Burn", "FY2026", 70_000, True),
+    ("Monthly burn", "Q3 2026", 840_000, False), ("Burn", "Nov 2026", 840_000, False), ("Burn", "Value", 840_000, False),
+    ("Burn", "Total", 840_000, True), ("Burn", "Average", 840_000, False),
+])
+def test_burn_is_always_per_month(tmp_path, label, head, value, ask):
+    f = model(tmp_path, ["", head], [label, 840_000])["monthly_burn"]
+    assert (f.value, f.ambiguous) == (value, ask)
+    assert ("÷" in f.column) is (value != 840_000)
+
+
+def test_equal_quarters_are_still_confirmed(tmp_path):
+    f = model(tmp_path, ["", "Q1 2026", "Q2 2026", "Q3 2026"], ["Cash burn", 3e5, 3e5, 3e5])["monthly_burn"]
+    assert f.value == 1e5 and f.ambiguous and f.column == "Q3 2026, 300,000 ÷ 3 months"
+
+
+def test_pale_text_is_hidden_text(tmp_path):
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("helvetica", size=12)
+    for grey, text in ((0, "Pre-money valuation: EUR 8,000,000"), (225, "Pre-money valuation: EUR 80,000,000"), (190, "pale note"),
+                       (120, "readable grey footnote")):
+        pdf.set_text_color(grey)
+        pdf.cell(0, 10, text, new_x="LMARGIN", new_y="NEXT")
+    pdf.set_text_color(255, 176, 0)
+    pdf.cell(0, 10, "gold ARR 600k", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_fill_color(20, 30, 80)
+    pdf.set_text_color(230, 230, 200)
+    pdf.cell(0, 10, "pale on a dark band", fill=True)
+    pdf.output(str(tmp_path / "p.pdf"))
+    text = pdf_pages(tmp_path / "p.pdf")[0]
+    assert "8,000,000" in text and "80,000,000" not in text and "pale note" not in text
+    assert "readable grey footnote" in text and "pale on a dark band" in text and "gold ARR" in text
+
+
+def test_hidden_text_in_word_is_dropped(tmp_path):
+    import docx
+    from docx.shared import Pt, RGBColor
+    d = docx.Document()
+    p = d.add_paragraph("Valuation: 8M")
+    for text, change in ((" pale", lambda f: setattr(f.color, "rgb", RGBColor(225, 225, 225))), (" tiny", lambda f: setattr(f, "size", Pt(1))),
+                         (" vanished", lambda f: setattr(f, "hidden", True)), (" blue", lambda f: setattr(f.color, "rgb", RGBColor(0, 0, 200)))):
+        change(p.add_run(text).font)
+    d.add_table(1, 1).cell(0, 0).paragraphs[0].add_run("80M").font.color.rgb = RGBColor(230, 230, 230)
+    d.save(tmp_path / "d.docx")
+    assert docx_pages(tmp_path / "d.docx")[0].split() == ["Valuation:", "8M", "blue"]

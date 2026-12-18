@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import llm
 from .llm import MAX_INPUT_CHARS, LLMUnavailable, chat_json
-from .parse import LABELS as MODEL_LABELS, NUM, to_number
+from .parse import LABELS as MODEL_LABELS, NUM, burn_months, to_number
 from .types import TERM_KEYS, Claim, Term
 
 MONEY = r"((?:[€$£]\s?)?" + NUM + r"(?:\s?(?:€|EUR|USD|euros?))?)"
@@ -105,6 +105,39 @@ def _const(v):
     return lambda m: v
 
 
+# "Unlike the usual 1x, investors receive 2x": the first number is what this document does NOT say.
+_COMPARED = re.compile(r"\b(?:unlike|instead of|rather than|as opposed to|as compared (?:to|with)|compared (?:to|with)|versus|vs\.?|not|replac\w+"
+                       r"|contrairement [àa]|au lieu d[eu])\b(?:(?!\d\s?[x×]|\bbut\b)[^.;:,]){0,50}$", re.I)
+_CAPPED = re.compile(r"\b(?:cap\w*|limit\w*|up to|until|maximum|max\.?|total(?:ling|s)?|plafon\w*|jusqu['’]?[àa]?)\b[^.;]{0,50}$", re.I)
+
+
+def _pref_multiples(said: str) -> tuple[list[float], list[float]]:
+    """(multiples the sentence sets, multiples it only compares with); a participation cap is neither."""
+    own, other = [], []
+    for m in re.finditer(MULT, said, re.I):
+        before = said[:m.start()]
+        if _CAPPED.search(before) or re.match(r"[^.;,\d]{0,12}\bcap\b", said[m.end():], re.I):
+            continue
+        to = other if _COMPARED.search(before) else own
+        if _mult(m) not in to:
+            to.append(_mult(m))
+    return own, other
+
+
+def _pref(m):
+    """The matched multiple, or the clause's own one when the match is only a comparison."""
+    if not _COMPARED.search(_sentence(m.string, m.start(1), m.start(1))[:m.start(1) - _sentence_start(m.string, m.start(1))]):
+        return _mult(m)
+    own, _ = _pref_multiples(_sentence(m.string, m.start(1), m.end(1)))
+    return own[0] if len(own) == 1 else None
+
+
+def _ratchet(m):
+    """full_ratchet, unless the clause says there is none."""
+    before = m.string[_sentence_start(m.string, m.start()):m.start()]
+    return None if re.search(r"\b(?:no|not|never|without|excluding|instead of|rather than|pas de|sans|aucune?)\b[^.;,]{0,40}$", before, re.I) else "full_ratchet"
+
+
 def _rx(p):
     return re.compile(p, re.I)
 
@@ -119,11 +152,15 @@ _PAYOUT_CLAUSE = re.compile(r"liquidat|\bliq\b|\bpref|pr[ée]f[ée]r|proceeds|re
 _SECOND_NUMBER_CLAUSE = re.compile(r"redempt|redeem|dividend|warrant|penalt|break[- ]?up|interest", re.I)
 
 
+def _sentence_start(text: str, a: int) -> int:
+    cuts = [x.end() for x in re.finditer(r"[.;!?](?=\s)", text[:a])]
+    return cuts[-1] if cuts else 0
+
+
 def _sentence(text: str, a: int, b: int) -> str:
     """The sentence around text[a:b], across line breaks."""
-    cuts = [x.end() for x in re.finditer(r"[.;!?](?=\s)", text[:a])]
     tail = re.search(r"[.;!?](?=\s|$)", text[b:])
-    return text[cuts[-1] if cuts else 0:b + tail.end() if tail else len(text)]
+    return text[_sentence_start(text, a):b + tail.end() if tail else len(text)]
 
 
 def right_clause(key: str, text: str, a: int, b: int) -> bool:
@@ -177,9 +214,9 @@ TERM_PATTERNS = {
         (_rx(r"\bESOP\b[^.%\n]{0,20}?" + PCT), lambda m: to_number(m.group(1))),  # table shorthand "ESOP 8 % post"
     ],
     "liq_pref_multiple": [
-        (_rx(MULT + r"[^.]{0,40}(?:liquidation preference|pr[ée]f[ée]rence de liquidation)"), _mult),
-        (_rx(r"(?:liquidation preference|pr[ée]f[ée]rence de liquidation)[^.]{0,120}?" + MULT), _mult),
-        (_rx(r"\bliq(?:uidation|\.)?\s*pref\w*\.?[^.\n]{0,20}?" + MULT), _mult),  # "Liq. pref 1x"
+        (_rx(MULT + r"[^.]{0,40}(?:liquidation preference|pr[ée]f[ée]rence de liquidation)"), _pref),
+        (_rx(r"(?:liquidation preference|pr[ée]f[ée]rence de liquidation)[^.]{0,120}?" + MULT), _pref),
+        (_rx(r"\bliq(?:uidation|\.)?\s*pref\w*\.?[^.\n]{0,20}?" + MULT), _pref),  # "Liq. pref 1x"
     ],
     "participating": [
         (_rx(r"non[- ]?part(?:icipa(?:ting|tive|nte)|\.)"), _const(False)),
@@ -196,7 +233,7 @@ TERM_PATTERNS = {
     ],
     "anti_dilution": [
         (_rx(r"broad[- ]based weighted[- ]average|weighted[- ]average anti[- ]dilution|broad[- ]based WA\b|moyenne pond[ée]r[ée]e"), _const("broad_weighted")),
-        (_rx(r"full[- ]ratchet|ratchet (?:total|int[ée]gral|complet)"), _const("full_ratchet")),
+        (_rx(r"full[- ]ratchet|ratchet (?:total|int[ée]gral|complet)"), _ratchet),
         (_rx(r"no anti[- ]dilution|(?:pas de|aucune|sans) clause (?:d['’])?(?:anti[- ]dilution|de ratchet)"), _const("none")),
         (_rx(r"clause (?:de )?ratchet"), _const("full_ratchet")),  # French: a bare "ratchet" clause is a full ratchet
     ],
@@ -394,8 +431,18 @@ def _check_cell(key: str, value, cell: str):
     return _check_term(key, value, cell)
 
 
+def _burn_divisor(text: str, a: int, b: int) -> int:
+    """Months covered by the burn figure text[a:b]: "Annual net burn: 840k" and "burn 840k per year" are 12."""
+    near = re.search(r"\b\w+(?:\s+(?:net|gross|cash|operating))*\s+(?:burn|spend)\W*(?:rate)?\W*(?:\w+\W+)?$", text[max(0, a - 60):a], re.I)
+    after = re.match(r"\s*(?:(?:per|a|an|/|par)\s*(?:year|yr|annum|an|quarter|qtr|month|mois|mo)\b|annually|yearly|quarterly)", text[b:], re.I)
+    said = re.sub(r"^\s*an?\s", "per ", after.group(0)) if after else near.group(0) if near else ""
+    said = re.sub(r"annually|per an\b|par an\b", "per year", said, flags=re.I)
+    return burn_months(said) or 1
+
+
 def _check_claim(metric: str, value: float, quote: str):
-    read = _from_quote(CLAIM_PATTERNS[metric], quote, lambda g, m: _claim_num(metric, m.group(g)))
+    read = _from_quote(CLAIM_PATTERNS[metric], quote, lambda g, m: (n := _claim_num(metric, m.group(g))) and n / (
+        _burn_divisor(quote, m.start(g), m.end(g)) if metric == "monthly_burn" else 1))
     if read is not None:
         return value if _close(value, read) else read
     return value if _claim_num(metric, value) is not None and _quote_has(value, quote) else None
@@ -530,6 +577,29 @@ def pool_basis(quote: str) -> str:
     return "post" if post and not pre else "pre" if pre and not post else ""
 
 
+def _contradictions(by: dict, pages: list[str]) -> None:
+    """A clause that names two preference multiples is shown for a check; a ratchet anywhere beats a milder clause."""
+    pref, anti = by.get("liq_pref_multiple"), by.get("anti_dilution")
+    if pref and pref.value is not None and pref.page:
+        page = norm(pages[pref.page - 1])
+        at = page.find(norm(pref.quote))
+        said = _sentence(page, at, at + len(norm(pref.quote))) if at >= 0 else pref.quote
+        own, other = _pref_multiples(said)
+        if rest := [x for x in own + other if not _close(x, pref.value)]:
+            pref.note = (f"This clause also names {' and '.join(f'{x:g}x' for x in dict.fromkeys(rest))}. "
+                         f"We read {pref.value:g}x as the investor's multiple.")
+    if anti and anti.value in ("broad_weighted", "none"):
+        for no, p in enumerate(pages, 1):
+            m = next((m for rx, fn in TERM_PATTERNS["anti_dilution"] if fn is _ratchet for m in rx.finditer(p or "") if fn(m)), None)
+            if m:
+                mild = "a broad-based weighted average" if anti.value == "broad_weighted" else "no anti-dilution"
+                anti.note = (f"Your document says {mild} (page {anti.page}) and also a full ratchet (page {no}). "
+                             "We show the ratchet, the costlier one for you. Ask which applies and when.")
+                anti.value, anti.quote, anti.page = "full_ratchet", norm(_sentence(p, *m.span()))[:400], no
+                anti.source = "regex"
+                return
+
+
 def add_units(terms: list[Term], pages: list[str]) -> list[Term]:
     """Currency for money terms (the quote's own, else the only one the document uses) and the option-pool basis.
     A pool stated on the pre-money is restated on the post-money, which is what every later step reads."""
@@ -542,6 +612,7 @@ def add_units(terms: list[Term], pages: list[str]) -> list[Term]:
             t.unit = next(iter(own or doc)) if len(own or doc) == 1 else ""
             if not t.unit and len(own or doc) > 1:
                 t.note = "The document uses more than one currency and this value does not say which one it is in."
+    _contradictions(by, pages)
     pool = by.get("option_pool_post_pct")
     if pool and pool.value is not None:
         basis, pct = pool_basis(pool.quote), pool.value
@@ -712,6 +783,8 @@ def regex_claims(pages: list[str]) -> list[Claim]:
             for rx, g in pats:
                 m = rx.search(page)
                 v = _claim_num(metric, m.group(g)) if m else None
+                if v is not None and metric == "monthly_burn":
+                    v /= _burn_divisor(page, m.start(g), m.end(g))
                 if v is not None:
                     unit = CLAIM_UNITS.get(metric, "USD" if "$" in m.group(0) else "EUR")
                     claims.append(Claim(metric, v, unit, quote=_context(m), page=no))

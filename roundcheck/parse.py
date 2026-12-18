@@ -52,23 +52,73 @@ def _visible(obj) -> bool:
     return not white
 
 
+def _light(c) -> float | None:
+    """Relative luminance (WCAG, 0 black to 1 white) of a grey, RGB or CMYK colour with parts from 0 to 1."""
+    c = tuple(c) if isinstance(c, (list, tuple)) else (c,) if isinstance(c, (int, float)) else ()
+    if not all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in c) or len(c) not in (1, 3, 4):
+        return None
+    rgb = [(1 - v) * (1 - c[3]) for v in c[:3]] if len(c) == 4 else list(c) * (3 if len(c) == 1 else 1)
+    return sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), rgb))
+
+
+PALE, PALE_COLOUR = 0.475, 0.75  # luminance with under 2:1 (grey) and 1.3:1 (gold, orange... stand out) contrast on white
+
+
+def _pale(c) -> bool:
+    light = _light(c)
+    c = c if isinstance(c, (list, tuple)) else ()
+    vivid = (len(c) == 3 and max(c) - min(c) > 0.35) or (len(c) == 4 and max(c[:3]) - min(c[:3]) > 0.35)
+    return light is not None and light > (PALE_COLOUR if vivid else PALE)
+
+
+def _readable(page):
+    """Char filter for one page: _visible, and no pale text unless it sits on a dark box."""
+    dark = [r for r in page.rects if r.get("fill") and (v := _light(r.get("non_stroking_color"))) is not None and v < 0.2]
+
+    def keep(obj):
+        if not _visible(obj):
+            return False
+        # a one-part colour is a grey only in a grey colour space: elsewhere 1 means full ink
+        c = obj.get("non_stroking_color")
+        parts = len(c) if isinstance(c, (list, tuple)) else 1
+        if obj.get("object_type") != "char" or not _pale(c) or (
+                parts == 1 and str(obj.get("ncs")) not in ("DeviceGray", "CalGray", "ICCBased", "None")):
+            return True
+        x, y = (obj["x0"] + obj["x1"]) / 2, (obj["top"] + obj["bottom"]) / 2
+        return any(r["x0"] <= x <= r["x1"] and r["top"] <= y <= r["bottom"] for r in dark)
+    return keep
+
+
 def pdf_pages(file) -> list[str]:
     """Visible text of each page (path or file-like). Raises ValueError for scanned / text-less PDFs."""
     import pdfplumber
     with pdfplumber.open(file) as pdf:
-        pages = [p.filter(_visible).extract_text() or "" for p in pdf.pages]
+        pages = [p.filter(_readable(p)).extract_text() or "" for p in pdf.pages]
     if not any(p.strip() for p in pages):
         raise ValueError("This PDF has no text layer (scanned image?). Upload a text PDF or a DOCX; OCR is not supported.")
     return pages
 
 
+def _docx_text(p) -> str:
+    """A Word paragraph without the runs a reader cannot see: hidden, tiny, or pale and not on dark shading."""
+    def seen(run):
+        f = run.font
+        if f.hidden or (f.size is not None and f.size.pt < MIN_FONT_SIZE):
+            return False
+        if f.color is None or f.color.rgb is None or not _pale([v / 255 for v in f.color.rgb]):
+            return True
+        fills = run._r.xpath("./w:rPr/w:shd/@w:fill | ancestor::w:p[1]/w:pPr/w:shd/@w:fill | ancestor::w:tc[1]/w:tcPr/w:shd/@w:fill")
+        return any(re.fullmatch(r"[0-9a-fA-F]{6}", x) and _light([int(x[i:i + 2], 16) / 255 for i in (0, 2, 4)]) < 0.2 for x in fills)
+    return "".join(r.text for part in p.iter_inner_content() for r in getattr(part, "runs", [part]) if seen(r))
+
+
 def docx_pages(file) -> list[str]:
-    """Whole DOCX as one page: paragraphs, then table rows."""
+    """Whole DOCX as one page: the visible text of its paragraphs, then of its table rows."""
     import docx
     d = docx.Document(file)
-    lines = [p.text for p in d.paragraphs]
+    lines = [_docx_text(p) for p in d.paragraphs]
     for t in d.tables:
-        lines += [" | ".join(c.text for c in row.cells) for row in t.rows]
+        lines += [" | ".join("\n".join(map(_docx_text, c.paragraphs)) for c in row.cells) for row in t.rows]
     text = "\n".join(lines)
     if not text.strip():
         raise ValueError("This DOCX contains no text.")
@@ -193,6 +243,27 @@ def _currency(cell, label: str) -> str:
     return "unknown"
 
 
+def burn_months(text: str) -> int | None:
+    """How many months a burn figure covers, when its label or header says so."""
+    for months, rx in ((1, r"month|mensuel|\bmois\b|/\s?mo?\b"), (12, r"\bannual|\byearly\b|per (?:year|annum)|/\s?(?:y|yr|year)\b|\bp\.?\s?a\b|\bannuel"),
+                       (3, r"\bquarter|/\s?(?:q|qtr)\b|trimestr"), (6, r"\bhalf[- ]?year|semestr")):
+        if re.search(rx, text, re.I):
+            return months
+    return None
+
+
+def _burn_period(label: str, head: str) -> tuple[int, bool]:
+    """(months to divide a burn figure by, does the sheet say so). A quarter or year column may hold a sum or a rate."""
+    if said := burn_months(label):
+        return said, True
+    covers, _ = _period(head)
+    if covers == YEAR:
+        return 12, False
+    if covers == PART_YEAR:
+        return (6 if re.search(r"\bH[12]\b", head, re.I) else 3), False
+    return burn_months(head) or 1, covers != TOTAL or bool(re.search(r"average|avg|mean|median|moyenne|%", head, re.I))
+
+
 def _pick(cols: list[tuple[int, int | None, str]], today: date) -> tuple[int, bool]:
     """(index of the column to use, is it certain) for one row. cols: (covers, last month, header), left to right.
 
@@ -241,12 +312,14 @@ def read_model(xlsx, today: date | None = None) -> list[Fact]:
     header above them. Total, average and YTD columns are dropped when the row has any other column, and years when
     it has months. `_pick` then takes the latest real period. The first matching row (sheet order, then row order) is
     the default; when rows or columns disagree and nothing says which one is today, `candidates` lists them all.
-    Units in the label ("(k€)", "in thousands") or the value ("1.2M") are applied. Burn is stored positive.
+    Units in the label ("(k€)", "in thousands") or the value ("1.2M") are applied. Burn is stored positive
+    and per month: an annual, half-year or quarterly figure is divided, and the column text shows the division.
     """
     import openpyxl
     wb = openpyxl.load_workbook(xlsx, data_only=True)
     today = today or date.today()
     found: dict[str, tuple[Fact, list[Fact]]] = {}  # metric -> (default, every plausible reading)
+    ask: set[str] = set()  # metrics to confirm even when every reading agrees
     for ws in wb.worksheets:
         rows = list(ws.iter_rows())
         years = [_years_row(row) for row in rows]
@@ -258,7 +331,7 @@ def read_model(xlsx, today: date | None = None) -> list[Fact]:
                 if not (metric := _metric(cell.value)):
                     continue
                 name, unit = metric
-                read, cols = [], []
+                read, cols, said = [], [], []
                 for j in range(i + 1, len(row)):
                     if _metric(row[j].value):  # the next table on the same row
                         break
@@ -266,20 +339,28 @@ def read_model(xlsx, today: date | None = None) -> list[Fact]:
                         continue
                     n *= _label_scale(cell.value) if unit == "EUR" else 1.0
                     head = _header(rows, years, merged, r, j)
+                    note, stated = head, True
+                    if name == "monthly_burn":
+                        months, stated = _burn_period(cell.value, head)
+                        if months > 1:
+                            note, n = f"{head + ', ' if head else ''}{abs(n):,.0f} ÷ {months} months", n / months
                     read.append(Fact(metric=name, value=abs(n) if name == "monthly_burn" else n, unit=unit,
-                                     cell=f"{ws.title}!{row[j].coordinate}", label=cell.value.strip(), column=head,
+                                     cell=f"{ws.title}!{row[j].coordinate}", label=cell.value.strip(), column=note,
                                      currency=_currency(row[j], cell.value) if unit == "EUR" else "unknown"))
                     cols.append((*_period(head), head))
+                    said.append(stated)
                 if not read:
                     continue
                 finest = min(k for k, *_ in cols)
                 keep = [x for x, (k, *_) in enumerate(cols) if k == finest or (k == OTHER and finest < OTHER)]
                 best, sure = _pick([cols[x] for x in keep], today)
+                if not all(said[x] for x in keep):
+                    ask.add(name)
                 read = [read[x] for x in keep]
                 default, seen = found.setdefault(name, (read[best], []))
                 seen += [read[best]] if sure else read
     for f, seen in found.values():
-        if _disagree(seen):
+        if _disagree(seen) or f.metric in ask:
             f.candidates = [{"value": c.value, "cell": c.cell, "label": c.label, "column": c.column,
                              "sheet": c.cell.rpartition("!")[0], "currency": c.currency} for c in seen]
     return [f for f, _ in found.values()]

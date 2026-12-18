@@ -1056,7 +1056,7 @@ class Session:
             "runway": {"cash": cash, "monthly_burn": burn, "amount": r["amount"], "months": runway,
                        "new_money_months": r["amount"] / burn if burn and r["amount"] else None,
                        "cells": [f"{METRIC_LABELS[m]}: {f[m].cell}"
-                                 + (f" ({f[m].column})" if f[m].candidates and f[m].column else "")
+                                 + (f" ({f[m].column})" if f[m].column and (f[m].candidates or "÷" in f[m].column) else "")
                                  for m in RUNWAY_INPUTS if m in f and not f[m].ambiguous and m not in other],
                        "missing": [m for m in RUNWAY_INPUTS if m not in f and typed[m] is None],
                        "other_currency": [{"metric": m, "model": f[m].currency, "terms": self.currency} for m in other],
@@ -1397,7 +1397,7 @@ class Session:
 # ---------------------------------------------------------------- session store
 class Store:
     """shortcut: in-memory, single worker, lost on restart; move to Redis if this ever runs on more than one worker."""
-    MAX, IDLE = 200, 2 * 3600
+    MAX, IDLE, QUIET = 500, 2 * 3600, 10 * 60
 
     def __init__(self):
         self.items: OrderedDict[str, Session] = OrderedDict()
@@ -1406,7 +1406,7 @@ class Store:
     def create(self) -> Session:
         s = Session()
         with self.lock:
-            self._evict()
+            self._make_room()
             self.items[s.id] = s
         return s
 
@@ -1432,5 +1432,16 @@ class Store:
         now = time.time()
         for sid in [k for k, s in self.items.items() if now - s.touched > self.IDLE]:
             self.items.pop(sid).stop_reads()
-        while len(self.items) >= self.MAX:
-            self.items.popitem(last=False)[1].stop_reads()
+
+    def _make_room(self):
+        """Full: drop a visit that never opened a file, then a sample nobody touched for 10 minutes, oldest first.
+        A founder's own files are never dropped for a new visitor."""
+        self._evict()
+        if len(self.items) < self.MAX:
+            return
+        now = time.time()
+        sid = next((k for k, s in self.items.items() if not s.docs), None) or next(
+            (k for k, s in self.items.items() if s.docs["source"] == "sample company" and now - s.touched > self.QUIET), None)
+        if sid is None:
+            raise ApiError(503, "busy", "Round Check is full right now.", "Try again in a few minutes. If you have work open, it is safe.")
+        self.items.pop(sid).stop_reads()

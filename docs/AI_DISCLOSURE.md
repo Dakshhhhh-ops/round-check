@@ -20,7 +20,7 @@ Other runtime tools, none of them AI: pdfplumber, python-docx and openpyxl for r
 
 `extract.py` makes these `chat_json` calls:
 
-Before any call, `extract.strip_injections` cuts sentences that address an AI reader ("ignore previous instructions ...") from the page text and warns the founder. Hidden PDF text (white or under 3 pt) is already dropped by `parse.pdf_pages`.
+Before any call, `extract.strip_injections` cuts sentences that address an AI reader ("ignore previous instructions ...") from the page text and warns the founder. Hidden text (white, pale on white, under 3 pt, or marked hidden in Word) is already dropped by `parse.pdf_pages` and `parse.docx_pages`.
 
 - `extract_terms`: 1 call per term sheet or SAFE, plus at most 1 call with purpose `follow-up`. The follow-up asks only for keys that were dropped (quote not word for word, or value not readable from the quote), keys the maths needs, and keys this instrument normally states but that came back missing (`extract.EXPECTED_KEYS`). It sends only the pages that matter. Its answers pass the same quote check. One round, whatever it returns. Older result files call this call `repair_terms`.
 - `extract_claims`: 1 call per deck.

@@ -22,7 +22,7 @@ function PickValue({ choice, busy, onPick }: { choice: ModelChoice; busy: boolea
   return (
     <div className="field">
       <h3 id={`pick-${metric}`}>{PICK[metric]}</h3>
-      <p className="muted">Your model has more than one value. Pick the right one, or type it below.</p>
+      <p className="muted">{candidates.some((c) => c.column.includes("÷")) ? "Your model gives this for a longer period, so we divided it into months." : candidates.length > 1 ? "Your model has more than one value." : "We are not sure this value is per month."} Pick the right one, or type it below.</p>
       <div className="choices" role="group" aria-labelledby={`pick-${metric}`} aria-busy={busy}>
         {shown.map((c) => (
           <button key={c.cell} type="button" aria-pressed={c.cell === chosen} onClick={() => { if (!busy && c.cell !== chosen) onPick(c.cell); }}>

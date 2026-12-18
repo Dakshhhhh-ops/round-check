@@ -202,3 +202,61 @@ def test_a_model_in_another_currency_is_asked_for_not_added_up():
     run = s.reveal({}, 500_000, 100_000)["runway"]
     assert run["months"] == pytest.approx(25) and run["other_currency"] == []
     assert s.reveal({}, None, None)["runway"]["months"] == pytest.approx(25)  # kept when the page is opened again
+
+
+# ---------------------------------------------------------------- 18 Dec, second round
+@pytest.mark.parametrize("clause, want", [
+    ("Liquidation preference: unlike the usual 1x, investors receive 2x their investment.", 2.0),
+    ("Liquidation preference: 2x instead of the standard 1x, non-participating.", 2.0),
+    ("Liquidation preference: not 1x but 1.5x, non-participating.", 1.5),
+])
+def test_a_multiple_the_clause_only_compares_with_is_not_the_preference(clause, want):
+    t = read(PRICED + clause)["liq_pref_multiple"]
+    assert t.value == want and "1x" in t.note
+    assert llm_says("liq_pref_multiple", 1.0, clause, PRICED + clause).value == want  # the model's wrong answer too
+
+
+@pytest.mark.parametrize("clause", ["Liquidation preference: 1x participating, capped at 3x.", "A 1x liquidation preference with participation up to 3x.",
+                                    "Standard 1x non-participating liquidation preference.", "Liquidation preference: 1x, participating (3x cap)."])
+def test_one_multiple_and_a_cap_need_no_extra_check(clause):
+    t = read(PRICED + clause)["liq_pref_multiple"]
+    assert t.value == 1.0 and not t.note
+
+
+@pytest.mark.parametrize("ratchet, want", [
+    ("For 18 months after closing, any lower-priced round triggers a full ratchet.", "full_ratchet"),
+    ("There is no full ratchet.", "broad_weighted"), ("This applies instead of a full ratchet.", "broad_weighted"),
+])
+def test_a_later_ratchet_is_shown(ratchet, want):
+    t = read(PRICED + "Anti-dilution: broad-based weighted average.", ratchet)["anti_dilution"]
+    assert t.value == want and bool(t.note) is (want == "full_ratchet")
+    if t.note:
+        assert (t.page, t.quote) == (2, ratchet) and "page 1" in t.note
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Annual burn: €840,000", 70e3), ("Our net burn is €840k per year", 70e3), ("Quarterly net burn €210,000", 70e3),
+    ("Monthly burn: €70,000", 70e3), ("Annual recurring revenue €600k. Burn €70k", 70e3), ("Burn: €70k per month", 70e3),
+])
+def test_deck_burn_is_per_month(text, want):
+    assert [c.value for c in extract.regex_claims([text]) if c.metric == "monthly_burn"] == [pytest.approx(want)]
+    assert extract._check_claim("monthly_burn", want, text) == pytest.approx(want)
+
+
+def test_new_visitors_never_wipe_out_a_founder():
+    from web.backend import flow
+    store = flow.Store()
+    store.MAX = 5
+    mine, sample = store.create(), store.create()
+    mine.docs, sample.docs = {"source": "your files"}, {"source": "sample company"}
+    for _ in range(50):
+        store.create()  # pages opened and left
+    assert mine.id in store.items and sample.id in store.items
+    for s in store.items.values():
+        s.docs = s.docs or {"source": "your files"}
+    with pytest.raises(flow.ApiError) as e:
+        store.create()
+    assert e.value.status == 503
+    sample.touched -= store.QUIET + 1
+    store.create()
+    assert mine.id in store.items and sample.id not in store.items

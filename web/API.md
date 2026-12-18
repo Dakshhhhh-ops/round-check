@@ -8,7 +8,7 @@ Pydantic models for every body below: `web/backend/schemas.py` (names in bracket
 
 - **Sessions.** `POST /api/sessions` returns a `session_id` (random UUID4). Every other call is under
   `/api/sessions/{sid}/...`. State lives in a Python dict in server memory, one entry per session.
-  `shortcut: in-memory, single uvicorn worker, lost on restart, capped at 200 sessions (oldest evicted) and 2 h idle; move to Redis if this ever runs on more than one worker.`
+  `shortcut: in-memory, single uvicorn worker, lost on restart, capped at 500 sessions (visits without files make room first, then quiet sample runs, never a founder's own files; else `503 busy`) and 2 h idle; move to Redis if this ever runs on more than one worker.`
   Uploaded bytes are parsed and dropped; only parsed pages/facts are kept.
 - **Units.** Values are in the units of `roundcheck.types.TERM_KEYS`: money in EUR, percentages as fractions
   (`0.12` = 12 %), multiples as numbers (`1.0` = 1x), booleans, ints. The frontend formats them.
