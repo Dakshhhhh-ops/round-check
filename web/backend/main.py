@@ -16,6 +16,7 @@ from fastapi import FastAPI, File, Request, UploadFile  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response  # noqa: E402
+from starlette.formparsers import MultiPartParser  # noqa: E402
 
 from web.backend import saved  # noqa: E402
 from web.backend import schemas as M  # noqa: E402
@@ -95,6 +96,10 @@ def cap_template():
 @app.post("/api/sessions/{sid}/sample", response_model=M.FilesSummary)
 def load_sample(sid: str):
     return run(sid, lambda s: s.load_sample())
+
+
+# Starlette moves uploads over 1 MB to a temporary file: keep every file we accept in memory instead
+MultiPartParser.spool_max_size = MAX_MB * 1024 * 1024
 
 
 async def _read(f: UploadFile | None):

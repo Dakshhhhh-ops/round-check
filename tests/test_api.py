@@ -490,3 +490,12 @@ def test_founder_picks_the_cell_when_the_model_has_several():
 def test_sample_model_is_not_asked_about():
     rv = api("POST", through_terms(), "/reveal").json()
     assert rv["runway"]["choices"] == [] and rv["runway"]["months"] == pytest.approx(31)
+
+
+def test_a_large_upload_is_never_written_to_a_temporary_file(monkeypatch):
+    from tempfile import SpooledTemporaryFile
+    rolled = []
+    monkeypatch.setattr(SpooledTemporaryFile, "rollover", lambda self: rolled.append(1))
+    sid = new_session()
+    api("POST", sid, "/files", files={"term": ("big.pdf", b"x" * 3_000_000)})
+    assert not rolled

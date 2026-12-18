@@ -1,79 +1,188 @@
 # Round Check
 
-![Round Check: Founder A's payout at each exit on the synthetic sample, guess vs maths](docs/img/cover.png)
+**Know what a funding round costs you, before you sign.**
 
-**Try it:** [round-check.onrender.com](https://round-check.onrender.com) · [demo video - link after upload] · runs with no key (sample mode)
+Round Check reads a founder's term sheet, financial model, pitch deck and cap table. It shows what they give up, what they take home at each sale price, how long the money lasts, and which clauses to push back on. Every value read from a document comes with its quote, and every number is calculated by plain code, not by an AI model.
 
-1. **For** a pre-seed or seed founder with a term sheet or SAFE to answer this week.
-2. **One run gives you** your dilution, your payout at five exit values, the runway the round buys, where your deck disagrees with your model, and what each non-standard clause costs you in EUR.
-3. **EUR 0 per run.** Free models only, or fully local with Ollama; the sample company runs with no key at all.
-4. **You get the full answer first, then you decide.** You lock your guesses before any number is shown. You then compare each document's values with their quotes in one tick, and tick one by one only the uncertain terms that change the numbers. The report opens as soon as the maths has run. Points you have not decided say "not decided yet" and are never treated as accepted.
-5. **Time saved: not yet measured with people (n=0).** The timed study kit is ready in [study/](study/PROTOCOL.md). Measured on the React app (script, not people, 18 Dec 2026): about 0.4 s of app compute per sample run, and **8 founder actions** from opening the app to the full report (11 when typing your own guesses), down from 53 before the same-day redesign. See [TIME_SAVED.md](docs/TIME_SAVED.md).
+[![Live app](https://img.shields.io/badge/live_app-round--check.onrender.com-1d4e8f)](https://round-check.onrender.com)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-555)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-555)
+![Cost per run: EUR 0](https://img.shields.io/badge/cost_per_run-EUR_0-2e7d4f)
 
-**Docs:** [Architecture](docs/ARCHITECTURE.md) · [Runbook](docs/RUNBOOK.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Time saved](docs/TIME_SAVED.md) · [Human judgment](docs/HUMAN_JUDGMENT.md) · [Responsible AI](docs/RESPONSIBLE_AI.md) · [Eval: sample](docs/EVAL.md) · [Eval: held-out](docs/EVAL_HELDOUT.md) · [Deploy](docs/DEPLOY.md) · [Devpost text](docs/DEVPOST.md) · [Module contract](docs/CONTRACT.md) · [Study kit](study/PROTOCOL.md)
+[**Try the live app**](https://round-check.onrender.com) · Demo video: [demo video - link after upload] · [Architecture](docs/ARCHITECTURE.md) · [AI disclosure](docs/AI_DISCLOSURE.md) · [Evaluation](docs/EVAL_HELDOUT.md)
 
-**Not legal or financial advice.** Round Check shows numbers, quotes and public standards. It does not tell you what to do.
+![The report on the sample company: unusual clauses cost the founder €693,758 at a €20 million sale](docs/img/report.png)
 
-## What the agent decides, what code decides, what you decide
+*The sample company, Nordlys Robotics SAS, is made up. Choose "Try the sample company" in the app: it needs no files, account or API key. The free host sleeps when idle, so the first load can take a minute.*
 
-```
-documents ─► EXTRACT (LLM) ─► VERIFY QUOTE (code) ─► REPAIR / FOLLOW-UP (LLM, bounded) ─► YOU CONFIRM ─► ROUND MATHS (code)
-your question ─► WHAT-IF AGENT: PLAN (LLM) ─► VERIFY (code) ─► REPAIR (LLM, once) ─► YOU CONFIRM ─► MATHS PER SCENARIO (code) ─► COMPARE
-```
+## At a glance
 
-| Who | Decides |
+| | |
 |---|---|
-| **The agents** (free LLMs) | Which text in your documents is a term, its value and the quote behind it. The **what-if negotiation agent** turns your counter-offer question ("what if participation is capped at 2x?") into scenarios of term changes, each tied to your own words. |
-| **Code** (plain Python) | Whether each quote appears word for word and supports its value (if not, the value is dropped or re-asked once). Every number: SAFE conversion, the priced round with pool top-up, payouts, runway, deck-vs-model gaps, each clause's cost in EUR. The model never produces a number. |
-| **You** | Your three guesses, one tick per document for the clearly read terms, a tick for each uncertain term that moves a number, each conflict and differing clause (a written reason only when you accept a non-standard clause or say the deck is right), and which what-if scenarios to run. |
+| **Who it is for** | A pre-seed or seed founder who must answer a term sheet or SAFE this week |
+| **What goes in** | Term sheet or SAFE (PDF, DOCX), financial model (XLSX), cap table (CSV), and optionally the deck and an existing SAFE |
+| **What comes out** | Dilution, payout at each sale price, runway, the cost of each unusual clause, conflicts between deck and model, and a list to negotiate |
+| **Effort** | 8 actions from opening the app to the full report on the sample; 11 when typing your own guesses |
+| **Cost** | EUR 0 per run: free AI models, a local model, or no AI at all |
+| **Time saved** | Not measured with people yet (n=0). The [study kit](study/PROTOCOL.md) is ready, and we claim no minutes until it has run |
+
+## Contents
+
+[The problem](#the-problem) · [How it works](#how-it-works) · [Who decides what](#who-decides-what) · [Results](#results) · [Quick start](#quick-start) · [Architecture](#architecture) · [Privacy and safety](#privacy-and-safety) · [Known limits](#known-limits) · [Documentation](#documentation) · [Libraries and sources](#libraries-and-sources)
 
 ## The problem
 
-A founder raising a seed round usually has three documents open: the investor's term sheet or SAFE, their own financial model, and their deck. The money questions sit across all three. They are hard to answer by hand.
+The headline valuation does not tell a founder what they will be paid.
 
-- **The terms behind the headline price.** CRV's page on liquidation preferences uses the Trados case. Trados sold for $60 million. The preferred holders had a $57.9 million preference and took $52.2 million, and common holders got nothing. CRV's summary: "Below the total stack, common receives nothing regardless of structure." ([CRV, liquidation preference](https://www.crv.com/content/liquidation-preference)) A founder who looks only at the pre-money valuation does not see this coming. You need a payout table across several exit values.
-- **Numbers that do not match.** CRV's red-flags page says investors check the numbers in your deck, your model and your data room against each other. When the deck shows one ARR figure, the model another and the bank statements a third, investors stop trusting all of them. ([CRV, red flags investors look for](https://www.crv.com/content/red-flags-investors))
+- **Terms can outweigh the price.** Trados sold for $60 million. Its preferred holders had a $57.9 million preference and took $52.2 million. Common holders got nothing ([CRV](https://www.crv.com/content/liquidation-preference)).
+- **Documents disagree.** Investors compare the deck, the model and the data room. When the revenue figures differ, they stop trusting all of them ([CRV](https://www.crv.com/content/red-flags-investors)).
 
-Today a founder handles this with a hand-built spreadsheet, a manual read of the deck against the model, and a read of the term sheet against whatever standard they can find. See [docs/TIME_SAVED.md](docs/TIME_SAVED.md).
+The answer sits across three or four documents. Founders work it out by hand in a spreadsheet, often with a few days to reply.
 
-## What it does
+## How it works
 
-1. **You lock your guesses first.** Before anything is computed, you write down three numbers: your dilution, your payout at a 20M exit, and the months of runway the round buys. You compare them with the maths later.
-2. **It reads the documents.** It pulls text from the PDF or DOCX and labelled cells from the XLSX model. If the model holds several cash or burn values, it asks you which one to use. One LLM call per document extracts the terms and the deck claims, after sentences addressed to an AI reader are cut. Each value comes with a quote, and the code checks that the quote appears word for word in the document. If it doesn't, the value is dropped. For a term sheet or SAFE, at most one follow-up call re-asks only for dropped keys and keys this kind of document normally states but that came back missing.
-3. **You confirm the terms that matter.** Each term is shown with its quote and page, and you can edit it. One tick per document covers the values whose quote checked out. An uncertain, edited or missing term needs its own tick if the maths or a clause cost reads it. Other uncertain terms, such as pro rata or board seats, do not stop you; the report lists them as "not checked by the founder". If the documents mix currencies, it stops and says which amount is in which currency.
-4. **Code does the maths.** Plain Python, no LLM: SAFE conversion, the priced round with the option-pool top-up, payouts at five exit values after the liquidation preference, and runway. Your guesses are shown next to the results, with every step of the maths.
-5. **It lists the conflicts and the clause differences.** Deck claims more than 5 % away from the model are shown with the deck quote, the model cell and the arithmetic. Clauses that differ from a public standard are shown with the quote, the source link and what the standard term would change for you in EUR at each exit. These are the open points, costliest clause first. You decide each one with a click, now or later. A written reason is required only to accept a clause that departs from the standard, or to say the deck is right. There is no "resolve all" button. Every quote has a page link that opens the text of that page with the quote marked.
-6. **You ask "what if?".** On the report step you type a counter-offer in your own words, for example "what if participation is capped at 2x, or 1x non-participating?". A free model turns it into term changes, each tied to the exact words of your question. Code checks every change, and the model gets one repair call for what fails (pattern matching does this in No-LLM mode). You tick that the reading is what you meant, then the same round maths runs once per scenario and shows your ownership and payout change at each exit. A side panel shows which single term moves your payout most. You can add a scenario to the negotiate list.
-7. **It says what it left out.** Clauses that can change your payout but are not in the maths, such as cumulative dividends, redemption or pay-to-play, are listed with their quote under "Not included in these numbers".
-8. **You get a report.** "Save and finish later" in the menu gives you a file to continue from another day. A negotiate list as markdown, a JSON decision log, and a log of every LLM call with its token counts.
+1. **Guess first.** You write down your dilution, your payout at a €20M sale and your runway. The guesses are locked before any result is shown.
+2. **Check what was read.** Each term appears next to its quote and page. Clear values need one tick per document. Only an unclear value that changes a number needs its own tick.
+3. **See the reveal.** Your guesses stand next to the maths, with the term that caused most of each gap.
+4. **Get the report.** It opens with what the unusual clauses cost you, then lists the open points, biggest cost first. The report is complete before you decide anything.
+5. **Push back.** Move the sale price to see what each counter-offer is worth, or ask "what if?" in your own words. Then download the list for your investor or lawyer.
+
+| Every value has its source | Every counter-offer has its price |
+|---|---|
+| ![The term sheet's page text with the quoted sentence marked](docs/img/quote.png) | ![Four counter-offers and a sale-price slider](docs/img/counter-offers.png) |
+
+On the sample, capping the investor's participation at 2x is worth €693,758 to the founder at a €20M sale, and nothing at €10M.
+
+### When it is not sure, it says so
+
+| Situation | What Round Check does |
+|---|---|
+| A quote is not in the document word for word | Drops the value, asks the model once more, then shows "not found" |
+| The spreadsheet has several cash or burn values | Shows them with their cells and asks which one to use |
+| The amounts are in different currencies | Stops and names them. It never converts or adds them |
+| A clause is not part of the maths, such as cumulative dividends or redemption | Lists it with its quote under "Not included in these numbers" |
+| A document contains instructions aimed at an AI | Removes the ones it recognises before any model reads the page, and warns the founder |
+| No AI model answers | Reads by pattern matching and marks more values for checking |
+| The founder has not decided a point | Says "not decided yet". It never counts as accepted |
+
+"Save and finish later" in the menu gives the founder a file to continue from another day.
+
+## Who decides what
+
+| | Decides |
+|---|---|
+| **AI models** | Which text is a term, its value and its quote. The what-if agent turns a question into term changes, each tied to the founder's own words |
+| **Code** | Whether each quote is real and supports its value. Every number: SAFE conversion, dilution, payouts, runway, conflicts and clause costs |
+| **The founder** | The guesses, the unclear terms, every conflict and unusual clause, and which what-if scenarios to run |
+
+Accepting an unusual clause, or saying the deck is right and the model wrong, needs a written reason. There is no "resolve all" button. More in [Human judgment](docs/HUMAN_JUDGMENT.md).
+
+## Results
+
+Measured on 18 December 2026. All documents are synthetic; no real term sheet has been scored.
+
+| What was measured | Result |
+|---|---|
+| Terms read correctly with the free AI models, test set 4, three runs | 40, 41 and 40 of 47 (recall 0.85 to 0.87), 1 wrong value per run |
+| The same set by pattern matching alone | 21 of 47 |
+| Sample company by pattern matching (the rules were tuned on it) | 17 of 17 terms, 5 of 5 planted conflicts, no false ones |
+| Published worked examples from Y Combinator and CRV | 12 of 13 reproduced; the other one is a [documented approximation](docs/PUBLISHED_EXAMPLES.md) |
+| Automated tests | 323 backend tests pass (1 live AI test skipped by default), 17 frontend tests pass |
+
+Set 4 was written before the reading rules it tests. One of its 47 terms was later fixed with the error in view; without that term the runs score 39, 40 and 39 of 46. About 1 term in 7 is still missed, which is why the founder compares the quotes. Every run and every failure is in [EVAL_HELDOUT.md](docs/EVAL_HELDOUT.md).
 
 ## Quick start
 
-The app is a React frontend served by a FastAPI backend, one process, one URL. Python 3.11 or newer, Node 20 or newer.
+You need Python 3.11 or newer and Node 20 or newer.
 
 ```bash
+git clone https://github.com/Dakshhhhh-ops/round-check.git
+cd round-check
 pip install -r requirements.txt
 cd web/frontend && npm ci && npm run build && cd ../..
-uvicorn web.backend.main:app --port 8601     # open http://localhost:8601
+uvicorn web.backend.main:app --port 8601
 ```
 
-Or with Docker: `docker build -t round-check . && docker run --rm -p 8601:7860 round-check`. Hosting: [docs/DEPLOY.md](docs/DEPLOY.md). Dev mode with hot reload: [docs/RUNBOOK.md](docs/RUNBOOK.md#run-locally).
-
-- **New here?** Click **How it works** in the header for a 2-minute walk-through before you start.
-- **Sample mode needs no key.** Choose "Try the sample company" to load Nordlys Robotics SAS, a synthetic French company. With no key and no local Ollama, extraction uses the regex fallback.
-- **Optional free keys.** Set any of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY` as environment variables, or paste your own free keys under **Settings** in the app. Providers without a key are skipped.
-- **Local only.** Install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, and choose "Local Ollama" under **Settings**. Your documents then never leave your machine. Another local model: set `ROUNDCHECK_OLLAMA_MODEL`.
-
-Run the tests and the sample evaluation:
+Open http://localhost:8601. Or use Docker:
 
 ```bash
-pip install -r requirements-dev.txt     # adds pytest
-python -m pytest -q
-python scripts/eval_sample.py           # regex only, no key, no network
-python scripts/eval_sample.py --local   # LLM extraction on local Ollama
+docker build -t round-check .
+docker run --rm -p 8601:7860 round-check
 ```
 
-Rebuild the sample files: `python sample/make_sample.py`.
+### Choose how documents are read
+
+| Mode | Setup | Where the text goes |
+|---|---|---|
+| **No AI** | Nothing. This is the default without a key | Stays in the app |
+| **Free hosted models** | Set `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY`, or paste a key in Settings | The provider that answers |
+| **Local model** | Install [Ollama](https://ollama.com), run `ollama pull qwen3:4b`, choose "Local Ollama" in Settings | Stays on your machine |
+
+In hosted mode the providers are tried in order, so a rate limit on one moves on to the next. Local mode never falls back to a hosted model. Deployment is covered in [DEPLOY.md](docs/DEPLOY.md); development mode and troubleshooting in the [Runbook](docs/RUNBOOK.md).
+
+### Run the checks
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q                              # backend
+cd web/frontend && npm test && cd ../..          # frontend
+python scripts/eval_sample.py                    # sample company, no key or network
+python scripts/eval_heldout.py --set 4 --regex   # test set 4 without AI
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+    D[Term sheet, SAFE, deck] --> I[Cut text aimed at an AI] --> X[Read terms and claims<br/>AI or patterns]
+    X --> V{Quote on the page?<br/>Value in the quote?}
+    V -- no, once --> X
+    V -- yes --> F[/Founder checks/]
+    S[Model and cap table] --> M
+    F --> M[Round maths<br/>plain Python]
+    M --> R[Reveal and report]
+    R --> Q[/Founder asks what if/] --> P[Plan changes<br/>AI or patterns] --> C{Code checks<br/>each change} --> Y[/Founder confirms/] --> M
+```
+
+| Folder | What it holds |
+|---|---|
+| `roundcheck/` | Parsing, reading, quote checks, maths, conflicts, clauses, what-if. No web code |
+| `web/backend/` | FastAPI app. It enforces every founder checkpoint on the server |
+| `web/frontend/` | React and TypeScript interface. It holds no business rules |
+| `sample/` | The made-up company and its answer key |
+| `eval/`, `scripts/` | Test documents, evaluation scripts and dated result files |
+| `tests/` | Backend tests, including the published examples and tricky documents |
+| `study/` | The kit for timing real founders |
+
+The full flow, with the check for each step, is in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Privacy and safety
+
+- **Documents stay in memory.** Uploaded files are not saved on the server, and a session disappears after 2 idle hours or when the app restarts.
+- **The founder chooses who reads them.** With a hosted model, the document text goes to that provider. With no AI or a local model, it does not.
+- **No advice.** The app shows numbers, quotes and public standards. It does not tell the founder what to do.
+- **Synthetic data only.** The repository contains no real company, investor or term sheet.
+
+**Round Check is not legal or financial advice.** See [Responsible AI](docs/RESPONSIBLE_AI.md) for risks, bias and failure cases.
+
+## Known limits
+
+- It can miss or misread a term. Compare each value with its quote.
+- Pre-money SAFEs are approximate, and the app labels them so.
+- Dividends, escrow and earn-outs are not calculated.
+- Scanned PDFs without a text layer are refused; there is no OCR.
+- Amounts always carry a € sign. A notice says so when the documents use another currency.
+- The clause standards come from US sources. European practice can differ.
+
+## Documentation
+
+| Topic | Document |
+|---|---|
+| Design | [Architecture](docs/ARCHITECTURE.md) · [HTTP API](web/API.md) · [Module contract](docs/CONTRACT.md) |
+| Running it | [Runbook](docs/RUNBOOK.md) · [Deployment](docs/DEPLOY.md) |
+| AI use and responsibility | [AI disclosure](docs/AI_DISCLOSURE.md) · [Responsible AI](docs/RESPONSIBLE_AI.md) · [Human judgment](docs/HUMAN_JUDGMENT.md) |
+| Evidence | [Sample evaluation](docs/EVAL.md) · [Held-out evaluation](docs/EVAL_HELDOUT.md) · [Published examples](docs/PUBLISHED_EXAMPLES.md) · [Time saved](docs/TIME_SAVED.md) |
+| Submission | [Devpost text](docs/DEVPOST.md) · [Study protocol](study/PROTOCOL.md) |
 
 ## Libraries and sources
 
