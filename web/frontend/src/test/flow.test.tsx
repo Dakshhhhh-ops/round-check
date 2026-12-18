@@ -39,7 +39,7 @@ test("an open point saves in one click, and asks for a reason only to accept", a
 const term = (key: string, o: object) => ({ key, label: key, input: "money", options: null, value: 1, status: "found", quote: key, page: 1, source_label: "patterns", safe_only: false, document_tick_ok: true, moves_numbers: true, ...o });
 const view = {
   status: "ready",
-  confirmed: false, missing: [], confirmed_terms: null,
+  confirmed: false, missing: [], other_currency: [], confirmed_terms: null,
   documents: [{ doc: "term", filename: "term_sheet.pdf", groups: [{ name: "Price", terms: [
     term("amount", {}), term("anti_dilution", { document_tick_ok: false }), term("pro_rata", { document_tick_ok: false, moves_numbers: false }),
   ] }] }],
@@ -91,7 +91,7 @@ test("How it works opens with the video first, and keeps the steps when the file
 
 test("the report button waits until the server has unlocked the report", async () => {
   // on a slow connection a click before that was silently thrown back to the reveal
-  vi.spyOn(api, "reveal").mockResolvedValue({ holder: "Founder A", far_count: 0, gaps: [], ownership: [], waterfall: { exits: [], rows: [] }, runway: { cells: [], missing: [], choices: [], months: 12, cash: 1, monthly_burn: 1, amount: 1, new_money_months: 1 }, price_per_share: 1, new_pool_shares: 0, notes: [], assumptions: [], modelling_choices: "", glossary: {} } as never);
+  vi.spyOn(api, "reveal").mockResolvedValue({ holder: "Founder A", far_count: 0, gaps: [], ownership: [], waterfall: { exits: [], rows: [] }, runway: { cells: [], missing: [], other_currency: [], choices: [], months: 12, cash: 1, monthly_burn: 1, amount: 1, new_money_months: 1 }, price_per_share: 1, new_pool_shares: 0, notes: [], assumptions: [], modelling_choices: "", glossary: {} } as never);
   let unlock = () => {};
   render(<RevealPage snap={{} as Snapshot} refresh={() => new Promise<void>((r) => { unlock = r; })} go={vi.fn()} />);
   await waitFor(() => expect(api.reveal).toHaveBeenCalled());
@@ -105,7 +105,7 @@ test("when the model has several cash values, one click picks the cell and the r
   const view = (chosen_cell: string | null) => ({
     holder: "Founder A", far_count: 0, ownership: [], waterfall: { exits: [], rows: [] }, price_per_share: 1, new_pool_shares: 0, notes: [], assumptions: [], modelling_choices: "", glossary: {}, example_note: null,
     gaps: [{ metric: "runway_months", unit: "months", guess: 12, maths: chosen_cell ? 31 : null, main_driver: null, parts: [] }],
-    runway: { cells: [], missing: [], months: chosen_cell ? 31 : null, cash: 1100000, monthly_burn: 100000, amount: 2000000, new_money_months: 20, choices: [{ metric: "cash", chosen_cell, candidates: [
+    runway: { cells: [], missing: [], other_currency: [], months: chosen_cell ? 31 : null, cash: 1100000, monthly_burn: 100000, amount: 2000000, new_money_months: 20, choices: [{ metric: "cash", chosen_cell, candidates: [
       { value: 1100000, cell: "Summary!B2", label: "Cash", column: "Jan", sheet: "Summary", currency: "EUR" },
       { value: 900000, cell: "Summary!D2", label: "Cash", column: "Mar", sheet: "Summary", currency: "unknown" },
     ] }] },
