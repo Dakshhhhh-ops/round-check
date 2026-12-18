@@ -163,7 +163,7 @@ def test_a_model_value_picked_after_a_decision_is_replayed_in_order(reopen):
         for x in s.docs["facts"]]
     cell = next(x.cell for x in s.docs["facts"] if x.metric == "cash")
     assert api("POST", sid, "/reveal", json={"cash_cell": cell}).status_code == 200
-    assert api("POST", sid, "/conflicts/decide", json={"subject": "Cash", "choice": "model_right"}).status_code == 200
+    assert api("POST", sid, "/conflicts/decide", json={"subject": "Cash", "choice": "model_right"}).status_code == 201
     assert api("POST", sid, "/reveal", json={"cash_cell": "Summary!C2"}).status_code == 200  # replaces that decision
     if reopen:
         api("POST", sid, "/terms/reopen")
