@@ -387,3 +387,51 @@ def test_own_ticks_alone_cover_clean_terms():
         d["document_tick"] = False
     assert api("POST", sid, "/terms/confirm", json=body).status_code == 200
     assert api("GET", sid, "/terms").json()["confirmed"] is True
+
+
+def test_counter_offers_cover_every_sale_price_and_can_be_listed_and_removed():
+    sid = through_terms()
+    assert api("POST", sid, "/reveal").status_code == 200
+    api("GET", sid, "/report")
+    v = api("GET", sid, "/whatif/sensitivity").json()
+    at = {int(x / 1e6): i for i, x in enumerate(v["exits"])}
+    assert (v["exits"][0], v["exits"][-1]) == (0, 50e6)
+    assert v["base"][at[20]] == pytest.approx(G["waterfall"]["founder_a_at_20m"], abs=0.01)
+    rows = {r["name"]: r for r in v["rows"]}
+
+    def gain(name, price):
+        return rows[name]["payouts"][at[price]] - v["base"][at[price]]
+    for r in v["rows"]:
+        assert gain(r["name"], 20) == pytest.approx(r["payout_delta"], abs=0.01)
+    # the same at 20M, very different at 10M: the reason the app shows more than one sale price
+    assert gain("Participation capped at 2x", 20) == pytest.approx(gain("Non-participating", 20), abs=0.01)
+    assert gain("Participation capped at 2x", 10) == 0 and gain("Non-participating", 10) == pytest.approx(737_118, abs=1)
+    assert gain("Non-participating", 30) == 0
+
+    sub = rows["Participation capped at 2x"]["subject"]
+    assert "capped at 2x" not in api("GET", sid, "/report/negotiate.md").text  # nothing is listed unasked
+    for choice, listed in (("propose", True), ("drop", False)):
+        assert api("POST", sid, "/whatif/decide", json={"subject": sub, "choice": choice}).status_code == 201
+        assert (sub in api("GET", sid, "/report/negotiate.md").text) is listed
+        row = next(r for r in api("GET", sid, "/whatif/sensitivity").json()["rows"] if r["subject"] == sub)
+        assert row["decision"]["choice"] == choice
+    err(api("POST", sid, "/whatif/decide", json={"subject": "Counter-offer: free money", "choice": "propose"}), 422, "validation")
+
+
+def test_every_quote_can_be_opened_on_its_page():
+    sid = new_session()
+    err(api("GET", sid, "/documents/term/pages/1"), 409, "step_locked")
+    api("POST", sid, "/sample")
+    err(api("GET", sid, "/documents/term/pages/1"), 409, "step_locked")  # guesses first
+    sid = through_terms()
+    api("POST", sid, "/reveal")
+    api("GET", sid, "/report")
+    quotes = [(d["doc"], t["page"], t["quote"]) for d in api("GET", sid, "/terms").json()["documents"]
+              for g in d["groups"] for t in g["terms"] if t["quote"]]
+    quotes += [("deck", c["deck_page"], c["deck_quote"]) for c in api("GET", sid, "/conflicts").json()["items"]]
+    assert len(quotes) > 15 and {q[0] for q in quotes} == {"term", "safe", "deck"}
+    for doc, page, quote in quotes:
+        p = api("GET", sid, f"/documents/{doc}/pages/{page}").json()
+        assert " ".join(quote.split()) in " ".join(p["text"].split()), (doc, page, quote)
+    err(api("GET", sid, "/documents/term/pages/99"), 404, "page_not_found")
+    assert api("GET", sid, "/documents/model/pages/1").status_code == 422

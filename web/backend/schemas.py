@@ -417,20 +417,32 @@ class WhatIfState(Model):
 
 class WhatIfDecide(Model):
     subject: str
-    choice: Literal["propose", "keep_in_mind"]
+    choice: Literal["propose", "keep_in_mind", "drop"]
     reason: str = ""
 
 
 class SensitivityRow(Model):
     name: str
+    subject: str  # send this to /whatif/decide
     payout_delta: float
     ownership_delta_pts: float
+    payouts: list[float]  # one per SensitivityView.exits
+    decision: Optional[Decision]
 
 
 class SensitivityView(Model):
     holder: str
     exit: float
+    exits: list[float]
+    base: list[float]
     rows: list[SensitivityRow]
+
+
+class DocumentPage(Model):
+    filename: str
+    page: int
+    pages: int
+    text: str
 
 
 # ---------------------------------------------------------------- step 6: report

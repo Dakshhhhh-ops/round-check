@@ -5,6 +5,7 @@ import { GuessVsMaths, type Unit } from "../components/GuessVsMaths";
 import { formatEur } from "../components/Money";
 import { TERM_PLAIN, termLabel } from "../plain";
 import { useLoad, useReading } from "../useLoad";
+import { CounterOffers } from "./CounterOffers";
 import { FeedbackCard } from "./FeedbackCard";
 import { OpenPoints } from "./OpenPoints";
 import { WhatIfPanel } from "./WhatIfPanel";
@@ -54,6 +55,7 @@ function Report({ view, refresh, go, onCalls }: Props & { view: { data: ReportVi
       </p>
 
       <OpenPoints points={r.open_points} onSaved={saved} />
+      <CounterOffers onDecided={saved} />
       <WhatIfPanel onDecided={saved} />
 
       <section aria-labelledby="take">

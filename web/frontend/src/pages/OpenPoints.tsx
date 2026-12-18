@@ -3,6 +3,7 @@ import { api, type Choice, type ClauseDecide, type ConflictDecide, type OpenPoin
 import { Button } from "../components/Button";
 import { Details } from "../components/Details";
 import { formatEur } from "../components/Money";
+import { Source } from "../components/Source";
 import { asApiError } from "../useLoad";
 
 export const MIN_REASON = 10;
@@ -19,6 +20,8 @@ function Point({ point, onSaved }: { point: OpenPoint; onSaved: () => Promise<vo
   const [form, setForm] = useState<Form | null>(null);
   const item = (point.conflict ?? point.clause)!;
   const { conflict: cf, clause: cl } = point;
+  const doc = cf ? "deck" : /existing SAFE/.test(point.subject) ? "safe" : "term";
+  const page = cf ? cf.deck_page : cl!.page, quote = cf ? cf.deck_quote : cl!.found_quote;
   const decision = item.decision;
   const impact = point.impact_20m === null ? null : Math.round(point.impact_20m);
 
@@ -57,7 +60,7 @@ function Point({ point, onSaved }: { point: OpenPoint; onSaved: () => Promise<vo
       </div>
       {cf && <p>Your deck says <strong>{fmt(cf.metric, cf.deck_value)}</strong>. Your model says <strong>{fmt(cf.metric, cf.model_value)}</strong>.</p>}
       {cl?.glossary && <p>{cl.glossary.replace(/^[^:]+: (.)/, (_, c: string) => c.toUpperCase())}</p>}
-      <p><q>{cf ? cf.deck_quote : cl!.found_quote}</q> <span className="muted">{cf ? "deck" : /existing SAFE/.test(point.subject) ? "existing SAFE" : "term sheet"}{item && (cf?.deck_page ?? cl?.page) ? `, page ${cf?.deck_page ?? cl?.page}` : ""}</span></p>
+      <p><q>{quote}</q> {page ? <Source named doc={doc} page={page} quote={quote} /> : <span className="muted">{doc === "deck" ? "deck" : doc === "safe" ? "existing SAFE" : "term sheet"}</span>}</p>
       {cl && <p><span className="muted">What is usual:</span> {cl.standard}</p>}
 
       <div className="answer">

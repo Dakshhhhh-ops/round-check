@@ -29,3 +29,12 @@ export const TERM_PLAIN: Record<string, string> = {
   founder_vesting_months: "How long until all your shares are fully yours.",
 };
 export const termLabel = (label: string) => label.replace(/ \(.*\)$/, "");
+
+/** The fixed counter-offers (names from roundcheck/whatif.py sensitivity) in plain words. */
+export const OFFER_PLAIN: Record<string, string> = {
+  "Non-participating": "Remove the investor's participation right",
+  "Participation capped at 2x": "Cap participation at 2x",
+  "Pre-money 20% higher": "A 20% higher company value",
+  "1x preference": "Investor gets 1x back first, not more",
+  "Valuation cap 20% higher": "A 20% higher valuation cap",
+};

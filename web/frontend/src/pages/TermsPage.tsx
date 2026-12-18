@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, type DocKind, type TermCard, type TermDocument, type TermsConfirm, type TermValue } from "../api";
 import { Button } from "../components/Button";
 import { Details } from "../components/Details";
+import { Source } from "../components/Source";
 import { TERM_PLAIN, termLabel } from "../plain";
 import { asApiError, useReading } from "../useLoad";
 import { Failure, Loading, PageHead, ReadingLine, fmtTerm, type PageProps } from "./common";
@@ -149,7 +150,7 @@ export function TermsPage({ refresh, go }: PageProps) {
                   <div className="eye-text">
                     <h3>{termLabel(t.label)}: <span>{e.nid ? "not in the document" : fmtTerm(t, e.value)}</span></h3>
                     <p className="muted">{TERM_PLAIN[t.key]}</p>
-                    <p><Quote t={t} />{t.page && <span className="muted"> {docName[d.doc]}, page {t.page}</span>}</p>
+                    <p><Quote t={t} />{t.page && t.quote && <> <Source named doc={d.doc} page={t.page} quote={t.quote} /></>}</p>
                   </div>
                   {editing === id ? editor(d, t) : (
                     <div className="row">
@@ -181,7 +182,7 @@ export function TermsPage({ refresh, go }: PageProps) {
                       {editing === id ? <td role="cell" colSpan={3}>{editor(d, t)}</td> : <>
                         <td role="cell" className="value">{off ? "—" : e.nid ? "Not in the document" : fmtTerm(t, e.value)}
                           {!off && !clean(d, t) && <small>{e.ticked ? "✓ checked by you" : "not checked by you"}</small>}</td>
-                        <td role="cell">{off ? <span className="muted">Does not apply to a priced round</span> : <><Quote t={t} />{t.page && <span className="muted"> page {t.page}</span>}</>}</td>
+                        <td role="cell">{off ? <span className="muted">Does not apply to a priced round</span> : <><Quote t={t} />{t.page && t.quote && <> <Source doc={d.doc} page={t.page} quote={t.quote} /></>}</>}</td>
                         <td role="cell" className="change"><button type="button" id={`change-${id}`} className="link" aria-label={`Change ${termLabel(t.label)}`} onClick={() => setEditing(id)}>Change</button></td>
                       </>}
                     </tr>

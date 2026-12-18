@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, type WhatIfDecide, type WhatIfState } from "../api";
 import { Button } from "../components/Button";
-import { Details, TableScroll } from "../components/Details";
+import { TableScroll } from "../components/Details";
 import { formatEur } from "../components/Money";
 import { asApiError, useLoad, usePoll } from "../useLoad";
 import { Failure, ReadingLine } from "./common";
@@ -13,7 +13,6 @@ const signed = (v: number) => (Math.round(v) === 0 ? "€0" : `${v > 0 ? "+" : "
 /** The agent only turns the question into term changes; nothing is calculated until the founder says the plan is right. */
 export function WhatIfPanel({ onDecided }: { onDecided: () => Promise<void> }) {
   const state = useLoad(api.whatif);
-  const sens = useLoad(api.sensitivity);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState("");
   const s: WhatIfState = state.data ?? { plan: null, results: null, reading: null };
@@ -29,7 +28,7 @@ export function WhatIfPanel({ onDecided }: { onDecided: () => Promise<void> }) {
 
   return (
     <section aria-labelledby="whatif">
-      <h2 id="whatif">What if you asked for other terms?</h2>
+      <h2 id="whatif">Ask about any other change</h2>
       <form className="form" onSubmit={ask}>
         <div className="field">
           <label htmlFor="wi-q">Ask in your own words</label>
@@ -67,15 +66,6 @@ export function WhatIfPanel({ onDecided }: { onDecided: () => Promise<void> }) {
             </div></div>
         ))}
       </>}
-      {sens.data && sens.data.rows.length > 0 && (
-        <Details summary="Which single change is worth the most to you?">
-          <p>For {sens.data.holder} at a {formatEur(sens.data.exit, true)} sale:</p>
-          <TableScroll label="Effect of single changes">
-            <table className="data"><thead><tr><th scope="col">Change</th><th scope="col">You take home</th><th scope="col">Ownership</th></tr></thead>
-              <tbody>{sens.data.rows.map((r) => <tr key={r.name}><th scope="row">{r.name}</th><td>{signed(r.payout_delta)}</td><td>{r.ownership_delta_pts > 0 ? "+" : ""}{r.ownership_delta_pts.toFixed(2)} pts</td></tr>)}</tbody></table>
-          </TableScroll>
-        </Details>
-      )}
     </section>
   );
 }

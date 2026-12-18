@@ -406,16 +406,26 @@ A scenario that cannot be calculated has `error` set and the others still run.
 (so a page reload keeps the agent's state).
 
 `POST /api/sessions/{sid}/whatif/decide` [WhatIfDecide] → `201` [Decision]. Optional: add a computed scenario to the
-negotiate list. `choice`: `propose` | `keep_in_mind`; the reason is optional. Stores changes, effect line and question.
+negotiate list. `choice`: `propose` | `keep_in_mind` | `drop` (take it off the list again); the reason is optional. `subject` is a
+scenario name, or the `subject` of a row from `/whatif/sensitivity`. Stores changes, effect line and question.
 ```json
 {"subject": "1x non-participating?", "choice": "propose", "reason": "Standard seed terms; the 5-10M exits matter most."}
 ```
 
 `GET /api/sessions/{sid}/whatif/sensitivity` → `200` [SensitivityView]. One fixed move per term at a €20M exit,
-sorted by impact. Facts, not advice.
+sorted by impact, with the holder's payout at 51 sale prices (`exits`) under the current terms (`base`) and under the
+changed term (`payouts`). Facts, not advice.
 ```json
-{"holder": "Founder A", "exit": 20000000,
- "rows": [{"name": "Non-participating", "payout_delta": 693757.86, "ownership_delta_pts": 0.0}, "..."]}
+{"holder": "Founder A", "exit": 20000000, "exits": [0, 1000000, "..."], "base": [0.0, 0.0, "..."],
+ "rows": [{"name": "Non-participating", "subject": "Counter-offer: Non-participating", "payout_delta": 693757.86,
+           "ownership_delta_pts": 0.0, "payouts": [0.0, 0.0, "..."], "decision": null}, "..."]}
+```
+
+`GET /api/sessions/{sid}/documents/{doc}/pages/{number}` → `200` [DocumentPage]. `doc`: `term` | `safe` | `deck`. The page
+text the quotes were checked against, open once the guesses are locked. The browser marks the quote itself, so no document
+text is ever part of a URL. Errors: `404 page_not_found`.
+```json
+{"filename": "term_sheet.pdf", "page": 1, "pages": 1, "text": "..."}
 ```
 
 ### Step 6: report

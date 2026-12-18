@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "sample"
 STEPS = ["Files", "Your guesses", "Confirm terms", "Reveal", "Conflicts", "Clauses", "Report"]
 EXITS = [2e6, 5e6, 10e6, 20e6, 50e6]
+OFFER = "Counter-offer: "  # decision subjects of the fixed moves, so they never meet a scenario the founder typed
 EXAMPLE_GUESSES = (10.0, 5_000_000.0, 12.0)
 EXAMPLE_NOTE = "Your guesses were the example values, not your own, so these gaps say little about your intuition."
 FOOTER = "Not legal or financial advice. Round Check shows facts and quotes; you decide."
@@ -656,6 +657,15 @@ class Session:
         return out
 
     @step(opens="terms_opened")
+    def page(self, doc: str, number: int) -> dict:
+        """The text the quotes were checked against, so the founder can read around a quote."""
+        self.require(2)
+        pages = self.docs[f"{doc}_pages"]
+        if not 1 <= number <= len(pages):
+            raise ApiError(404, "page_not_found", "That page is not in this document.", "Go back and pick another quote.")
+        return {"filename": self.docs["files"].get(doc, ""), "page": number, "pages": len(pages),
+                "text": pages[number - 1]}
+
     def terms_view(self) -> dict:
         self.require(2)
         self.mark("terms_opened")  # also while reading: the wait is part of this step
@@ -1189,18 +1199,35 @@ class Session:
     def whatif_decide(self, subject, choice, reason) -> dict:
         self.require(6)
         good = [r for r in self.wi_rows or [] if "error" not in r]
+        subjects = subjects_for([r["name"] for r in good])
         holder = self.result["holder"]
-        return self.decide("whatif", subjects_for([r["name"] for r in good]), good, subject, choice, reason,
+        question = self.wi_question
+        if subject.startswith(OFFER) and subject not in subjects:
+            good, question = self.offers(), ""
+            subjects = [OFFER + r["name"] for r in good]
+        return self.decide("whatif", subjects, good, subject, choice, reason,
                            lambda r: {"changes": r["changes"], "effect": W.effect_line(r, holder),
-                                      "question": self.wi_question})
+                                      "question": question})
+
+    def offers(self) -> list[dict]:
+        """The fixed moves, biggest effect at a 20M sale first, with the payout change at every EXITS price."""
+        cur, inst, holder = self._current()
+        return W.sensitivity(self.compute, self.result, inst, cur, holder, 20e6, EXITS)
 
     def sensitivity(self) -> dict:
         self.require(6)
-        cur, inst, holder = self._current()
-        rows = W.sensitivity(self.compute, self.result, inst, cur, holder, 20e6)
-        return {"holder": holder, "exit": 20e6,
-                "rows": [{"name": r["name"], "payout_delta": r["payout_deltas"][20e6],
-                          "ownership_delta_pts": r["ownership_delta_pts"]} for r in rows]}
+        holder, res = self.result["holder"], self.result["res"]
+        # 50 equal steps, up to at least 5x the company value after this round; every step size has 20M on the grid
+        value = (res.price_per_share or 0) * sum(h.shares for h in res.post)
+        top = next((t for t in (50e6, 100e6, 250e6, 500e6) if t >= 5 * value), 1000e6)
+        exits = [top / 50 * i for i in range(51)]
+
+        def curve(r):
+            return [row.get(holder, 0.0) for row in maths.waterfall_table(r["res"].post, exits)]
+        return {"holder": holder, "exit": 20e6, "exits": exits, "base": curve(self.result),
+                "rows": [{"name": r["name"], "subject": OFFER + r["name"], "payout_delta": r["payout_deltas"][20e6],
+                          "ownership_delta_pts": r["ownership_delta_pts"], "payouts": curve(self.compute(r["over"])),
+                          "decision": self.decision_for("whatif", OFFER + r["name"])} for r in self.offers()]}
 
     # ---------------------------------------------------------------- step 6: report
     def open_points(self) -> list[dict]:

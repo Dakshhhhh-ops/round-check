@@ -248,8 +248,10 @@ def run(scenarios: list[Scenario], compute_fn, base: dict, holder: str, exits: l
     return rows
 
 
-def sensitivity(compute_fn, base: dict, instrument: str, current: dict, holder: str, exit_value: float) -> list[dict]:
-    """One fixed move per term, run one at a time, sorted by how much the holder's payout moves. Facts, not advice."""
+def sensitivity(compute_fn, base: dict, instrument: str, current: dict, holder: str, exit_value: float,
+                exits: list[float] | None = None) -> list[dict]:
+    """One fixed move per term, run one at a time, sorted by how much the holder's payout moves at exit_value.
+    Facts, not advice."""
     moves = []
     if instrument.startswith("safe"):
         if (c := current.get("valuation_cap")) is not None:
@@ -269,7 +271,7 @@ def sensitivity(compute_fn, base: dict, instrument: str, current: dict, holder: 
             if cap is None or cap > 2:
                 moves.append(("Participation capped at 2x", {"participation_cap_multiple": 2.0}))
     scen = [Scenario(n, [Change(k, v, "") for k, v in o.items()]) for n, o in moves]
-    rows = [r for r in run(scen, compute_fn, base, holder, [exit_value]) if "error" not in r]
+    rows = [r for r in run(scen, compute_fn, base, holder, exits or [exit_value]) if "error" not in r]
     return sorted(rows, key=lambda r: -abs(r["payout_deltas"][exit_value]))
 
 

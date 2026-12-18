@@ -91,8 +91,13 @@ export type WhatIfRow = {
 };
 export type WhatIfResults = { holder: string; base_ownership: number; exits: number[]; rows: WhatIfRow[] };
 export type WhatIfState = { plan: WhatIfPlan | null; results: WhatIfResults | null; reading: Reading | null };
-export type WhatIfDecide = { subject: string; choice: "propose" | "keep_in_mind"; reason?: string };
-export type SensitivityView = { holder: string; exit: number; rows: { name: string; payout_delta: number; ownership_delta_pts: number }[] };
+export type WhatIfDecide = { subject: string; choice: "propose" | "keep_in_mind" | "drop"; reason?: string };
+export type SensitivityView = {
+  holder: string; exit: number; exits: number[]; base: number[];
+  rows: { name: string; subject: string; payout_delta: number; ownership_delta_pts: number; payouts: number[]; decision: Decision | null }[];
+};
+export type SourceDoc = DocKind | "deck";
+export type DocumentPage = { filename: string; page: number; pages: number; text: string };
 
 export type AiCall = { provider: string; model: string; purpose: string; prompt_tokens: number; completion_tokens: number; ok: boolean; error: string };
 export type ReportView = {
@@ -172,6 +177,7 @@ export const api = {
   guesses: () => request<GuessesView>("GET", s("/guesses")),
   lockGuesses: (g: GuessesLock) => request<LockedGuesses>("POST", s("/guesses"), g),
   readWithoutAi: (what: "terms" | "deck" | "plan") => request<void>("POST", s("/read-without-ai"), { what }),
+  page: (doc: SourceDoc, page: number) => request<DocumentPage>("GET", s(`/documents/${doc}/pages/${page}`)),
   terms: () => request<TermsView | Reading>("GET", s("/terms")),
   confirmTerms: (c: TermsConfirm) => request<TermsView>("POST", s("/terms/confirm"), c),
   reopenTerms: () => request<TermsView>("POST", s("/terms/reopen")),

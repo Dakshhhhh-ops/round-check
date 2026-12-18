@@ -13,7 +13,8 @@ from .types import Holder
 CHOICES = {
     "conflict": {"deck_right": "Deck is right", "model_right": "Model is right", "fix_both": "Both need fixing"},
     "clause": {"accept": "Accept", "negotiate": "Negotiate", "ask_lawyer": "Ask a lawyer"},
-    "whatif": {"propose": "Propose to the investor", "keep_in_mind": "Keep as a fallback"},
+    "whatif": {"propose": "Propose to the investor", "keep_in_mind": "Keep as a fallback",
+               "drop": "Taken off the list"},
 }
 # Only the risky direction needs a written reason; every other choice is one click.
 REASON_REQUIRED = {("clause", "accept"), ("conflict", "deck_right")}

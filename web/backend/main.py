@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))  # roundcheck/ lives at the repo root
@@ -125,6 +126,11 @@ def lock_guesses(sid: str, body: M.GuessesLock):
 @app.get("/api/sessions/{sid}/terms", response_model=M.TermsView | M.Reading)
 def get_terms(sid: str):
     return run(sid, lambda s: s.terms_view())
+
+
+@app.get("/api/sessions/{sid}/documents/{doc}/pages/{number}", response_model=M.DocumentPage)
+def document_page(sid: str, doc: Literal["term", "safe", "deck"], number: int):
+    return run(sid, lambda s: s.page(doc, number))  # the quote is matched in the browser, so no document text is in a URL
 
 
 @app.post("/api/sessions/{sid}/read-without-ai", status_code=204)
